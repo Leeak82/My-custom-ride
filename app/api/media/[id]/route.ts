@@ -1,0 +1,35 @@
+import fs from "fs"
+import { NextResponse } from "next/server"
+import { getActor } from "@/lib/actor"
+import { prisma } from "@/lib/db"
+
+export const runtime = "nodejs"
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params
+  const token = new URL(request.url).searchParams.get("t")
+  const download = new URL(request.url).searchParams.get("download")
+  const actor = await getActor().catch(() => null)
+  const row = await prisma.render.findUnique({ where: { id } })
+  if (!row || !fs.existsSync(row.displayPath)) {
+    return NextResponse.json({ error: { code: "missing", message: "Render not found." } }, { status: 404 })
+  }
+  const owns = actor && (row.deviceId === actor.deviceId || (actor.user && row.userId === actor.user.id))
+  const shared = Boolean(token && row.shareToken === token)
+  const childShare = !owns && !shared && token
+    ? await prisma.render.findFirst({ where: { shareToken: token, parentRenderId: row.id } })
+    : null
+  if (!owns && !shared && !childShare) {
+    return NextResponse.json({ error: { code: "private", message: "This render is private." } }, { status: 404 })
+  }
+  const file = fs.readFileSync(row.displayPath)
+  const headers = new Headers({
+    "Content-Type": "image/jpeg",
+    "Cache-Control": "private, max-age=3600",
+  })
+  if (download) headers.set("Content-Disposition", `attachment; filename="stillframe-${row.id}.jpg"`)
+  return new NextResponse(new Uint8Array(file), { headers })
+}

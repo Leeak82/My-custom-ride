@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server"
+import { chooseProvider } from "@/lib/ai/providers"
+import { ensureReady } from "@/lib/bootstrap"
+import { prisma } from "@/lib/db"
+
+export const runtime = "nodejs"
+
+export async function GET() {
+  await ensureReady()
+  const shops = await prisma.shop.count()
+  const provider = chooseProvider()
+  return NextResponse.json({
+    ok: true,
+    shops,
+    provider: provider.id,
+    model: provider.model,
+    demo: provider.demo,
+  })
+}

@@ -1,0 +1,285 @@
+import fs from "fs"
+import { randomBytes } from "crypto"
+import {
+  getProduct,
+  normalizeOptions,
+  optionLabel,
+  photoKindFor,
+  productTitle,
+  type PhotoKind,
+  type RenderOptions,
+} from "@/lib/catalog"
+import { affiliateLinks } from "@/lib/affiliates"
+import { chooseProvider } from "@/lib/ai/providers"
+import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
+import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
+import { prisma } from "@/lib/db"
+import { renderPath, uploadPath } from "@/lib/paths"
+import { hitRateLimit } from "@/lib/rate-limit"
+import { normalizePhoto } from "@/lib/images"
+import { validateUploadMeta } from "@/lib/uploads"
+
+export class JobError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export async function saveUpload(input: {
+  deviceId: string
+  userId: string | null
+  bytes: Buffer
+  mime: string
+  kind: PhotoKind
+  ip: string
+}) {
+  const meta = validateUploadMeta({ size: input.bytes.length, mime: input.mime })
+  if (!meta.ok) throw new JobError(400, "bad_upload", meta.message)
+  if (await hitRateLimit(`upload:${input.ip}`, 12, 10 * 60)) {
+    throw new JobError(429, "rate_limited", "Too many uploads from this network. Try again in a few minutes.")
+  }
+  let normalized
+  try {
+    normalized = await normalizePhoto(input.bytes)
+  } catch (error) {
+    throw new JobError(400, "bad_upload", error instanceof Error ? error.message : "Could not read that photo.")
+  }
+  const row = await prisma.upload.create({
+    data: {
+      deviceId: input.deviceId,
+      userId: input.userId,
+      path: "pending",
+      width: normalized.width,
+      height: normalized.height,
+      mime: "image/jpeg",
+      kind: input.kind,
+    },
+  })
+  const file = uploadPath(row.id)
+  fs.writeFileSync(file, normalized.jpeg)
+  return prisma.upload.update({ where: { id: row.id }, data: { path: file } })
+}
+
+export async function createRender(input: {
+  deviceId: string
+  userId: string | null
+  uploadId: string
+  productId: string
+  options?: RenderOptions
+  parentRenderId?: string | null
+  carLabel?: string
+  shopSlug?: string | null
+  photoKind?: PhotoKind
+  ip: string
+}) {
+  const upload = await prisma.upload.findFirst({
+    where: { id: input.uploadId, deviceId: input.deviceId },
+  })
+  if (!upload) throw new JobError(404, "missing_upload", "Upload that photo again.")
+  const product = getProduct(input.productId)
+  if (!product) throw new JobError(400, "bad_product", "That part is not in the catalog.")
+  if (input.photoKind && input.photoKind !== upload.kind) {
+    await prisma.upload.update({ where: { id: upload.id }, data: { kind: input.photoKind } })
+    upload.kind = input.photoKind
+  }
+  if (upload.kind !== photoKindFor(product)) {
+    throw new JobError(
+      400,
+      "wrong_photo",
+      product.category === "interior"
+        ? "Interior parts need a cabin photo."
+        : "This part needs an exterior photo.",
+    )
+  }
+  if (input.shopSlug) {
+    const shop = await prisma.shop.findFirst({ where: { slug: input.shopSlug, active: true } })
+    if (!shop) throw new JobError(404, "missing_shop", "That shop page is not active.")
+  }
+  if (await hitRateLimit(`render:device:${input.deviceId}`, 12, 60 * 60)) {
+    throw new JobError(429, "rate_limited", "Too many renders on this device this hour.")
+  }
+  if (await hitRateLimit(`render:ip:${input.ip}`, 20, 60 * 60)) {
+    throw new JobError(429, "rate_limited", "Too many renders from this network this hour.")
+  }
+
+  let parent: { id: string; imagePath: string; deviceId: string; parentRenderId: string | null; label: string; optionLabel: string } | null = null
+  if (input.parentRenderId) {
+    parent = await prisma.render.findFirst({
+      where: { id: input.parentRenderId, deviceId: input.deviceId },
+    })
+    if (!parent) throw new JobError(404, "missing_parent", "The look you are stacking on is gone.")
+  }
+
+  const choice = chooseProvider()
+  if (!choice.ready) {
+    throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
+  }
+
+  const charge = await chargeForRender({
+    deviceId: input.deviceId,
+    userId: input.userId,
+    demo: choice.demo,
+  })
+  if (charge.source === "none") {
+    throw new JobError(
+      charge.code === "free_paused" ? 429 : 402,
+      charge.code,
+      charge.code === "free_paused"
+        ? "Free renders are paused for the day so this stays affordable. Packs still work."
+        : "The 3 free renders on this device are used. A pack keeps going, with no weekly plan.",
+    )
+  }
+
+  const options = normalizeOptions(product, input.options)
+  const prior = parent ? await chainLabels(parent.id) : []
+  const source = fs.readFileSync(parent ? parent.imagePath : upload.path)
+  const started = Date.now()
+  try {
+    const result = await runEditPipeline({
+      image: source,
+      product,
+      options,
+      priorLabels: prior,
+      watermark: charge.watermark,
+    })
+    const row = await prisma.render.create({
+      data: {
+        deviceId: input.deviceId,
+        userId: input.userId,
+        uploadId: upload.id,
+        parentRenderId: parent?.id,
+        category: product.category,
+        productId: product.id,
+        label: productTitle(product),
+        optionLabel: optionLabel(product, options),
+        optionsJson: JSON.stringify(options),
+        prompt: result.prompt,
+        provider: result.provider,
+        model: result.model,
+        demo: result.demo,
+        costUsd: result.costUsd,
+        qaJson: JSON.stringify(result.qa),
+        attempts: result.attempts,
+        watermarked: charge.watermark,
+        imagePath: "pending",
+        displayPath: "pending",
+        shopSlug: input.shopSlug,
+        carLabel: input.carLabel?.slice(0, 80) || null,
+        photoKind: upload.kind,
+      },
+    })
+    const clean = renderPath(row.id, "clean")
+    const display = renderPath(row.id, "display")
+    fs.writeFileSync(clean, result.clean)
+    fs.writeFileSync(display, result.display)
+    const saved = await prisma.render.update({
+      where: { id: row.id },
+      data: { imagePath: clean, displayPath: display },
+    })
+    logRenderCost({
+      renderId: saved.id,
+      provider: result.provider,
+      model: result.model,
+      demo: result.demo,
+      costUsd: result.costUsd,
+      attempts: result.attempts,
+      ms: Date.now() - started,
+      qa: result.qa,
+      category: product.category,
+      productId: product.id,
+      watermarked: charge.watermark,
+    })
+    const credits = await creditSnapshot(input.deviceId, input.userId)
+    return { render: toDto(saved), credits }
+  } catch (error) {
+    await refundCharge({ source: charge.source, deviceId: input.deviceId, userId: input.userId })
+    if (error instanceof JobError) throw error
+    console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
+    throw new JobError(502, "render_failed", "The edit failed and the credit was returned. Try once more.")
+  }
+}
+
+async function chainLabels(id: string) {
+  const labels: string[] = []
+  let current: string | null = id
+  for (let i = 0; i < 6 && current; i++) {
+    const row: { label: string; optionLabel: string; parentRenderId: string | null } | null =
+      await prisma.render.findUnique({
+        where: { id: current },
+        select: { label: true, optionLabel: true, parentRenderId: true },
+      })
+    if (!row) break
+    labels.push(row.optionLabel ? `${row.label} (${row.optionLabel})` : row.label)
+    current = row.parentRenderId
+  }
+  return labels.reverse()
+}
+
+export function toDto(row: {
+  id: string
+  category: string
+  productId: string
+  label: string
+  optionLabel: string
+  demo: boolean
+  watermarked: boolean
+  provider: string
+  model: string
+  costUsd: number
+  attempts: number
+  qaJson: string
+  shareToken: string | null
+  createdAt: Date
+  carLabel: string | null
+  shopSlug: string | null
+  parentRenderId: string | null
+  uploadId: string
+  optionsJson: string
+}) {
+  const product = getProduct(row.productId)
+  let options: RenderOptions = {}
+  try {
+    options = JSON.parse(row.optionsJson) as RenderOptions
+  } catch {
+    options = {}
+  }
+  return {
+    id: row.id,
+    category: row.category,
+    productId: row.productId,
+    label: row.label,
+    optionLabel: row.optionLabel,
+    demo: row.demo,
+    watermarked: row.watermarked,
+    provider: row.provider,
+    model: row.model,
+    costUsd: row.costUsd,
+    attempts: row.attempts,
+    qa: JSON.parse(row.qaJson) as { inside: number; outside: number; retried: boolean; passed: boolean },
+    shareToken: row.shareToken,
+    imageUrl: `/api/media/${row.id}`,
+    beforeUrl: row.parentRenderId ? `/api/media/${row.parentRenderId}` : `/api/uploads/${row.uploadId}`,
+    originalUrl: `/api/uploads/${row.uploadId}`,
+    createdAt: row.createdAt.toISOString(),
+    carLabel: row.carLabel,
+    shopSlug: row.shopSlug,
+    parentRenderId: row.parentRenderId,
+    uploadId: row.uploadId,
+    links: product ? affiliateLinks(product, options) : [],
+    phase: product?.phase ?? 1,
+    priceNote: product?.priceNote ?? null,
+    about: product?.about ?? "",
+  }
+}
+
+export async function shareRender(id: string, deviceId: string) {
+  const row = await prisma.render.findFirst({ where: { id, deviceId } })
+  if (!row) throw new JobError(404, "missing_render", "That render is not on this device.")
+  const shareToken = row.shareToken || randomBytes(18).toString("base64url")
+  const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
+  return toDto(saved)
+}

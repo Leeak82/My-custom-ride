@@ -1,0 +1,393 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { motion, useReducedMotion } from "framer-motion"
+import { catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions } from "@/lib/catalog"
+import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { BeforeAfter } from "@/components/studio/before-after"
+import { GetThisLook } from "@/components/studio/get-this-look"
+import { prepareUpload } from "@/components/studio/prepare-image"
+import { ProductBrowser } from "@/components/studio/product-browser"
+
+type UploadState = { id: string; url: string; kind: PhotoKind; width: number; height: number }
+type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
+
+export function StudioApp({
+  initialCategory = "wheels",
+  shop,
+  embed = false,
+}: {
+  initialCategory?: CategoryId
+  shop?: ShopTheme | null
+  embed?: boolean
+}) {
+  const reduce = useReducedMotion()
+  const allowed = shop?.categories
+  const starting = catalog.categories.find((item) => item.id === initialCategory)?.id || "wheels"
+  const [kind, setKind] = useState<PhotoKind>(starting === "interior" ? "interior" : "exterior")
+  const [category, setCategory] = useState<CategoryId>(kind === "interior" ? "interior" : starting)
+  const [product, setProduct] = useState<Product | null>(null)
+  const [options, setOptions] = useState<RenderOptions>({})
+  const [upload, setUpload] = useState<UploadState | null>(null)
+  const [carLabel, setCarLabel] = useState("")
+  const [stackOn, setStackOn] = useState(true)
+  const [stack, setStack] = useState<RenderDTO[]>([])
+  const [active, setActive] = useState<RenderDTO | null>(null)
+  const [credits, setCredits] = useState<CreditSnapshot | null>(null)
+  const [demo, setDemo] = useState(true)
+  const [busy, setBusy] = useState<"upload" | "render" | null>(null)
+  const [error, setError] = useState("")
+  const [paywall, setPaywall] = useState(false)
+  const [partsOpen, setPartsOpen] = useState(false)
+  const [lookOpen, setLookOpen] = useState(false)
+  const [compare, setCompare] = useState<string[]>([])
+  const [shareUrl, setShareUrl] = useState("")
+
+  useEffect(() => {
+    void fetch("/api/session")
+      .then((response) => response.json())
+      .then((body) => {
+        setCredits(body.credits)
+        setDemo(Boolean(body.provider?.demo))
+      })
+      .catch(() => setError("Could not load your credit balance."))
+  }, [])
+
+  const mods = useMemo(
+    () =>
+      (stack.length ? stack : active ? [active] : []).map((item) => ({
+        productId: item.productId,
+        label: item.label,
+        option: item.optionLabel,
+      })),
+    [stack, active],
+  )
+
+  async function useFile(file: File, nextKind: PhotoKind) {
+    setBusy("upload")
+    setError("")
+    try {
+      const prepared = await prepareUpload(file)
+      const form = new FormData()
+      form.set("file", prepared)
+      form.set("kind", nextKind)
+      const response = await fetch("/api/upload", { method: "POST", body: form })
+      const body = await response.json()
+      if (!response.ok) throw new Error(body.error?.message || "Upload failed")
+      setUpload(body.upload)
+      setKind(body.upload.kind)
+      setStack([])
+      setActive(null)
+      if (body.upload.kind === "interior") setCategory("interior")
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Upload failed")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function useSample(src: string, nextKind: PhotoKind) {
+    const response = await fetch(src)
+    const blob = await response.blob()
+    await useFile(new File([blob], "sample.jpg", { type: "image/jpeg" }), nextKind)
+  }
+
+  async function render() {
+    if (!upload || !product) {
+      setError("Choose a photo and a part.")
+      return
+    }
+    setBusy("render")
+    setError("")
+    setShareUrl("")
+    const response = await fetch("/api/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uploadId: upload.id,
+        productId: product.id,
+        options,
+        parentRenderId: stackOn ? active?.id : null,
+        stack: stackOn && Boolean(active),
+        carLabel,
+        shopSlug: shop?.slug,
+        photoKind: kind,
+      }),
+    })
+    const body = await response.json()
+    setBusy(null)
+    if (body.credits) setCredits(body.credits)
+    if (!response.ok) {
+      if (body.error?.code === "payment_required" || body.error?.code === "free_paused") setPaywall(true)
+      setError(body.error?.message || "Render failed")
+      return
+    }
+    const next = body.render as RenderDTO
+    setActive(next)
+    setStack((current) => (stackOn && active ? [...current, next] : [next]))
+    setPartsOpen(false)
+  }
+
+  async function share() {
+    if (!active) return
+    const response = await fetch(`/api/renders/${active.id}/share`, { method: "POST" })
+    const body = await response.json()
+    if (!response.ok) {
+      setError(body.error?.message || "Could not share")
+      return
+    }
+    setShareUrl(body.url)
+    await navigator.clipboard?.writeText(body.url).catch(() => undefined)
+  }
+
+  function addCompare() {
+    if (!active) return
+    setCompare((current) => (current.includes(active.id) ? current : [...current, active.id].slice(-3)))
+  }
+
+  const creditLabel = credits
+    ? credits.freeRemaining > 0
+      ? `${credits.freeRemaining} free`
+      : `${credits.paidCredits} credits`
+    : "…"
+
+  return (
+    <div className="dark min-h-dvh bg-background text-foreground" style={shop ? ({ ["--shop" as string]: shop.accent } as React.CSSProperties) : undefined}>
+      <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <div>
+          {embed ? (
+            <div className="font-heading text-lg" style={{ color: shop?.accent }}>{shop?.name}</div>
+          ) : (
+            <Link href="/" className="font-heading text-lg">Stillframe</Link>
+          )}
+          <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="rounded-full border px-3 py-1">{creditLabel}</span>
+          {embed ? null : <Link href="/account" className="underline-offset-4 hover:underline">Account</Link>}
+        </div>
+      </header>
+      {demo ? (
+        <p className="bg-primary/15 px-4 py-2 text-sm">
+          Demo mode. No image API key is set, so renders are labeled previews, not model edits.
+        </p>
+      ) : null}
+      <div className="mx-auto grid max-w-7xl lg:grid-cols-[320px_minmax(0,1fr)_300px] lg:gap-6 lg:p-6">
+        <aside className="hidden lg:block">
+          <ProductBrowser
+            category={category}
+            onCategory={(id) => {
+              setCategory(id)
+              setProduct(null)
+            }}
+            product={product}
+            onProduct={setProduct}
+            options={options}
+            onOptions={setOptions}
+            kind={kind}
+            allowed={allowed}
+          />
+        </aside>
+        <main className="px-4 py-4 lg:px-0">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div className="grid gap-1">
+              <Label htmlFor="car-label">Car</Label>
+              <Input
+                id="car-label"
+                value={carLabel}
+                onChange={(event) => setCarLabel(event.target.value)}
+                placeholder="2018 Civic Si"
+                className="h-11 w-56"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button type="button" className="min-h-11 rounded-full border px-3 text-sm" onClick={() => { setKind("exterior"); setCategory("wheels"); setProduct(null) }}>
+                Exterior
+              </button>
+              <button type="button" className="min-h-11 rounded-full border px-3 text-sm" onClick={() => { setKind("interior"); setCategory("interior"); setProduct(null) }}>
+                Cabin
+              </button>
+            </div>
+          </div>
+          {!upload ? (
+            <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next) => void useSample(src, next)} />
+          ) : (
+            <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-3">
+              {active ? (
+                <BeforeAfter before={active.beforeUrl} after={active.imageUrl} />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={upload.url} alt="Your uploaded car" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+              )}
+              {stack.length ? (
+                <ul className="flex gap-2 overflow-x-auto text-sm">
+                  {stack.map((item, index) => (
+                    <li key={item.id}>
+                      <button type="button" className="rounded-full border px-3 py-1" onClick={() => setActive(item)}>
+                        {index + 1}. {item.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" checked={stackOn} onChange={(event) => setStackOn(event.target.checked)} />
+                  Stack on the current look
+                </label>
+                <Button type="button" variant="outline" className="h-11" onClick={addCompare} disabled={!active}>
+                  Add to compare{compare.length ? ` (${compare.length})` : ""}
+                </Button>
+                {compare.length >= 2 ? (
+                  <Link href={`/compare?ids=${compare.join(",")}`} className="inline-flex h-11 items-center underline">
+                    Open compare
+                  </Link>
+                ) : null}
+                <Button type="button" variant="outline" className="h-11" onClick={() => void share()} disabled={!active}>
+                  Share
+                </Button>
+                {active ? (
+                  <a className="inline-flex h-11 items-center underline" href={`${active.imageUrl}?download=1`}>
+                    Download
+                  </a>
+                ) : null}
+              </div>
+              {shareUrl ? <p className="text-sm break-all">Link copied. {shareUrl}</p> : null}
+              {active?.demo ? <p className="text-xs text-muted-foreground">Watermarked demo preview. A real key removes the demo badge; free renders keep the Stillframe mark.</p> : null}
+              {active && !active.demo ? (
+                <p className="text-xs text-muted-foreground">
+                  {active.model} · est. ${active.costUsd.toFixed(3)} · QA inside {active.qa.inside.toFixed(1)}
+                  {active.watermarked ? " · watermarked free render" : " · clean credit render"}
+                </p>
+              ) : null}
+            </motion.div>
+          )}
+          {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
+          <p className="mt-3 text-sm text-muted-foreground" role="status">
+            {busy === "render" ? "Changing only the part you picked." : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+          </p>
+        </main>
+        <aside className="hidden px-4 lg:block lg:px-0">
+          <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
+        </aside>
+      </div>
+      <div className="sticky bottom-0 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+        <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setPartsOpen(true)}>
+          Parts
+        </Button>
+        <Button type="button" className="h-12 flex-[2]" disabled={busy !== null} onClick={() => void render()}>
+          {busy === "render" ? "Rendering…" : "Render this"}
+        </Button>
+        <Button type="button" variant="outline" className="h-12" onClick={() => setLookOpen(true)} disabled={!active}>
+          Look
+        </Button>
+      </div>
+      <div className="mx-auto hidden max-w-7xl justify-end px-6 pb-8 lg:flex">
+        <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
+          {busy === "render" ? "Rendering…" : "Render this part"}
+        </Button>
+      </div>
+      <Sheet open={partsOpen} onOpenChange={setPartsOpen}>
+        <SheetContent side="bottom" className="h-[86dvh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Choose a part</SheetTitle>
+          </SheetHeader>
+          <div className="px-4 pb-8">
+            <ProductBrowser
+              category={category}
+              onCategory={(id) => {
+                setCategory(id)
+                setProduct(null)
+              }}
+              product={product}
+              onProduct={setProduct}
+              options={options}
+              onOptions={setOptions}
+              kind={kind}
+              allowed={allowed}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+      <Sheet open={lookOpen} onOpenChange={setLookOpen}>
+        <SheetContent side="bottom" className="h-[86dvh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Get this look</SheetTitle>
+          </SheetHeader>
+          <div className="px-4 pb-8">
+            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
+          </div>
+        </SheetContent>
+      </Sheet>
+      <Dialog open={paywall} onOpenChange={setPaywall}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Free renders are used</DialogTitle>
+            <DialogDescription>
+              This device has used its 3 free renders. Packs are a one-time payment, not a weekly plan. Sign in to buy.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2">
+            <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Sign in</Link>
+            <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See packs</Link>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function Dropzone({
+  busy,
+  onFile,
+  onSample,
+}: {
+  busy: boolean
+  onFile: (file: File) => void
+  onSample: (src: string, kind: PhotoKind) => void
+}) {
+  return (
+    <div className="grid gap-4">
+      <label className="grid min-h-72 cursor-pointer place-items-center rounded-2xl border border-dashed p-6 text-center">
+        <span>
+          <span className="block font-heading text-3xl">Drop a phone photo</span>
+          <span className="mt-2 block text-sm text-muted-foreground">
+            JPEG, PNG, WebP, or HEIC under 12 MB. It is resized on this device before it uploads.
+          </span>
+          <span className="mt-4 block text-sm">{busy ? "Preparing…" : "Tap to choose"}</span>
+        </span>
+        <input
+          className="sr-only"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) onFile(file)
+          }}
+        />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <SampleButton label="Sample exterior" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
+        <SampleButton label="Second exterior" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
+        <SampleButton label="Sample cabin" src="/samples/cabin.jpg" onClick={() => onSample("/samples/cabin.jpg", "interior")} />
+      </div>
+      <p className="text-xs text-muted-foreground">Sample photos are Unsplash stand-ins so you can click through. They are not your car.</p>
+    </div>
+  )
+}
+
+function SampleButton({ label, src, onClick }: { label: string; src: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="overflow-hidden rounded-xl border text-left">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="aspect-[16/10] w-full object-cover" />
+      <span className="block px-3 py-2 text-sm">{label}</span>
+    </button>
+  )
+}

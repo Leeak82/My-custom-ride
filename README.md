@@ -1,3 +1,124 @@
-# New project
+# Stillframe
 
-This project was created by a Cursor cloud agent.
+Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, or a lift/lower preset. Interior parts (seat covers, steering wheels, ambient light) are in the catalog and need a cabin photo.
+
+Three renders are free on a device, with no account and no card. After that, credit packs are $4.99 for 25 and $12.99 for 80. There is no weekly subscription.
+
+Without image or Stripe keys the app still runs end to end in a clearly labeled demo mode. Demo edits are simulated (color, darkening, drawn wheels, a ride-height shift). They are not model output.
+
+## Run locally
+
+Node 22 or newer.
+
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:43123. `npm run dev` creates `data/`, generates the Prisma client, and pushes the SQLite schema.
+
+```bash
+npm test
+npm run build
+npm start
+```
+
+## What to try
+
+1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser downscales to 1600px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass.
+2. Pick a wheel, wrap, tint, or stance preset and render. Drag the before/after slider.
+3. Stack another part on that result, or pin two or three looks and compare them.
+4. Open Get this look for affiliate search links and the shop quote form.
+5. On Account, request a magic link. In development the link comes back in the response and on the page.
+6. On Pricing, buy a pack. With no Stripe keys this grants demo credits (capped, labeled). With test keys it opens Stripe Checkout.
+
+Shop page: http://127.0.0.1:43123/shop/northline  
+Embed: http://127.0.0.1:43123/embed/northline  
+Lead inbox (open in development): http://127.0.0.1:43123/shops/inbox
+
+## Environment
+
+See `.env.example`. The important ones:
+
+| Variable | Role |
+| --- | --- |
+| `DATABASE_URL` | SQLite file locally. A `postgres://` URL switches the Prisma provider at build time. |
+| `DATA_DIR` | Uploads, renders, and `render-costs.log`. |
+| `SESSION_SECRET` | Signs the session cookie. |
+| `IMAGE_PROVIDER` | `auto`, `openai`, `gemini`, `flux`, or `demo`. |
+| `OPENAI_API_KEY` | gpt-image-2 edits. Preferred when set. |
+| `GEMINI_API_KEY` | `gemini-3.1-flash-image`. `GOOGLE_API_KEY` works too. |
+| `FAL_KEY` or `REPLICATE_API_TOKEN` | FLUX.1 Kontext Pro. |
+| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout. Leave blank for the demo grant. |
+| `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
+| `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
+| `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
+
+`auto` picks the first ready provider in this order: OpenAI, FLUX, Gemini. If none are configured, Studio uses demo mode. Forcing a provider that has no key returns a 503 instead of silently faking a result.
+
+## Image pipeline
+
+Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, builds a geometric mask, calls the provider, composites protected pixels back onto the original, and retries once when the masked area barely changes.
+
+Masks are generous boxes (wheels, body, glass, stance, seats, steering, ambient), not a segmentation model. A bad tight mask would hide a correct edit. Fitment (bolt pattern, offset, tire size) is not checked.
+
+Each render logs a `render_cost` JSON line to stdout and `data/render-costs.log`. Costs are published-price estimates, not an invoice. Rough defaults: gpt-image-2 medium about $0.05, high about 4×, Gemini 1K about $0.067, FLUX Kontext about $0.04, demo $0.
+
+### A/B harness
+
+Renders the same photos in `evals/photos` through every provider you name and writes `evals/out/report.json` plus the images.
+
+```bash
+npm run ab -- evals/photos evals/out demo
+# live, when keys are set:
+npm run ab -- evals/photos evals/out openai,flux,gemini
+AB_PRODUCT=3m-2080-g12 npm run ab -- evals/photos evals/out openai
+```
+
+Providers without a key are skipped and listed in the report.
+
+## Stripe test mode
+
+1. Put `sk_test_...` in `STRIPE_SECRET_KEY`.
+2. `stripe listen --forward-to localhost:43123/api/stripe/webhook`
+3. Put the CLI’s `whsec_...` in `STRIPE_WEBHOOK_SECRET`.
+4. Buy a pack. Checkout Sessions use an idempotency key. The webhook and the success page both grant credits, and a unique `stripeEventId` makes the second grant a no-op. The paid amount must match the pack.
+
+## Shop mode
+
+`northline` is seeded (Northline Tint & Wrap, Austin). A shop page and `/embed/[slug]` are a white-label studio. Leads store the shop slug. Paste `public/embed.js` on another site:
+
+```html
+<div id="stillframe-shop"></div>
+<script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="stillframe-shop"></script>
+```
+
+Shop billing is not implemented.
+
+## Deploy on Render
+
+`render.yaml` defines a Node web service, a Postgres database, and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
+
+## Launch checklist
+
+- [ ] Set `SESSION_SECRET`, `APP_URL`, and a Postgres `DATABASE_URL`.
+- [ ] Add `OPENAI_API_KEY` (or FLUX / Gemini) and run the A/B harness on a few real cars before turning demo off.
+- [ ] Stripe test purchase, then live keys. Confirm the webhook grants credits once.
+- [ ] Resend (or another sender) for magic links. Confirm Google redirect URIs if you enable Google.
+- [ ] Replace affiliate placeholder IDs.
+- [ ] Replace the seeded shop, set `SHOP_INBOX_KEY`, and decide who receives leads.
+- [ ] Have a lawyer review `/privacy` and `/terms`. They are placeholders.
+- [ ] Say plainly in the UI that previews are not a fitment guarantee. The studio already does.
+
+## Honest limits
+
+- Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.
+- Masks do not follow the car. Background near the body can be inside a wrap mask; corners outside the box are restored from the original.
+- No bolt-pattern, offset, or brake-clearance check.
+- Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
+- Prices in the catalog are approximate notes, not quotes.
+- Interior is catalogued and rendered from a cabin photo. It is marked phase 2 in the catalog file.
+- Google sign-in and real email delivery stay off until their keys exist.
+- Shop billing is off. The inbox is a simple table, not a CRM.

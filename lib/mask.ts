@@ -1,0 +1,99 @@
+import sharp from "sharp"
+
+export type Region =
+  | { type: "band"; x: number; y: number; w: number; h: number }
+  | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number }
+
+/**
+ * Geometric regions, not a segmentation model.
+ * 255 means "this pixel may change". The rest of the photo is composited back
+ * from the original so background and untouched bodywork stay put.
+ * Swap these boxes when a better mask source (a segmenter, a user brush) exists.
+ */
+export const REGIONS: Record<string, Region> = {
+  wheels: { type: "band", x: 0.04, y: 0.5, w: 0.92, h: 0.46 },
+  wrap: { type: "band", x: 0.05, y: 0.06, w: 0.9, h: 0.86 },
+  glass: { type: "band", x: 0.12, y: 0.16, w: 0.76, h: 0.38 },
+  stance: { type: "band", x: 0.05, y: 0.28, w: 0.9, h: 0.66 },
+  seats: { type: "band", x: 0.06, y: 0.42, w: 0.88, h: 0.54 },
+  steering: { type: "ellipse", cx: 0.5, cy: 0.62, rx: 0.24, ry: 0.3 },
+  ambient: { type: "band", x: 0.04, y: 0.4, w: 0.92, h: 0.56 },
+}
+
+export type EditMask = {
+  width: number
+  height: number
+  /** 0–255, 255 = allow the edit */
+  edit: Uint8Array
+}
+
+export function buildEditMask(width: number, height: number, regionKey: string): EditMask {
+  const region = REGIONS[regionKey] ?? REGIONS.wrap
+  const edit = new Uint8Array(width * height)
+  const feather = Math.max(10, Math.round(Math.min(width, height) * 0.02))
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const nx = (x + 0.5) / width
+      const ny = (y + 0.5) / height
+      const coverage =
+        region.type === "band"
+          ? bandCoverage(nx, ny, region, feather / width, feather / height)
+          : ellipseCoverage(nx, ny, region, feather / width, feather / height)
+      edit[y * width + x] = Math.round(Math.max(0, Math.min(1, coverage)) * 255)
+    }
+  }
+
+  return { width, height, edit }
+}
+
+function bandCoverage(
+  nx: number,
+  ny: number,
+  region: Extract<Region, { type: "band" }>,
+  featherX: number,
+  featherY: number,
+) {
+  const left = smooth(nx, region.x, featherX)
+  const right = smooth(region.x + region.w, nx, featherX)
+  const top = smooth(ny, region.y, featherY)
+  const bottom = smooth(region.y + region.h, ny, featherY)
+  return left * right * top * bottom
+}
+
+function ellipseCoverage(
+  nx: number,
+  ny: number,
+  region: Extract<Region, { type: "ellipse" }>,
+  featherX: number,
+  featherY: number,
+) {
+  const rx = Math.max(region.rx, 0.01)
+  const ry = Math.max(region.ry, 0.01)
+  const d = Math.hypot((nx - region.cx) / rx, (ny - region.cy) / ry)
+  const feather = Math.max(featherX / rx, featherY / ry, 0.04)
+  if (d <= 1) return 1
+  if (d >= 1 + feather) return 0
+  return 1 - (d - 1) / feather
+}
+
+function smooth(value: number, edge: number, feather: number) {
+  if (feather <= 0) return value >= edge ? 1 : 0
+  if (value <= edge) return 0
+  if (value >= edge + feather) return 1
+  return (value - edge) / feather
+}
+
+/** OpenAI edits: alpha 0 marks the area to change. */
+export async function openaiMaskPng(mask: EditMask) {
+  const rgba = Buffer.alloc(mask.width * mask.height * 4)
+  for (let i = 0; i < mask.edit.length; i++) {
+    const alpha = 255 - mask.edit[i]
+    rgba[i * 4 + 3] = alpha
+  }
+  return sharp(rgba, {
+    raw: { width: mask.width, height: mask.height, channels: 4 },
+  })
+    .png()
+    .toBuffer()
+}

@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String        @id @default(cuid())
+  email     String        @unique
+  name      String?
+  googleSub String?       @unique
+  createdAt DateTime      @default(now())
+  devices   Device[]
+  renders   Render[]
+  ledger    CreditEntry[]
+}
+
+model Device {
+  id        String   @id
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  freeUsed  Int      @default(0)
+  createdAt DateTime @default(now())
+  uploads   Upload[]
+  renders   Render[]
+}
+
+model MagicLink {
+  id        String    @id @default(cuid())
+  email     String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Upload {
+  id        String   @id @default(cuid())
+  deviceId  String
+  device    Device   @relation(fields: [deviceId], references: [id])
+  userId    String?
+  path      String
+  width     Int
+  height    Int
+  mime      String
+  kind      String
+  createdAt DateTime @default(now())
+  renders   Render[]
+}
+
+model Render {
+  id             String   @id @default(cuid())
+  deviceId       String
+  device         Device   @relation(fields: [deviceId], references: [id])
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id])
+  uploadId       String
+  upload         Upload   @relation(fields: [uploadId], references: [id])
+  parentRenderId String?
+  category       String
+  productId      String
+  label          String
+  optionLabel    String
+  optionsJson    String
+  prompt         String
+  provider       String
+  model          String
+  demo           Boolean  @default(false)
+  costUsd        Float
+  qaJson         String
+  attempts       Int
+  watermarked    Boolean
+  imagePath      String
+  displayPath    String
+  shareToken     String?  @unique
+  shopSlug       String?
+  carLabel       String?
+  photoKind      String
+  createdAt      DateTime @default(now())
+  leads          Lead[]
+
+  @@index([deviceId, createdAt])
+  @@index([userId])
+}
+
+model CreditEntry {
+  id            String   @id @default(cuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id])
+  deviceId      String?
+  delta         Int
+  reason        String
+  renderId      String?
+  stripeEventId String?  @unique
+  packId        String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Lead {
+  id        String   @id @default(cuid())
+  shopSlug  String?
+  name      String
+  email     String
+  phone     String
+  zip       String
+  car       String
+  modsJson  String
+  renderId  String?
+  render    Render?  @relation(fields: [renderId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([shopSlug, createdAt])
+}
+
+model Shop {
+  slug        String  @id
+  name        String
+  city        String
+  accent      String
+  tagline     String
+  categories  String
+  notifyEmail String
+  active      Boolean @default(true)
+}
+
+model RateBucket {
+  key         String @id
+  windowStart Int
+  count       Int
+}

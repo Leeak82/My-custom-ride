@@ -1,0 +1,130 @@
+import fs from "fs"
+import path from "path"
+import { buildEditPrompt } from "@/lib/prompt"
+import { buildEditMask, openaiMaskPng } from "@/lib/mask"
+import { assessQa, measureDrift } from "@/lib/qa"
+import { compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
+import { chooseProvider } from "@/lib/ai/providers"
+import { editWithOpenAI } from "@/lib/ai/openai"
+import { editWithGemini } from "@/lib/ai/gemini"
+import { editWithFlux } from "@/lib/ai/flux"
+import { editWithDemo } from "@/lib/ai/demo"
+import type { Product, RenderOptions } from "@/lib/catalog"
+import type { ProviderId } from "@/lib/ai/types"
+import { dataDir } from "@/lib/paths"
+
+export type PipelineResult = {
+  clean: Buffer
+  display: Buffer
+  width: number
+  height: number
+  prompt: string
+  provider: ProviderId
+  model: string
+  demo: boolean
+  costUsd: number
+  attempts: number
+  qa: { inside: number; outside: number; retried: boolean; passed: boolean }
+}
+
+export async function runEditPipeline(input: {
+  image: Buffer
+  product: Product
+  options: RenderOptions
+  priorLabels?: string[]
+  watermark: boolean
+  provider?: string
+}): Promise<PipelineResult> {
+  const normalized = await normalizePhoto(input.image)
+  const mask = buildEditMask(normalized.width, normalized.height, input.product.region || input.product.category)
+  const choice = chooseProvider(input.provider)
+  if (!choice.ready) {
+    throw new Error(`Image provider ${choice.id} is not ready: ${choice.reason}`)
+  }
+  const maskPng = choice.id === "openai" ? await openaiMaskPng(mask) : undefined
+  let attempt = 0
+  let costUsd = 0
+  let lastPrompt = ""
+  let lastImage: Buffer = Buffer.from(normalized.jpeg)
+  let lastDrift = { inside: 0, outside: 0 }
+  let provider: ProviderId = choice.id
+  let model = choice.model
+  let demo = choice.demo
+
+  while (attempt < 2) {
+    attempt += 1
+    lastPrompt = buildEditPrompt({
+      product: input.product,
+      options: input.options,
+      priorLabels: input.priorLabels,
+      stricter: attempt > 1,
+      masked: Boolean(maskPng),
+    })
+    const edited =
+      choice.id === "openai"
+        ? await editWithOpenAI({
+            image: normalized.jpeg,
+            width: normalized.width,
+            height: normalized.height,
+            prompt: lastPrompt,
+            maskPng,
+          })
+        : choice.id === "gemini"
+          ? await editWithGemini({
+              image: normalized.jpeg,
+              width: normalized.width,
+              height: normalized.height,
+              prompt: lastPrompt,
+            })
+          : choice.id === "flux"
+            ? await editWithFlux({
+                image: normalized.jpeg,
+                width: normalized.width,
+                height: normalized.height,
+                prompt: lastPrompt,
+              })
+            : await editWithDemo({
+                image: normalized.jpeg,
+                width: normalized.width,
+                height: normalized.height,
+                prompt: lastPrompt,
+                product: input.product,
+                options: input.options,
+              })
+    provider = edited.provider
+    model = edited.model
+    demo = edited.demo
+    costUsd += edited.estimatedCostUsd
+    lastImage = Buffer.from(edited.image)
+    lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
+    const qa = assessQa(lastDrift)
+    if (qa.ok || demo) break
+  }
+
+  const clean = await compositeMasked(normalized.jpeg, lastImage, mask)
+  const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
+  const passed = assessQa(lastDrift).ok || demo
+  return {
+    clean,
+    display,
+    width: normalized.width,
+    height: normalized.height,
+    prompt: lastPrompt,
+    provider,
+    model,
+    demo,
+    costUsd: Number(costUsd.toFixed(4)),
+    attempts: attempt,
+    qa: { ...lastDrift, retried: attempt > 1, passed },
+  }
+}
+
+export function logRenderCost(entry: Record<string, unknown>) {
+  const line = JSON.stringify({ event: "render_cost", at: new Date().toISOString(), ...entry })
+  console.log(line)
+  try {
+    fs.appendFileSync(path.join(dataDir(), "render-costs.log"), `${line}\n`)
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "render_cost_log_failed", message: String(error) }))
+  }
+}

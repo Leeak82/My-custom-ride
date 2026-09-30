@@ -1,0 +1,147 @@
+import catalogJson from "@/data/catalog.json"
+
+export type CategoryId = "wheels" | "wrap" | "tint" | "stance" | "interior"
+export type Retailer = "carid" | "tirerack" | "metro"
+export type PhotoKind = "exterior" | "interior"
+
+export type Product = {
+  id: string
+  category: CategoryId
+  region: string
+  brand: string
+  model: string
+  phase: 1 | 2
+  about: string
+  construction?: string
+  line?: string
+  code?: string
+  finishName?: string
+  hex?: string
+  vlt?: number
+  inches?: number
+  films?: string[]
+  finishes?: string[]
+  sizes?: string[]
+  priceNote?: string
+  searchQuery: string
+  retailers: Retailer[]
+  visual: string
+}
+
+export type Category = {
+  id: CategoryId
+  label: string
+  kind: PhotoKind
+  blurb: string
+}
+
+export type Catalog = {
+  categories: Category[]
+  products: Product[]
+}
+
+export type RenderOptions = {
+  finish?: string
+  size?: string
+  film?: string
+}
+
+export const catalog = catalogJson as Catalog
+
+const TINT_LEVELS = [5, 20, 35, 50, 70]
+
+export function validateCatalog(data: Catalog = catalog) {
+  const errors: string[] = []
+  const ids = new Set<string>()
+  for (const product of data.products) {
+    if (ids.has(product.id)) errors.push(`duplicate id ${product.id}`)
+    ids.add(product.id)
+    if (!product.brand || !product.model || !product.searchQuery || !product.visual) {
+      errors.push(`${product.id} is missing brand, model, search, or visual`)
+    }
+    if (!data.categories.some((category) => category.id === product.category)) {
+      errors.push(`${product.id} has unknown category`)
+    }
+    if (product.category === "wheels") {
+      if (!product.finishes?.length || !product.sizes?.length) {
+        errors.push(`${product.id} needs finishes and sizes`)
+      }
+    }
+    if (product.category === "wrap" && !product.code) {
+      errors.push(`${product.id} needs a film code`)
+    }
+    if (product.category === "stance" && typeof product.inches !== "number") {
+      errors.push(`${product.id} needs a height in inches`)
+    }
+    if (product.category === "interior" && product.phase !== 2) {
+      errors.push(`${product.id} should stay marked phase 2`)
+    }
+  }
+  const vlts = data.products
+    .filter((product) => product.category === "tint")
+    .map((product) => product.vlt)
+    .sort((a, b) => (a ?? 0) - (b ?? 0))
+  if (JSON.stringify(vlts) !== JSON.stringify(TINT_LEVELS)) {
+    errors.push(`tint catalog must be ${TINT_LEVELS.join("/")}%`)
+  }
+  return errors
+}
+
+export function getProduct(id: string) {
+  return catalog.products.find((product) => product.id === id) ?? null
+}
+
+export function productsIn(category: CategoryId) {
+  return catalog.products.filter((product) => product.category === category)
+}
+
+export function photoKindFor(product: Product): PhotoKind {
+  return product.category === "interior" ? "interior" : "exterior"
+}
+
+export function normalizeOptions(product: Product, input: RenderOptions = {}): RenderOptions {
+  if (product.category === "wheels") {
+    const finish =
+      input.finish && product.finishes?.includes(input.finish)
+        ? input.finish
+        : product.finishes?.[0]
+    const size =
+      input.size && product.sizes?.includes(input.size) ? input.size : product.sizes?.[0]
+    return { finish, size }
+  }
+  if (product.category === "tint") {
+    const film =
+      input.film && product.films?.includes(input.film) ? input.film : product.films?.[0]
+    return film ? { film } : {}
+  }
+  if (product.finishes?.length) {
+    const finish =
+      input.finish && product.finishes.includes(input.finish)
+        ? input.finish
+        : product.finishes[0]
+    return { finish }
+  }
+  return {}
+}
+
+export function productTitle(product: Product) {
+  if (product.code) {
+    return [product.brand, product.line, product.code, product.model]
+      .filter(Boolean)
+      .join(" ")
+  }
+  return `${product.brand} ${product.model}`
+}
+
+export function optionLabel(product: Product, options: RenderOptions) {
+  const parts: string[] = []
+  if (options.finish) parts.push(options.finish)
+  if (options.size) parts.push(options.size)
+  if (options.film) parts.push(options.film)
+  if (typeof product.vlt === "number") parts.push(`${product.vlt}% VLT`)
+  if (typeof product.inches === "number") {
+    const sign = product.inches > 0 ? "+" : ""
+    parts.push(`${sign}${product.inches} in`)
+  }
+  return parts.join(" · ")
+}

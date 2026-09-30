@@ -1,0 +1,20 @@
+import fs from "fs"
+import path from "path"
+
+export function dataDir() {
+  const dir = process.env.DATA_DIR || path.join(process.cwd(), "data")
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+export function uploadPath(id: string) {
+  const dir = path.join(dataDir(), "uploads")
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, `${id}.jpg`)
+}
+
+export function renderPath(id: string, variant: "clean" | "display") {
+  const dir = path.join(dataDir(), "renders")
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, variant === "clean" ? `${id}.jpg` : `${id}.display.jpg`)
+}

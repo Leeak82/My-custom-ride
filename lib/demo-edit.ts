@@ -1,0 +1,161 @@
+import sharp from "sharp"
+import type { Product, RenderOptions } from "@/lib/catalog"
+
+export async function demoEdit(
+  image: Buffer,
+  product: Product,
+  options: RenderOptions,
+  width: number,
+  height: number,
+) {
+  if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
+  if (product.category === "tint") return darken(image, brightnessForVlt(product.vlt ?? 35))
+  if (product.category === "wheels") return drawWheels(image, width, height, options.finish || "Silver", product.visual)
+  if (product.category === "stance") return shiftRide(image, width, height, product.inches ?? 0)
+  if (product.region === "steering") return drawWheel(image, width, height)
+  if (product.region === "ambient") return colorize(image, product.hex || "#7fd4ff", 0.28)
+  return colorize(image, product.hex || "#1a1a1a", 0.45)
+}
+
+function brightnessForVlt(vlt: number) {
+  return 0.12 + (vlt / 100) * 0.78
+}
+
+async function colorize(image: Buffer, hex: string, amount: number) {
+  const [tr, tg, tb] = hexToRgb(hex)
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = Math.round(data[i] * (1 - amount) + tr * amount)
+    data[i + 1] = Math.round(data[i + 1] * (1 - amount) + tg * amount)
+    data[i + 2] = Math.round(data[i + 2] * (1 - amount) + tb * amount)
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+async function darken(image: Buffer, factor: number) {
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = Math.round(data[i] * factor)
+    data[i + 1] = Math.round(data[i + 1] * factor)
+    data[i + 2] = Math.round(data[i + 2] * factor)
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+async function shiftRide(image: Buffer, width: number, height: number, inches: number) {
+  const dy = Math.round(height * -inches * 0.012)
+  const background = { r: 28, g: 28, b: 26 }
+  if (dy >= 0) {
+    return sharp(image)
+      .extend({ top: dy, bottom: 0, left: 0, right: 0, background })
+      .extract({ left: 0, top: 0, width, height })
+      .jpeg({ quality: 88 })
+      .toBuffer()
+  }
+  const up = -dy
+  return sharp(image)
+    .extend({ top: 0, bottom: up, left: 0, right: 0, background })
+    .extract({ left: 0, top: up, width, height })
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+async function drawWheels(
+  image: Buffer,
+  width: number,
+  height: number,
+  finish: string,
+  visual: string,
+) {
+  const color = finishColor(finish)
+  const r = Math.round(Math.min(width, height) * 0.11)
+  const y = Math.round(height * 0.78)
+  const spots = [0.3, 0.72]
+  const spokes = visual.includes("mesh") ? 18 : visual.includes("five") || visual.includes("5") ? 5 : 6
+  const wheels = spots
+    .map((cx) => wheelSvg(Math.round(width * cx), y, r, color, spokes))
+    .join("")
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${wheels}</svg>`
+  return sharp(image)
+    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+function wheelSvg(cx: number, cy: number, r: number, color: string, spokes: number) {
+  const lines: string[] = []
+  for (let i = 0; i < spokes; i++) {
+    const a = (Math.PI * 2 * i) / spokes
+    const x2 = cx + Math.cos(a) * r * 0.78
+    const y2 = cy + Math.sin(a) * r * 0.78
+    lines.push(
+      `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${Math.max(2, r * 0.06)}" />`,
+    )
+  }
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#111" />
+    <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 0.86)}" fill="none" stroke="${color}" stroke-width="${Math.max(3, r * 0.1)}" />
+    ${lines.join("")}
+    <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 0.18)}" fill="${color}" />`
+}
+
+async function drawWheel(image: Buffer, width: number, height: number) {
+  const cx = Math.round(width * 0.5)
+  const cy = Math.round(height * 0.62)
+  const r = Math.round(Math.min(width, height) * 0.22)
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="#1a1a1a" stroke="#d7d2c8" stroke-width="${Math.max(6, r * 0.08)}" />
+    <circle cx="${cx}" cy="${cy}" r="${Math.round(r * 0.22)}" fill="#c8c2b6" />
+  </svg>`
+  return sharp(image)
+    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+function finishColor(finish: string) {
+  const map: Record<string, string> = {
+    Bronze: "#8C5A32",
+    "Race Bronze": "#8C5A32",
+    "Satin Bronze": "#8C5A32",
+    "Matte Bronze": "#7A5340",
+    Gold: "#C6A15B",
+    Silver: "#D5D7DC",
+    "Gloss Silver": "#D5D7DC",
+    "Brilliant Silver": "#E4E6EA",
+    "Titanium Silver": "#C5C8CE",
+    "Silver Polished": "#EEEFF2",
+    "GT Silver": "#C9CCD1",
+    "Championship White": "#F3F1EA",
+    "Rally White": "#F4F1E8",
+    "Ceramic Pearl White": "#F7F4EE",
+    "Racing White": "#F5F5F2",
+    "Diamond Dark": "#2C2E31",
+    "Pressed Graphite": "#3A3D40",
+    "Matte Black": "#1A1A1A",
+    "Gloss Black": "#111111",
+    "Flat Black": "#161616",
+    Black: "#141414",
+    "Satin Black": "#1C1C1C",
+    "Semi Gloss Black": "#1A1A1A",
+    "Racing Hyper Black": "#101114",
+    "Asphalt Black": "#2A2B2E",
+    Anthracite: "#3E4248",
+    "Carbon Grey": "#5C6168",
+    "Matte Grey": "#6A6E74",
+    "Super Dark Gunmetal": "#2E3238",
+    "Satin Titanium": "#8E939A",
+    SBC: "#8A8E93",
+    Asteroid: "#6B6258",
+  }
+  return map[finish] || "#C8CCD2"
+}
+
+function hexToRgb(hex: string) {
+  const clean = hex.replace("#", "")
+  const value = Number.parseInt(clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean, 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
