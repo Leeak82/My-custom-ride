@@ -14,6 +14,7 @@ export function AccountPanel() {
   const [session, setSession] = useState<{
     user: { email: string } | null
     credits?: { paidCredits: number; freeRemaining: number }
+    google?: boolean
   } | null>(null)
 
   async function refresh() {
@@ -82,9 +83,13 @@ export function AccountPanel() {
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" />
           <Button type="submit" className="h-11">Email me a sign-in link</Button>
-          <a href="/api/auth/google" className="inline-flex h-11 items-center justify-center rounded-lg border">
-            Continue with Google
-          </a>
+          {session?.google ? (
+            <a href="/api/auth/google" className="inline-flex h-11 items-center justify-center rounded-lg border">
+              Continue with Google
+            </a>
+          ) : (
+            <p className="text-sm text-[var(--muted-ink)]">Google sign-in stays off until client credentials are set.</p>
+          )}
         </form>
       )}
       {message ? <p role="status">{message}</p> : null}

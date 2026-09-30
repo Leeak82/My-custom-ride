@@ -17,6 +17,7 @@ export async function GET() {
       credits,
       provider: { id: provider.id, model: provider.model, demo: provider.demo, reason: provider.reason },
       stripe: stripeReady(),
+      google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     }),
     actor.deviceId,
     actor.needsDeviceCookie,

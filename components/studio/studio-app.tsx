@@ -179,7 +179,7 @@ export function StudioApp({
         </p>
       ) : null}
       <div className="mx-auto grid max-w-7xl lg:grid-cols-[320px_minmax(0,1fr)_300px] lg:gap-6 lg:p-6">
-        <aside className="hidden lg:block">
+        <aside className="hidden lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
           <ProductBrowser
             category={category}
             onCategory={(id) => {
@@ -207,10 +207,10 @@ export function StudioApp({
               />
             </div>
             <div className="flex gap-2">
-              <button type="button" className="min-h-11 rounded-full border px-3 text-sm" onClick={() => { setKind("exterior"); setCategory("wheels"); setProduct(null) }}>
+              <button type="button" aria-pressed={kind === "exterior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("exterior"); setCategory("wheels"); setProduct(null) }}>
                 Exterior
               </button>
-              <button type="button" className="min-h-11 rounded-full border px-3 text-sm" onClick={() => { setKind("interior"); setCategory("interior"); setProduct(null) }}>
+              <button type="button" aria-pressed={kind === "interior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("interior"); setCategory("interior"); setProduct(null) }}>
                 Cabin
               </button>
             </div>
@@ -269,11 +269,19 @@ export function StudioApp({
             </motion.div>
           )}
           {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
-          <p className="mt-3 text-sm text-muted-foreground" role="status">
+          <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
+            <p className="text-sm text-muted-foreground" role="status">
+              {busy === "render" ? "Changing only the part you picked." : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+            </p>
+            <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
+              {busy === "render" ? "Rendering…" : "Render this part"}
+            </Button>
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground lg:hidden" role="status">
             {busy === "render" ? "Changing only the part you picked." : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
           </p>
         </main>
-        <aside className="hidden px-4 lg:block lg:px-0">
+        <aside className="hidden px-4 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
           <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
         </aside>
       </div>
@@ -286,11 +294,6 @@ export function StudioApp({
         </Button>
         <Button type="button" variant="outline" className="h-12" onClick={() => setLookOpen(true)} disabled={!active}>
           Look
-        </Button>
-      </div>
-      <div className="mx-auto hidden max-w-7xl justify-end px-6 pb-8 lg:flex">
-        <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
-          {busy === "render" ? "Rendering…" : "Render this part"}
         </Button>
       </div>
       <Sheet open={partsOpen} onOpenChange={setPartsOpen}>
@@ -306,7 +309,10 @@ export function StudioApp({
                 setProduct(null)
               }}
               product={product}
-              onProduct={setProduct}
+              onProduct={(item) => {
+                setProduct(item)
+                setPartsOpen(false)
+              }}
               options={options}
               onOptions={setOptions}
               kind={kind}

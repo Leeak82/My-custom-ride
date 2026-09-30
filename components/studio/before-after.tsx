@@ -47,13 +47,12 @@ export function BeforeAfter({
         max={98}
         step={1}
         onValueChange={([next]) => setValue(next ?? 58)}
-        aria-label="Reveal more of the edited photo"
         aria-valuetext={`${afterLabel} ${value} percent`}
       >
         <Slider.Track className="relative h-1.5 grow rounded-full bg-white/30">
           <Slider.Range className="absolute h-full rounded-full bg-white" />
         </Slider.Track>
-        <Slider.Thumb className="block size-6 rounded-full border-2 border-white bg-[var(--shop,#e23b12)] shadow focus-visible:ring-3 focus-visible:ring-white/80 focus-visible:outline-none" />
+        <Slider.Thumb aria-label="Reveal more of the edited photo" className="block size-6 rounded-full border-2 border-white bg-[var(--shop,#e23b12)] shadow focus-visible:ring-3 focus-visible:ring-white/80 focus-visible:outline-none" />
       </Slider.Root>
     </div>
   )
