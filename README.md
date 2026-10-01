@@ -1,4 +1,4 @@
-# Stillframe
+# CAR-MODz
 
 Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, or a lift/lower preset. Interior parts (seat covers, steering wheels, ambient light) are in the catalog and need a cabin photo.
 
@@ -114,8 +114,8 @@ npm run eval:budget -- jobs.json evals/out/budget
 `northline` is seeded (Northline Tint & Wrap, Austin). A shop page and `/embed/[slug]` are a white-label studio. Leads store the shop slug. Paste `public/embed.js` on another site:
 
 ```html
-<div id="stillframe-shop"></div>
-<script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="stillframe-shop"></script>
+<div id="car-modz-shop"></div>
+<script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="car-modz-shop"></script>
 ```
 
 Shop billing is not implemented.

@@ -30,6 +30,6 @@ export async function GET(
     "Content-Type": "image/jpeg",
     "Cache-Control": "private, max-age=3600",
   })
-  if (download) headers.set("Content-Disposition", `attachment; filename="stillframe-${row.id}.jpg"`)
+  if (download) headers.set("Content-Disposition", `attachment; filename="car-modz-${row.id}.jpg"`)
   return new NextResponse(new Uint8Array(file), { headers })
 }

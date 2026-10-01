@@ -9,7 +9,7 @@ export async function editWithDemo(
   return {
     image,
     provider: "demo",
-    model: "stillframe-demo",
+    model: "car-modz-demo",
     estimatedCostUsd: 0,
     demo: true,
   }

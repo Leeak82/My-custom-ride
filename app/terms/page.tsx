@@ -12,7 +12,7 @@ export default function TermsPage() {
         <p className="mt-4 text-sm text-[var(--muted-ink)]">Placeholder for counsel. Not legal advice.</p>
         <div className="mt-6 grid gap-4 text-[var(--muted-ink)]">
           <p>Renders are previews. They are not a fitment check, a paint match, or a promise that a shop can install the part.</p>
-          <p>Wheel, film, and tint names are used so you can find the product. Stillframe does not claim those brands endorse this preview.</p>
+          <p>Wheel, film, and tint names are used so you can find the product. CAR-MODz does not claim those brands endorse this preview.</p>
           <p>Affiliate links may earn a commission. Placeholder ids ship until you replace them.</p>
           <p>Credit packs are one-time purchases. They are not a subscription. A failed render returns the credit.</p>
           <p>Demo mode without an image API key is a simulated preview and is labeled as such.</p>

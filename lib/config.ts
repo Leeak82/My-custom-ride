@@ -29,7 +29,7 @@ export function appUrl() {
 
 export function sessionSecret() {
   return new TextEncoder().encode(
-    process.env.SESSION_SECRET || "dev-only-stillframe-secret-change-me",
+    process.env.SESSION_SECRET || "dev-only-car-modz-secret-change-me",
   )
 }
 
@@ -48,5 +48,5 @@ export function affiliateId(retailer: "carid" | "tirerack" | "metro") {
     tirerack: process.env.AFFILIATE_TIRERACK_ID,
     metro: process.env.AFFILIATE_METRO_ID,
   }[retailer]
-  return fromEnv || `STILLFRAME_${retailer.toUpperCase()}_PLACEHOLDER`
+  return fromEnv || `CARMODZ_${retailer.toUpperCase()}_PLACEHOLDER`
 }

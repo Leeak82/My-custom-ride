@@ -56,10 +56,10 @@ async function deliver(email: string, link: string) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM || "Stillframe <renders@stillframe.app>",
+      from: process.env.EMAIL_FROM || "CAR-MODz <renders@car-modz.app>",
       to: email,
-      subject: "Your Stillframe sign-in link",
-      text: `Sign in to Stillframe:\n${link}\n\nThis link expires in 20 minutes.`,
+      subject: "Your CAR-MODz sign-in link",
+      text: `Sign in to CAR-MODz:\n${link}\n\nThis link expires in 20 minutes.`,
     }),
   })
   if (!response.ok) throw new JobError(502, "email_failed", "Could not send the sign-in email.")

@@ -6,7 +6,7 @@
   var origin = new URL(script.src).origin
   var frame = document.createElement("iframe")
   frame.src = origin + "/embed/" + encodeURIComponent(slug)
-  frame.title = "Stillframe visualizer"
+  frame.title = "CAR-MODz visualizer"
   frame.style.width = "100%"
   frame.style.height = script.getAttribute("data-height") || "820px"
   frame.style.border = "0"

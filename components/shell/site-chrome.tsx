@@ -17,7 +17,7 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-3.5">
         <Link href="/" className="group flex items-center gap-2.5">
           <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_18%,transparent)]" aria-hidden />
-          <span className="font-heading text-[1.7rem] leading-none tracking-[-0.04em] text-[var(--ink)]">Stillframe</span>
+          <span className="font-heading text-[1.7rem] leading-none tracking-[-0.03em] text-[var(--ink)]">CAR-MODz</span>
         </Link>
         <nav className="hidden items-center gap-5 text-sm md:flex" aria-label="Primary">
           {LINKS.filter(([, href]) => href !== "/studio").map(([label, href]) => (
@@ -56,7 +56,7 @@ export function SiteFooter() {
     <footer className="mt-auto border-t border-[var(--line)] bg-[color-mix(in_oklab,var(--paper)_70%,white)]">
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-[var(--muted-ink)] sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-heading text-xl tracking-[-0.03em] text-[var(--ink)]">Stillframe</p>
+          <p className="font-heading text-xl tracking-[-0.03em] text-[var(--ink)]">CAR-MODz</p>
           <p className="mt-1 max-w-md">Previews parts on your photo. It does not check fitment, and it does not replace the car.</p>
         </div>
         <div className="flex gap-4">

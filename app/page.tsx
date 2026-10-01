@@ -15,7 +15,7 @@ export default function HomePage() {
             <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] text-[var(--ink)] sm:text-7xl">The part changes. <span className="text-primary">The car does not.</span></h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Upload a photo from your phone. Pick a real wheel, a 3M or Avery color, or a tint percentage.
-              Stillframe edits that part and keeps the rest of the photo.
+              CAR-MODz edits that part and keeps the rest of the photo.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/studio" className="rounded-full bg-primary px-5 py-3 text-primary-foreground shadow-[0_16px_30px_-18px_var(--primary)]">
@@ -91,7 +91,7 @@ export default function HomePage() {
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "SoftwareApplication",
-              name: "Stillframe",
+              name: "CAR-MODz",
               applicationCategory: "DesignApplication",
               offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
               description: "Preview real wheels, wraps, and tint on a photo of your car.",

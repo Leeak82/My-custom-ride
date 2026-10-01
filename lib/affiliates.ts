@@ -21,7 +21,7 @@ export function affiliateLinks(product: Product, options: RenderOptions = {}): A
     const id = affiliateId("carid")
     links.push({
       retailer: "CARiD",
-      placeholder: id.startsWith("STILLFRAME_"),
+      placeholder: id.startsWith("CARMODZ_"),
       href: `https://www.carid.com/search.html?q=${query}&AID=${encodeURIComponent(id)}`,
     })
   }
@@ -29,7 +29,7 @@ export function affiliateLinks(product: Product, options: RenderOptions = {}): A
     const id = affiliateId("tirerack")
     links.push({
       retailer: "Tire Rack",
-      placeholder: id.startsWith("STILLFRAME_"),
+      placeholder: id.startsWith("CARMODZ_"),
       href: `https://www.tirerack.com/content/tirerack/desktop/en/homepage.html?gcid=${encodeURIComponent(id)}&search=${query}`,
     })
   }
@@ -37,7 +37,7 @@ export function affiliateLinks(product: Product, options: RenderOptions = {}): A
     const id = affiliateId("metro")
     links.push({
       retailer: "Metro Restyling",
-      placeholder: id.startsWith("STILLFRAME_"),
+      placeholder: id.startsWith("CARMODZ_"),
       href: `https://www.metrorestyling.com/search?q=${query}&aff=${encodeURIComponent(id)}`,
     })
   }

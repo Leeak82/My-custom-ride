@@ -10,15 +10,21 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces" })
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || "http://127.0.0.1:43123"),
   title: {
-    default: "Stillframe — real parts on your car",
-    template: "%s · Stillframe",
+    default: "CAR-MODz — real parts on your car",
+    template: "%s · CAR-MODz",
   },
   description:
     "Upload a photo of your car and preview real wheels, 3M and Avery wraps, tint, and stance. Three free renders, no card.",
   openGraph: {
-    title: "Stillframe — real parts on your car",
+    title: "CAR-MODz — real parts on your car",
     description: "The part changes. The photo stays yours.",
+    siteName: "CAR-MODz",
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "CAR-MODz — real parts on your car",
+    description: "The part changes. The photo stays yours.",
   },
 }
 

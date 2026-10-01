@@ -158,7 +158,7 @@ describe("qa and leads", () => {
 describe("affiliates and providers", () => {
   it("builds placeholder affiliate urls", () => {
     const links = affiliateLinks(getProduct("enkei-rpf1")!)
-    expect(links.some((link) => link.href.includes("STILLFRAME_CARID_PLACEHOLDER"))).toBe(true)
+    expect(links.some((link) => link.href.includes("CARMODZ_CARID_PLACEHOLDER"))).toBe(true)
     expect(links.every((link) => link.placeholder)).toBe(true)
   })
 

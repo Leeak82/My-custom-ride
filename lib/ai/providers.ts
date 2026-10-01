@@ -15,7 +15,7 @@ function openaiModelName() {
 const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
   gemini: "gemini-3.1-flash-image",
   flux: "fal-ai/flux-pro/kontext",
-  demo: "stillframe-demo",
+  demo: "car-modz-demo",
 }
 
 export function keysPresent() {

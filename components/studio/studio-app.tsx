@@ -178,7 +178,7 @@ export function StudioApp({
           {embed ? (
             <div className="font-heading text-lg" style={{ color: shop?.accent }}>{shop?.name}</div>
           ) : (
-            <Link href="/" className="font-heading text-lg">Stillframe</Link>
+            <Link href="/" className="font-heading text-lg tracking-[-0.03em]">CAR-MODz</Link>
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
         </div>
@@ -302,7 +302,7 @@ export function StudioApp({
                 ) : null}
               </div>
               {shareUrl ? <p className="text-sm break-all">Link copied. {shareUrl}</p> : null}
-              {active?.demo ? <p className="text-xs text-muted-foreground">Watermarked demo preview. A real key removes the demo badge; free renders keep the Stillframe mark.</p> : null}
+              {active?.demo ? <p className="text-xs text-muted-foreground">Watermarked demo preview. A real key removes the demo badge; free renders keep the CAR-MODz mark.</p> : null}
               {active && !active.demo ? (
                 <p className="text-xs text-muted-foreground">
                   {active.model} · est. ${active.costUsd.toFixed(3)} · QA inside {active.qa.inside.toFixed(1)}

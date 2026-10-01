@@ -1,17 +1,17 @@
-# Stillframe on Render.
+# CAR-MODz on Render.
 # Images live on a persistent disk (not available on the free web-service plan).
 # The disk pins this service to one instance. Free Postgres expires; use a paid database for a real launch.
 # SQLite is the local default. This blueprint switches Prisma to Postgres from DATABASE_URL.
 
 databases:
-  - name: stillframe-db
+  - name: car-modz-db
     plan: basic-256mb
-    databaseName: stillframe
-    user: stillframe
+    databaseName: car_modz
+    user: car_modz
 
 services:
   - type: web
-    name: stillframe
+    name: car-modz
     runtime: node
     plan: starter
     region: oregon
@@ -20,7 +20,7 @@ services:
     startCommand: npm run start
     healthCheckPath: /api/health
     disk:
-      name: stillframe-data
+      name: car-modz-data
       mountPath: /var/data
       sizeGB: 1
     envVars:
@@ -28,7 +28,7 @@ services:
         value: "22"
       - key: DATABASE_URL
         fromDatabase:
-          name: stillframe-db
+          name: car-modz-db
           property: connectionString
       - key: DATA_DIR
         value: /var/data

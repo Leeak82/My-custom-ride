@@ -38,7 +38,7 @@ export async function POST(request: Request) {
               currency: "usd",
               unit_amount: pack.amountCents,
               product_data: {
-                name: `Stillframe ${pack.name}`,
+                name: `CAR-MODz ${pack.name}`,
                 description: "Credits do not expire. One credit renders one edit.",
               },
             },

@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
 
+export const alt = "CAR-MODz — real parts on your car"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
@@ -18,7 +19,7 @@ export default function OpenGraphImage() {
           padding: 72,
         }}
       >
-        <div style={{ fontSize: 28, letterSpacing: 6 }}>STILLFRAME</div>
+        <div style={{ fontSize: 36, letterSpacing: 1 }}>CAR-MODz</div>
         <div style={{ fontSize: 76, lineHeight: 0.95, maxWidth: 900 }}>
           See real parts on your car.
         </div>
