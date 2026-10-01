@@ -5,6 +5,6 @@ export function safeNextPath(raw: unknown) {
   if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || value.includes("://")) return "/dashboard"
   if (value.startsWith("/api") || value.startsWith("/login")) return "/dashboard"
   const path = value.split("?")[0]?.split("#")[0] || ""
-  if (path !== "/studio" && path !== "/dashboard" && path !== "/pricing") return "/dashboard"
+  if (path !== "/studio" && path !== "/dashboard" && path !== "/pricing" && path !== "/shops/inventory") return "/dashboard"
   return value.slice(0, 200)
 }

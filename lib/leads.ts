@@ -1,4 +1,10 @@
-export type LeadMod = { productId?: string; label: string; option?: string }
+export type LeadMod = {
+  productId?: string
+  label: string
+  option?: string
+  shopItemId?: string
+  fromShop?: string
+}
 
 export type LeadInput = {
   name?: string
@@ -47,12 +53,30 @@ export function validateLead(input: LeadInput): { ok: true; data: LeadData } | {
     .filter((mod) => mod && typeof mod.label === "string" && mod.label.trim())
     .slice(0, 8)
     .map((mod) => ({
-      productId: mod.productId,
+      productId: typeof mod.productId === "string" ? mod.productId.slice(0, 80) : undefined,
       label: mod.label.trim().slice(0, 120),
       option: mod.option?.trim().slice(0, 120),
+      shopItemId: typeof mod.shopItemId === "string" && mod.shopItemId.trim() ? mod.shopItemId.trim().slice(0, 40) : undefined,
+      fromShop: typeof mod.fromShop === "string" && mod.fromShop.trim() ? mod.fromShop.trim().slice(0, 80) : undefined,
     }))
   return {
     ok: true,
     data: { name, email, phone, zip, car, renderId, shopSlug: shopSlug || undefined, mods },
+  }
+}
+
+export function formatQuoteMods(modsJson: string) {
+  try {
+    const parsed = JSON.parse(modsJson) as Array<{ label?: string; option?: string; fromShop?: string }>
+    return parsed
+      .map((mod) => {
+        const name = [mod.label, mod.option].filter(Boolean).join(" ")
+        if (!name) return ""
+        return mod.fromShop ? `${name} (From ${mod.fromShop})` : name
+      })
+      .filter(Boolean)
+      .join(", ")
+  } catch {
+    return ""
   }
 }

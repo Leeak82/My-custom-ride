@@ -12,6 +12,7 @@ import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
 import type { FeedOffer } from "@/lib/feeds/types"
+import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
 
 const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
@@ -72,6 +73,7 @@ export function ProductBrowser({
   spec = null,
   focusSection = null,
   pickedIds = [],
+  shopMenu = null,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -86,6 +88,7 @@ export function ProductBrowser({
   spec?: FitmentSpec | null
   focusSection?: InteriorSection | null
   pickedIds?: string[]
+  shopMenu?: ShopMenu | null
 }) {
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
@@ -96,7 +99,8 @@ export function ProductBrowser({
     setSeenFocus(focusSection)
     setSection(focusSection)
   }
-  const inCategory = offersForCategory(category, vehicle, section === "all" ? null : section)
+  const shopExtras = (shopMenu?.extras ?? []).filter((item) => item.category === category)
+  const inCategory = [...shopExtras, ...offersForCategory(category, vehicle, section === "all" ? null : section)]
   const sectioned = productsForSection(category, section, inCategory)
   const sectionKey = `${category}:${section}`
   const brands = brandsForSection(sectioned, "all")
@@ -109,12 +113,14 @@ export function ProductBrowser({
     setBrandFilter({ category, section: sectionKey, brand: "all" })
   }
   const branded = brandFilter.brand === "all" ? sectioned : sectioned.filter((item) => item.brand === brandFilter.brand)
-  const products = category === "wheels"
-    ? [...branded].sort((a, b) => {
-        const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: item.sizes?.[0], spec: spec ?? null })?.status)
-        return rank(a) - rank(b)
-      })
-    : branded
+  const stockRank = (item: Product) => (item.shopOwned ? 0 : shopMenu?.byProductId[item.id] ? 1 : 2)
+  const products = [...branded].sort((a, b) => {
+    const stock = stockRank(a) - stockRank(b)
+    if (stock) return stock
+    if (category !== "wheels") return 0
+    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: item.sizes?.[0], spec: spec ?? null })?.status)
+    return rank(a) - rank(b)
+  })
   const [feedOffers, setFeedOffers] = useState<FeedOffer[]>([])
   useEffect(() => {
     const controller = new AbortController()
@@ -242,6 +248,15 @@ export function ProductBrowser({
                     </p>
                   ) : null}
                   {item.feedPrice ? <p className="mt-1 text-xs text-muted-foreground">{item.feedPrice}</p> : item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
+                  {item.shopOwned && item.shopName ? (
+                    <p className="mt-1 text-xs font-medium text-[#C6FF00]">From {item.shopName}</p>
+                  ) : null}
+                  {item.shopOwned && item.shopInStock === false ? <p className="mt-1 text-xs text-muted-foreground">Out of stock</p> : null}
+                  {!item.shopOwned && shopMenu?.byProductId[item.id] ? (
+                    <p className="mt-1 text-xs font-medium text-[#C6FF00]">
+                      {shopMenu.byProductId[item.id]?.inStock ? `Available at ${shopMenu.shopName}` : `Out of stock at ${shopMenu.shopName}`}
+                    </p>
+                  ) : null}
                   {item.imageCredit ? <p className="mt-1 text-[10px] text-muted-foreground">{item.imageCredit}</p> : null}
                   {item.feedFitment ? <p className="mt-1 text-[10px] text-muted-foreground">{item.feedFitment}</p> : null}
                   {badge ? (

@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import type { CSSProperties } from "react"
-import { audienceOf, getProduct, kindOf, normalizeOptions, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, getProduct, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { BRAND_TAGLINE } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
@@ -25,6 +25,7 @@ import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
+import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -99,6 +100,8 @@ export function StudioApp({
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
   const [compareOriginal, setCompareOriginal] = useState(false)
+  const [pickedShop, setPickedShop] = useState<{ slug: string; name: string } | null>(shop ? { slug: shop.slug, name: shop.name } : null)
+  const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
 
   const flow = {
     hasPhoto: Boolean(upload),
@@ -261,13 +264,41 @@ export function StudioApp({
     if (paywall) trackClient("paywall_viewed", { gate: paywall === "auth" ? "auth" : "plan" })
   }, [paywall])
 
+  useEffect(() => {
+    if (!pickedShop) {
+      setShopMenu(null)
+      return
+    }
+    let cancel = false
+    void fetch(`/api/shops/inventory?slug=${encodeURIComponent(pickedShop.slug)}`)
+      .then(async (response) => {
+        if (!response.ok) return null
+        return (await response.json()) as { shops?: { name: string; items: InventoryItemDto[] }[] }
+      })
+      .then((body) => {
+        const row = body?.shops?.[0]
+        if (!cancel) setShopMenu(row ? buildShopMenu(row.name, row.items) : null)
+      })
+      .catch(() => {
+        if (!cancel) setShopMenu(null)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [pickedShop])
+
   const mods = useMemo(
     () =>
-      (stack.length ? stack : build).map((item) => ({
-        productId: "productId" in item ? item.productId : item.product.id,
-        label: "label" in item ? item.label : productTitle(item.product),
-        option: "optionLabel" in item ? item.optionLabel : "",
-      })),
+      quoteLines({
+        rendered: stack.map((item) => ({ productId: item.productId, label: item.label, option: item.optionLabel })),
+        build: build.map((item) => ({
+          productId: item.product.shopItemId ? "" : item.product.id,
+          label: productTitle(item.product),
+          option: optionLabel(item.product, item.options),
+          shopItemId: item.product.shopItemId,
+          shopName: item.product.shopName,
+        })),
+      }),
     [stack, build],
   )
 
@@ -394,12 +425,17 @@ export function StudioApp({
 
   async function renderBuild() {
     if (!upload || !build.length) return
+    const preview = build.filter((mod) => !mod.product.shopItemId)
+    if (!preview.length) {
+      setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
+      return
+    }
     setBusy("render")
     setError("")
     setShareUrl("")
     let parent: string | null = null
     const done: RenderDTO[] = []
-    for (const mod of build) {
+    for (const mod of preview) {
       const response = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -619,6 +655,7 @@ export function StudioApp({
 
         {step === 3 ? (
           <div className="mt-4 grid gap-4">
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
             {build.length ? null : (
               <p className="text-sm text-muted-foreground">Nothing is selected yet. Open any category and add as many mods as you want. Fitment notes are estimates, and they do not stop you from adding a mod.</p>
             )}
@@ -701,7 +738,7 @@ export function StudioApp({
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} />
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
@@ -749,6 +786,7 @@ export function StudioApp({
                 spec={spec}
                 focusSection={group.section ?? null}
                 pickedIds={build.map((item) => item.product.id)}
+                shopMenu={shopMenu}
               />
             ) : null}
             {editing?.id.startsWith("custom-") ? (

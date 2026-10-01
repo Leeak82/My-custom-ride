@@ -17,7 +17,7 @@ export function GetThisLook({
   city,
 }: {
   render: RenderDTO | null
-  mods: Array<{ productId: string; label: string; option?: string }>
+  mods: Array<{ productId?: string; label: string; option?: string; shopItemId?: string; fromShop?: string }>
   shopName?: string
   carLabel: string
   city?: string
@@ -75,6 +75,7 @@ export function GetThisLook({
         {mods.map((mod) => (
           <li key={`${mod.productId}-${mod.option}`} className="rounded-2xl border px-3 py-3 text-sm">
             <div className="font-medium">{mod.label}</div>
+            {mod.fromShop ? <p className="mt-1 text-xs font-medium">From {mod.fromShop}</p> : null}
             {mod.option ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {mod.option.split(" · ").map((chip) => (

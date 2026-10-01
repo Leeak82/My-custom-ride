@@ -6,6 +6,7 @@ export type ShopHit = {
   name: string
   address: string | null
   city: string | null
+  zip: string | null
   kinds: string[]
   partner: boolean
   source: "partner" | "google-places"
@@ -32,6 +33,7 @@ export async function listPartnerShops(): Promise<ShopHit[]> {
     name: shop.name,
     address: null,
     city: shop.city,
+    zip: shop.zip || null,
     kinds: shop.categories.split(",").map((item) => item.trim()).filter(Boolean),
     partner: true,
     source: "partner" as const,
@@ -60,6 +62,10 @@ export async function findShops(input: { zip?: string | null; kind?: string | nu
   const tagged = kind === "motorcycle" || kind === "upholstery" || kind === "calipers" || kind === "underglow" || kind === "audio"
   const partners = tagged ? allPartners.filter((shop) => shop.kinds.includes(kind)) : allPartners
   const zip = input.zip?.trim() ?? ""
+  const zipCode = zip.slice(0, 5)
+  if (/^\d{5}$/.test(zipCode)) {
+    partners.sort((a, b) => Number(b.zip === zipCode) - Number(a.zip === zipCode))
+  }
   const key = process.env.GOOGLE_PLACES_API_KEY
   if (!key) {
     return {
@@ -143,6 +149,7 @@ async function searchPlaceQuery(input: { zip: string; kind: string; key: string;
       name: place.displayName?.text as string,
       address: place.formattedAddress ?? null,
       city: null,
+      zip: null,
       kinds: [input.kind],
       partner: false,
       source: "google-places" as const,

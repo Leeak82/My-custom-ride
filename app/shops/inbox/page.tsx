@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { prisma } from "@/lib/db"
+import { formatQuoteMods } from "@/lib/leads"
 import { ensureReady } from "@/lib/bootstrap"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 
@@ -41,7 +42,7 @@ async function Inbox() {
         <li key={lead.id} className="rounded-2xl border bg-card p-4 text-sm">
           <div className="font-medium">{lead.name} · {lead.car} · {lead.zip}</div>
           <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : ""}</div>
-          <div className="mt-1 text-[var(--muted-ink)]">{lead.modsJson}</div>
+          <div className="mt-1 text-[var(--muted-ink)]">{formatQuoteMods(lead.modsJson) || lead.modsJson}</div>
         </li>
       ))}
     </ul>

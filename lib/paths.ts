@@ -19,6 +19,12 @@ export function vehiclePhotoPath(id: string) {
   return path.join(dir, `${id}.jpg`)
 }
 
+export function inventoryPhotoPath(id: string) {
+  const dir = path.join(dataDir(), "inventory")
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, `${id}.jpg`)
+}
+
 export function logoPath(id: string) {
   const dir = path.join(dataDir(), "logos")
   fs.mkdirSync(dir, { recursive: true })

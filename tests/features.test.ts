@@ -196,6 +196,7 @@ describe("vehicle catalog and fitment", () => {
       name: "Example Tire",
       address: "1 Main",
       city: null,
+      zip: null,
       kinds: ["wheels"],
       partner: false,
       source: "google-places",

@@ -9,11 +9,15 @@ export function ShopPanel({
   onZip,
   onCity,
   kind,
+  selectedShop = null,
+  onPick,
 }: {
   zip: string
   onZip: (zip: string) => void
   onCity?: (city: string) => void
   kind: string
+  selectedShop?: { slug: string; name: string } | null
+  onPick?: (shop: { slug: string; name: string }) => void
 }) {
   const [shops, setShops] = useState<ShopHit[] | null>(null)
   const [note, setNote] = useState("")
@@ -29,10 +33,14 @@ export function ShopPanel({
       const response = await fetch(`/api/shops?${params}`)
       const body = await response.json()
       if (!response.ok) throw new Error(body.error?.message || "Shop search failed")
-      setShops(body.shops)
+      const found = body.shops as ShopHit[]
+      setShops(found)
       setNote(body.note)
-      const city = (body.shops as ShopHit[]).find((shop) => shop.city && !/\d/.test(shop.city))?.city
+      const city = found.find((shop) => shop.city && !/\d/.test(shop.city))?.city
       if (city) onCity?.(city)
+      const zipCode = zip.trim().slice(0, 5)
+      const match = found.find((shop) => shop.partner && shop.zip === zipCode)
+      if (match) onPick?.({ slug: match.id, name: match.name })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Shop search failed")
     } finally {
@@ -67,6 +75,7 @@ export function ShopPanel({
       </form>
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+      {selectedShop ? <p className="text-sm">Showing parts from {selectedShop.name}.</p> : null}
       {shops ? (
         shops.length ? (
           <ul className="grid gap-2 text-sm">
@@ -78,6 +87,11 @@ export function ShopPanel({
                   {shop.city ? ` · ${shop.city}` : ""}
                   {shop.address ? ` · ${shop.address}` : ""}
                 </div>
+                {shop.partner && onPick ? (
+                  <button type="button" className="mt-1 min-h-11 text-sm underline" onClick={() => onPick({ slug: shop.id, name: shop.name })}>
+                    {selectedShop?.slug === shop.id ? "Showing this shop" : "Use this shop"}
+                  </button>
+                ) : null}
                 {shop.mapsUrl ? (
                   <a className="text-xs underline" href={shop.mapsUrl} target="_blank" rel="noreferrer">
                     Map

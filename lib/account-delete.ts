@@ -29,6 +29,14 @@ export async function deleteUserAccount(userId: string) {
   for (const logo of logos) removeFile(logo.path)
   await prisma.logoAsset.deleteMany({ where: { userId } })
 
+  const owned = await prisma.shop.findUnique({ where: { ownerUserId: userId } })
+  if (owned) {
+    const items = await prisma.shopInventoryItem.findMany({ where: { shopSlug: owned.slug } })
+    for (const item of items) removeFile(item.photoPath)
+    await prisma.shopInventoryItem.deleteMany({ where: { shopSlug: owned.slug } })
+    await prisma.shop.delete({ where: { slug: owned.slug } })
+  }
+
   const vehicles = await prisma.vehicle.findMany({ where: { userId } })
   for (const vehicle of vehicles) removeFile(vehicle.photoPath)
   await prisma.vehicle.deleteMany({ where: { userId } })

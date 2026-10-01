@@ -6,12 +6,17 @@ import type { Product } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
 export function PartThumb({ item, className }: { item: Product; className?: string }) {
-  const photo = licensedImageUrl(item)
+  const shopPhoto = item.shopOwned && item.imageUrl?.startsWith("/api/shops/inventory/") ? item.imageUrl : null
+  const photo = shopPhoto || licensedImageUrl(item)
   if (photo) {
     return (
       <span className={cn("relative block overflow-hidden bg-[#0c0d0f]", className)}>
-        <img src={photo} alt="" className="size-full object-contain" />
-        {item.imageCredit ? (
+        <img src={photo} alt="" className={cn("size-full", shopPhoto ? "object-cover" : "object-contain")} />
+        {shopPhoto ? (
+          <span className="pointer-events-none absolute inset-x-0 bottom-0.5 truncate px-0.5 text-center text-[7px] font-medium tracking-wide text-white/80">
+            Shop photo
+          </span>
+        ) : item.imageCredit ? (
           <span className="pointer-events-none absolute inset-x-0 bottom-0.5 truncate px-0.5 text-center text-[7px] font-medium tracking-wide text-white/80">
             {item.imageCredit}
           </span>

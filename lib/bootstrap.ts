@@ -20,7 +20,7 @@ async function seed() {
   assertBootConfig()
   await prisma.shop.upsert({
     where: { slug: "northline" },
-    update: {},
+    update: { zip: "78701" },
     create: {
       slug: "northline",
       name: "Northline Tint & Wrap",
@@ -29,6 +29,7 @@ async function seed() {
       tagline: "See the film on your car, then book the bay.",
       categories: "wrap,tint,wheels",
       notifyEmail: "hello@northline.example",
+      zip: "78701",
       active: true,
     },
   })

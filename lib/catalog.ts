@@ -93,6 +93,11 @@ export type Product = {
   affiliateUrl?: string
   /** Fitment text from the feed, when the row included it. */
   feedFitment?: string
+  /** Set when this row is a shop's own inventory item, not a catalog SKU. */
+  shopItemId?: string
+  shopName?: string
+  shopOwned?: boolean
+  shopInStock?: boolean
 }
 
 export type Category = {

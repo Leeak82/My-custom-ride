@@ -60,6 +60,9 @@ export function AccountMenu() {
           <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-lg px-3" role="menuitem" onClick={() => setOpen(false)}>
             My Garage
           </Link>
+          <Link href="/shops/inventory" className="inline-flex min-h-11 items-center rounded-lg px-3" role="menuitem" onClick={() => setOpen(false)}>
+            Shop inventory
+          </Link>
           <button type="button" className="inline-flex min-h-11 items-center rounded-lg px-3 text-left" role="menuitem" onClick={() => void signOut()}>
             Sign out
           </button>

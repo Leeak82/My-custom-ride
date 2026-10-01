@@ -43,6 +43,7 @@ yarn-error.log*
 /data/uploads
 /data/renders
 /data/vehicles
+/data/inventory
 /data/models
 /evals/out
 *.db

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db"
 import { estimateLabel } from "@/lib/estimate"
 import type { GarageBuild, GaragePart, GarageQuote, GarageVehicle, GarageVersion } from "@/lib/garage-types"
 import { leadStatusLabel } from "@/lib/lead-status"
+import { formatQuoteMods } from "@/lib/leads"
 import { renderPath, vehiclePhotoPath } from "@/lib/paths"
 import { JobError } from "@/lib/render-job"
 
@@ -401,16 +402,7 @@ export async function saveVehiclePhoto(userId: string, id: string, jpeg: Buffer)
 export async function listQuotes(userId: string): Promise<GarageQuote[]> {
   const rows = await prisma.lead.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50 })
   return rows.map((row) => {
-    let mods = ""
-    try {
-      const parsed = JSON.parse(row.modsJson) as Array<{ label?: string; option?: string }>
-      mods = parsed
-        .map((mod) => [mod.label, mod.option].filter(Boolean).join(" "))
-        .filter(Boolean)
-        .join(", ")
-    } catch {
-      mods = ""
-    }
+    const mods = formatQuoteMods(row.modsJson)
     return {
       id: row.id,
       car: row.car,

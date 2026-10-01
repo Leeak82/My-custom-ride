@@ -34,6 +34,7 @@ model User {
   phoneCodes       PhoneCode[]
   vehicles         Vehicle[]
   leads            Lead[]
+  ownedShop        Shop?
 }
 
 model Device {
@@ -200,14 +201,42 @@ model Vehicle {
 }
 
 model Shop {
-  slug        String  @id
+  slug        String               @id
   name        String
   city        String
+  zip         String               @default("")
   accent      String
   tagline     String
   categories  String
   notifyEmail String
-  active      Boolean @default(true)
+  active      Boolean              @default(true)
+  ownerUserId String?              @unique
+  owner       User?                @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  inventory   ShopInventoryItem[]
+
+  @@index([zip])
+}
+
+model ShopInventoryItem {
+  id            String   @id @default(cuid())
+  shopSlug      String
+  shop          Shop     @relation(fields: [shopSlug], references: [slug], onDelete: Cascade)
+  category      String
+  brand         String
+  model         String
+  finish        String   @default("")
+  size          String   @default("")
+  priceCents    Int?
+  priceMinCents Int?
+  priceMaxCents Int?
+  installCents  Int?
+  inStock       Boolean  @default(true)
+  photoPath     String?
+  attestedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([shopSlug, category])
 }
 
 model Referral {

@@ -28,6 +28,10 @@ export default function ShopsPage() {
             <h2 className="text-2xl">Lead inbox</h2>
             <p className="mt-2 text-[var(--muted-ink)]">The inbox on this demo stays private until you add a key.</p>
           </Link>
+          <Link href="/shops/inventory" className="rounded-3xl border border-[var(--line)] bg-card p-6">
+            <h2 className="text-2xl">Shop inventory</h2>
+            <p className="mt-2 text-[var(--muted-ink)]">List the parts you carry, with price, install, stock, and a photo you own.</p>
+          </Link>
         </div>
         <h2 className="mt-12 text-3xl">Embed</h2>
         <pre className="mt-4 max-w-full min-w-0 whitespace-pre-wrap break-all rounded-2xl border border-[var(--line)] bg-black/50 p-4 text-sm text-[var(--ink)]">{snippet}</pre>
