@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BRAND_NAME,
     short_name: PWA_SHORT_NAME,
-    description: "Real parts on a photo of your car.",
+    description: "Your car. Your build.",
     start_url: "/studio",
     display: "standalone",
     background_color: "#0c0d0f",

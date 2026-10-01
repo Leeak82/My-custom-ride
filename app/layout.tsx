@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import Script from "next/script"
 import { ConsentNotice } from "@/components/consent-notice"
 import { Providers } from "@/components/providers"
-import { BRAND_NAME } from "@/lib/brand"
+import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand"
 import { appUrl } from "@/lib/config"
 import "./globals.css"
 
@@ -14,18 +14,18 @@ export const metadata: Metadata = {
     template: `%s · ${BRAND_NAME}`,
   },
   description:
-    "Upload a photo of your car and preview real wheels, wraps, paint, decals, and fleet logos. Five renders after sign-in.",
+    `${BRAND_TAGLINE} Add a photo, confirm the vehicle, and preview the mods you pick. Five renders after sign-in.`,
   applicationName: BRAND_NAME,
   openGraph: {
     title: `${BRAND_NAME} — real parts on your car`,
-    description: "The part changes. The photo stays yours.",
+    description: BRAND_TAGLINE,
     siteName: BRAND_NAME,
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: `${BRAND_NAME} — real parts on your car`,
-    description: "The part changes. The photo stays yours.",
+    description: BRAND_TAGLINE,
   },
   appleWebApp: {
     capable: true,

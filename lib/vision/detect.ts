@@ -11,6 +11,8 @@ export const VISION_SYSTEM_PROMPT = [
   "A cabin photo can still name the vehicle. Use the steering-wheel badge, dash shape, seat pattern, shifter, and any model script that is actually visible. Return null for make, model, and year when those cues are not in the frame. Do not guess a model from a plain seat or a dark cabin.",
   "For an interior photo set angle to unknown. Do not label a cabin as front.",
   "A motorcycle is a two-wheeled motorcycle. Use null for vehicleClass, make, model, or year when you are not confident. Do not invent a trim or a plate. year is a number or null.",
+  "Also return trim, body (sedan, coupe, hatch, wagon, suv, van, truck, convertible, motorcycle, or unknown), color, yearMin, yearMax, and confidence from 0 to 1.",
+  "yearMin and yearMax are the likely generation when a single year is unclear. confidence below 0.6 means you are unsure: still return make and model when those are visible, and leave year and trim null.",
 ].join(" ")
 
 export type PhotoDetection = {
@@ -23,6 +25,13 @@ export type PhotoDetection = {
   make: string | null
   model: string | null
   year: number | null
+  yearMin: number | null
+  yearMax: number | null
+  trim: string | null
+  body: string | null
+  color: string | null
+  /** 0 to 1. Below 0.6 the studio prefills only make and model. */
+  confidence: number
   /** Null on an exterior photo and on the local pass, which does not guess a cabin area. */
   cabinRegion: CabinRegion | null
   note: string
@@ -80,6 +89,12 @@ export async function detectLocal(image: Buffer): Promise<PhotoDetection> {
     make: null,
     model: null,
     year: null,
+    yearMin: null,
+    yearMax: null,
+    trim: null,
+    body: null,
+    color: null,
+    confidence: 0.25,
     cabinRegion: null,
     note: "Local guess only. Motorcycles and cabin area are not identified by this pass.",
   }
@@ -138,7 +153,25 @@ export type VisionPayload = {
   make?: string | null
   model?: string | null
   year?: number | string | null
+  yearMin?: number | string | null
+  yearMax?: number | string | null
+  trim?: string | null
+  body?: string | null
+  color?: string | null
+  confidence?: number | string | null
   cabinRegion?: string | null
+}
+
+export function parseCachedDetection(json: string | null | undefined): PhotoDetection | null {
+  if (!json) return null
+  try {
+    const value = JSON.parse(json) as PhotoDetection
+    if (value?.kind !== "exterior" && value?.kind !== "interior") return null
+    if (value.source !== "openai" && value.source !== "local") return null
+    return value
+  } catch {
+    return null
+  }
 }
 
 export function detectionFromModel(parsed: VisionPayload): Omit<PhotoDetection, "source" | "note"> {
@@ -152,8 +185,28 @@ export function detectionFromModel(parsed: VisionPayload): Omit<PhotoDetection, 
     make: cleanName(parsed.make),
     model: cleanName(parsed.model),
     year: parseVehicleYear(parsed.year),
+    yearMin: parseVehicleYear(parsed.yearMin),
+    yearMax: parseVehicleYear(parsed.yearMax),
+    trim: cleanName(parsed.trim),
+    body: cleanName(parsed.body),
+    color: cleanName(parsed.color),
+    confidence: confidenceScore(parsed.confidence, cleanName(parsed.make), cleanName(parsed.model), parseVehicleYear(parsed.year)),
     cabinRegion: parseCabinRegion(parsed.cabinRegion, kind),
   }
+}
+
+function confidenceScore(value: number | string | null | undefined, make: string | null, model: string | null, year: number | null) {
+  if (typeof value === "number" && value >= 0 && value <= 1) return value
+  if (typeof value === "string") {
+    const text = value.trim().toLowerCase()
+    if (text === "high") return 0.8
+    if (text === "low") return 0.4
+    const number = Number(text)
+    if (number >= 0 && number <= 1) return number
+  }
+  if (make && model && year) return 0.75
+  if (make && model) return 0.45
+  return 0.3
 }
 
 function normalizeAngle(value?: string): PhotoDetection["angle"] {

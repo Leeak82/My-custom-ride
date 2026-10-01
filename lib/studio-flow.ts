@@ -1,0 +1,119 @@
+export const STUDIO_STEPS = [
+  { id: 1, label: "Add your photo", short: "Photo", next: "Next: confirm vehicle" },
+  { id: 2, label: "Confirm your vehicle", short: "Vehicle", next: "Next: pick mods" },
+  { id: 3, label: "Pick your mods", short: "Mods", next: "Next: render & compare" },
+  { id: 4, label: "Render & compare", short: "Render", next: "Next: get parts" },
+  { id: 5, label: "Get parts & quotes", short: "Parts", next: "Share this look" },
+] as const
+
+export type StudioStep = 1 | 2 | 3 | 4 | 5
+
+export type FlowState = {
+  hasPhoto: boolean
+  vehicleConfirmed: boolean
+  modCount: number
+  hasRender: boolean
+  detecting: boolean
+}
+
+export const HIGH_CONFIDENCE = 0.6
+
+export type VehicleGuess = {
+  kind: "exterior" | "interior"
+  vehicleClass: "car" | "motorcycle" | null
+  make: string | null
+  model: string | null
+  year: number | null
+  yearMin: number | null
+  yearMax: number | null
+  trim: string | null
+  body: string | null
+  color: string | null
+  confidence: number
+}
+
+export type VehiclePrefill = {
+  kind: "exterior" | "interior"
+  year: number | null
+  make: string
+  model: string
+  trim: string
+  body: string
+  color: string
+}
+
+export function isHighConfidence(confidence: number) {
+  return confidence >= HIGH_CONFIDENCE
+}
+
+export function confidenceLabel(confidence: number) {
+  const pct = Math.round(Math.min(1, Math.max(0, confidence)) * 100)
+  return `${isHighConfidence(confidence) ? "High" : "Low"} confidence · ${pct}%`
+}
+
+export function prefillFromDetection(guess: VehicleGuess): VehiclePrefill {
+  const high = isHighConfidence(guess.confidence)
+  const year = !high
+    ? null
+    : guess.year ?? (guess.yearMin != null && guess.yearMin === guess.yearMax ? guess.yearMin : null)
+  return {
+    kind: guess.kind,
+    year,
+    make: guess.make || "",
+    model: guess.model || "",
+    trim: high ? guess.trim || "" : "",
+    body: high ? guess.body || "" : "",
+    color: high ? guess.color || "" : "",
+  }
+}
+
+export function suggestionLine(guess: VehicleGuess) {
+  if (!guess.make && !guess.model) return "We could not tell the vehicle from this photo. Enter it below."
+  const high = isHighConfidence(guess.confidence)
+  const year = !high
+    ? ""
+    : guess.year
+      ? String(guess.year)
+      : guess.yearMin && guess.yearMax && guess.yearMin !== guess.yearMax
+        ? `${guess.yearMin}–${guess.yearMax}`
+        : guess.yearMin
+          ? String(guess.yearMin)
+          : ""
+  const bits = [high ? guess.color : "", year, guess.make, guess.model, high ? guess.trim : ""].filter(Boolean)
+  return `We think this is a ${bits.join(" ")}. Correct?`
+}
+
+/** Why a later step cannot be opened yet. Completed and current steps stay open. */
+export function enterReason(step: StudioStep, state: FlowState): string | null {
+  if (step <= 1) return null
+  if (!state.hasPhoto) return "Add a photo, use the camera, or pick a sample first."
+  if (step >= 3 && !state.vehicleConfirmed) return "Confirm the vehicle first."
+  if (step >= 4 && state.modCount < 1) return "Add at least one mod. Nothing is selected yet."
+  if (step >= 5 && !state.hasRender) return "Render the build first."
+  return null
+}
+
+export function primaryAction(step: StudioStep, state: FlowState): { label: string; disabled: boolean; reason: string | null } {
+  const current = STUDIO_STEPS[step - 1]
+  if (step === 1) {
+    const reason = state.hasPhoto ? null : "Add a photo, use the camera, or pick a sample first."
+    return { label: current.next, disabled: Boolean(reason), reason }
+  }
+  if (step === 2) {
+    if (state.detecting) return { label: current.next, disabled: true, reason: "Checking the photo for a vehicle." }
+    const reason = state.vehicleConfirmed ? null : "Confirm the vehicle, or enter a make and model."
+    return { label: current.next, disabled: Boolean(reason), reason }
+  }
+  if (step === 3) {
+    const reason = state.modCount > 0 ? null : "Add at least one mod. Nothing is selected yet."
+    return { label: current.next, disabled: Boolean(reason), reason }
+  }
+  if (step === 4) {
+    if (!state.hasRender) {
+      const reason = state.modCount < 1 ? "Add at least one mod. Nothing is selected yet." : null
+      return { label: "Render this build", disabled: Boolean(reason), reason }
+    }
+    return { label: current.next, disabled: false, reason: null }
+  }
+  return { label: current.next, disabled: !state.hasRender, reason: state.hasRender ? null : "Render the build first." }
+}

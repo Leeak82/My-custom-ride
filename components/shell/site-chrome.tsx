@@ -16,11 +16,15 @@ const LINKS = [
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--paper)_86%,transparent)] backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="My Custom Ride home">
+      <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2">
+        <Link href="/" className="inline-flex min-h-11 w-20 items-center overflow-hidden md:w-auto" aria-label="My Custom Ride home">
           <Wordmark size="sm" />
         </Link>
-        <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Primary">
+        <div className="ml-auto flex items-center gap-1 md:hidden">
+          <Link href="/studio" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--ink)]">Studio</Link>
+          <Link href="/pricing" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--ink)]">Pricing</Link>
+        </div>
+        <nav className="ml-auto hidden items-center gap-1 text-sm md:flex" aria-label="Primary">
           {LINKS.filter(([, href]) => href !== "/studio").map(([label, href]) => (
             <Link
               key={href}
@@ -65,7 +69,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-[var(--muted-ink)] sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Wordmark size="sm" />
-          <p className="mt-3 max-w-md">Previews show a part on your photo. Fitment badges, when they appear, are estimates: Fits, Fits with spacers or mods, or Won&apos;t fit. A preview is not a guarantee, and it does not replace the car.</p>
+          <p className="mt-3 max-w-md">Your car. Your build. Fitment badges, when they appear, are estimates: Fits, Fits with spacers or mods, or Won&apos;t fit. A preview is not a fitment guarantee.</p>
           <p className="mt-2">
             <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </p>

@@ -2,32 +2,38 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { motion, useReducedMotion } from "framer-motion"
-import { audienceOf, catalog, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type InteriorSection, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
-import { categoryForCabinRegion } from "@/lib/cabin"
+import type { CSSProperties } from "react"
+import { audienceOf, kindOf, normalizeOptions, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
+import { BRAND_TAGLINE } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
-import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser"
+import { ProductBrowser } from "@/components/studio/product-browser"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
-import { DetectCard } from "@/components/studio/detect-card"
-import { AssistantPanel } from "@/components/studio/assistant-panel"
 import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
-import { compareSource, detectionForUpload, lookTitle, MOBILE_BAR_CLEARANCE, MOBILE_PICKER_FIRST, MOBILE_SAMPLES_SECOND, sliderIdentity } from "@/lib/studio-layout"
+import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import type { FitmentSpec } from "@/lib/fitment/types"
+import { modGroups, type ModGroup } from "@/lib/mod-offers"
+import {
+  confidenceLabel,
+  enterReason,
+  prefillFromDetection,
+  primaryAction,
+  STUDIO_STEPS,
+  suggestionLine,
+  type StudioStep,
+  type VehicleGuess,
+} from "@/lib/studio-flow"
 
-const sheetClass =
-  "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
+const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
 
 type UploadState = {
   id: string
@@ -39,9 +45,10 @@ type UploadState = {
   calipersHidden?: boolean
 }
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
+type BuildMod = { product: Product; options: RenderOptions }
 
 export function StudioApp({
-  initialCategory = "wheels",
+  initialCategory,
   shop,
   embed = false,
 }: {
@@ -49,16 +56,15 @@ export function StudioApp({
   shop?: ShopTheme | null
   embed?: boolean
 }) {
-  const reduce = useReducedMotion()
-  const allowed = shop?.categories
-  const starting = catalog.categories.find((item) => item.id === initialCategory)?.id || "wheels"
-  const [kind, setKind] = useState<PhotoKind>(starting === "interior" ? "interior" : "exterior")
-  const [category, setCategory] = useState<CategoryId>(kind === "interior" ? "interior" : starting)
-  const [product, setProduct] = useState<Product | null>(null)
+  const [step, setStep] = useState<StudioStep>(1)
+  const [lockNote, setLockNote] = useState("")
+  const [kind, setKind] = useState<PhotoKind>("exterior")
+  const [category, setCategory] = useState<CategoryId>(initialCategory || "wheels")
+  const [build, setBuild] = useState<BuildMod[]>([])
+  const [editing, setEditing] = useState<Product | null>(null)
   const [options, setOptions] = useState<RenderOptions>({})
   const [upload, setUpload] = useState<UploadState | null>(null)
   const [carLabel, setCarLabel] = useState("")
-  const [stackOn, setStackOn] = useState(true)
   const [stack, setStack] = useState<RenderDTO[]>([])
   const [active, setActive] = useState<RenderDTO | null>(null)
   const [variants, setVariants] = useState<RenderDTO[]>([])
@@ -67,52 +73,37 @@ export function StudioApp({
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
   const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
-  const [partsOpen, setPartsOpen] = useState(false)
-  const [lookOpen, setLookOpen] = useState(false)
-  const [compare, setCompare] = useState<string[]>([])
+  const [group, setGroup] = useState<ModGroup | null>(null)
+  const [changeOpen, setChangeOpen] = useState(false)
   const [shareUrl, setShareUrl] = useState("")
   const [vehicle, setVehicle] = useState<VehicleQuery | null>(null)
+  const [vehicleConfirmed, setVehicleConfirmed] = useState(false)
+  const [draft, setDraft] = useState({ year: "", make: "", model: "", trim: "" })
   const [quoteCity, setQuoteCity] = useState("")
   const [detection, setDetection] = useState<PhotoDetection | null>(null)
+  const [detecting, setDetecting] = useState(false)
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
   const [compareOriginal, setCompareOriginal] = useState(false)
-  const [focusSection, setFocusSection] = useState<InteriorSection | null>(null)
 
-  const vehicleClass = vehicle?.class
-  const [seenClass, setSeenClass] = useState(vehicleClass)
-  if (vehicleClass !== seenClass) {
-    setSeenClass(vehicleClass)
-    if (vehicleClass === "motorcycle" && audienceOf(category) === "car") {
-      setCategory("exhaust")
-      setKind("exterior")
-      setProduct(null)
-    } else if (vehicleClass !== "motorcycle" && audienceOf(category) === "motorcycle") {
-      setCategory("wheels")
-      setProduct(null)
-    }
+  const flow = {
+    hasPhoto: Boolean(upload),
+    vehicleConfirmed,
+    modCount: build.length,
+    hasRender: Boolean(active),
+    detecting,
   }
+  const primary = primaryAction(step, flow)
+  const guess = detection ? toGuess(detection) : null
 
   const fitKey =
-    category === "wheels" &&
-    vehicle?.year &&
-    vehicle.make &&
-    vehicle.model &&
-    vehicle.listed !== false &&
-    vehicle.class !== "motorcycle"
+    vehicle?.year && vehicle.make && vehicle.model && vehicle.listed !== false && vehicle.class !== "motorcycle"
       ? `${vehicle.year}|${vehicle.make}|${vehicle.model}|${vehicle.trim ?? ""}`
       : ""
   const [specKey, setSpecKey] = useState(fitKey)
   if (fitKey !== specKey) {
     setSpecKey(fitKey)
     if (!fitKey) setSpec(null)
-  }
-
-  const activeIdentity = active?.id ?? ""
-  const [compareIdentity, setCompareIdentity] = useState(activeIdentity)
-  if (activeIdentity !== compareIdentity) {
-    setCompareIdentity(activeIdentity)
-    setCompareOriginal(false)
   }
 
   useEffect(() => {
@@ -142,171 +133,177 @@ export function StudioApp({
     return () => {
       cancel = true
     }
-  }, [fitKey, vehicle, category])
+  }, [fitKey, vehicle])
+
+  useEffect(() => {
+    if (paywall) trackClient("paywall_viewed", { gate: paywall === "auth" ? "auth" : "plan" })
+  }, [paywall])
 
   const mods = useMemo(
     () =>
-      (stack.length ? stack : active ? [active] : []).map((item) => ({
-        productId: item.productId,
-        label: item.label,
-        option: item.optionLabel,
+      (stack.length ? stack : build).map((item) => ({
+        productId: "productId" in item ? item.productId : item.product.id,
+        label: "label" in item ? item.label : productTitle(item.product),
+        option: "optionLabel" in item ? item.optionLabel : "",
       })),
-    [stack, active],
+    [stack, build],
   )
 
-  async function uploadPhoto(file: File, nextKind: PhotoKind) {
+  async function useSample(src: string) {
+    const response = await fetch(src)
+    const blob = await response.blob()
+    await uploadPhoto(new File([blob], "sample.jpg", { type: blob.type || "image/jpeg" }))
+  }
+
+  async function uploadPhoto(file: File) {
     setBusy("upload")
     setError("")
+    setVehicleConfirmed(false)
+    setDetection(null)
     try {
       const prepared = await prepareUpload(file)
       const form = new FormData()
       form.set("file", prepared)
-      form.set("kind", nextKind)
+      form.set("kind", kind)
       const response = await fetch("/api/upload", { method: "POST", body: form })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error?.message || "Upload failed")
       setUpload(body.upload)
-      setKind(body.upload.kind)
       setStack([])
       setActive(null)
       setVariants([])
-      setDetection(null)
-      if (body.upload.kind === "interior") setCategory("interior")
-      void fetch("/api/detect", {
+      setBuild([])
+      setDetecting(true)
+      const detected = await fetch("/api/detect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uploadId: body.upload.id }),
-      })
-        .then((response) => response.json())
-        .then((detected) => {
-          if (detected.detection) {
-            const next = detectionForUpload(body.upload.kind, detected.detection)
-            setDetection(next)
-            const focus = categoryForCabinRegion(next.cabinRegion)
-            if (focus) {
-              setKind("interior")
-              setCategory(focus.category)
-              setFocusSection(focus.section)
-            }
-          }
-        })
-        .catch(() => undefined)
+      }).then((result) => result.json())
+      if (detected.detection) applyGuess(detected.detection as PhotoDetection, body.upload.kind)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Upload failed")
     } finally {
+      setDetecting(false)
       setBusy(null)
     }
   }
 
-  async function uploadSample(src: string, nextKind: PhotoKind, car?: string) {
-    if (car) setCarLabel(car)
-    const response = await fetch(src)
-    const blob = await response.blob()
-    await uploadPhoto(new File([blob], "sample.jpg", { type: "image/jpeg" }), nextKind)
-  }
-
-  async function render() {
-    if (!upload || !product) {
-      setError("Choose a photo and a part.")
-      return
-    }
-    setBusy("render")
-    setError("")
-    setShareUrl("")
-    const response = await fetch("/api/render", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        uploadId: upload.id,
-        productId: product.id,
-        options,
-        parentRenderId: stackOn ? active?.id : null,
-        stack: stackOn && Boolean(active),
-        carLabel,
-        vehicle: vehicle
-          ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
-          : undefined,
-        shopSlug: shop?.slug,
-        photoKind: kind,
-      }),
+  function applyGuess(next: PhotoDetection, uploadKind: PhotoKind) {
+    const photoKind = next.kind || uploadKind
+    setKind(photoKind)
+    setDetection({ ...next, kind: photoKind })
+    setUpload((current) => (current ? { ...current, kind: photoKind, headOn: photoKind === "exterior" && next.headOn } : current))
+    const prefill = prefillFromDetection(toGuess({ ...next, kind: photoKind }))
+    setDraft({
+      year: prefill.year ? String(prefill.year) : "",
+      make: prefill.make,
+      model: prefill.model,
+      trim: prefill.trim,
     })
-    const body = await response.json()
-    setBusy(null)
-    if (body.credits) setCredits(body.credits)
-    if (!response.ok) {
-      if (body.error?.code === "auth_required") setPaywall("auth")
-      if (body.error?.code === "payment_required" || body.error?.code === "plan_required") setPaywall("pay")
-      setError(body.error?.message || "Render failed")
+    const label = [prefill.color, prefill.year, prefill.make, prefill.model, prefill.trim].filter(Boolean).join(" ")
+    if (label) setCarLabel(label)
+    setVehicle({
+      year: prefill.year,
+      make: prefill.make,
+      model: prefill.model,
+      trim: prefill.trim,
+      body: prefill.body,
+      class: next.vehicleClass || "car",
+      listed: true,
+    })
+  }
+
+  function confirmVehicle(next?: PickedVehicle) {
+    const make = (next?.make || draft.make).trim()
+    const model = (next?.model || draft.model).trim()
+    if (!make || !model) {
+      setLockNote("Enter a make and a model, then confirm.")
       return
     }
-    const next = body.render as RenderDTO
-    const pair = (Array.isArray(body.variants) ? body.variants : [next]) as RenderDTO[]
-    setVariants(pair)
-    setActive(pair[0] ?? next)
-    setStack((current) => (stackOn && active ? [...current, pair[0] ?? next] : [pair[0] ?? next]))
-    setPartsOpen(false)
-  }
-
-  function confirmDetection(value: {
-    kind: PhotoKind
-    make: string
-    model: string
-    year: string
-    headOn: boolean
-    vehicleClass: "car" | "motorcycle" | ""
-  }) {
-    const year = parseVehicleYear(value.year)
-    const nextClass = value.vehicleClass || vehicle?.class || "car"
-    const nextCategory = nextClass === "motorcycle"
-      ? (audienceOf(category) === "car" ? "exhaust" : category)
-      : value.kind === "interior"
-        ? kindOf(category) === "interior"
-          ? category
-          : "interior"
-        : kindOf(category) === "interior"
-          ? "wheels"
-          : audienceOf(category) === "motorcycle"
-            ? "wheels"
-            : category
-    setKind(value.kind)
-    setCategory(nextCategory)
-    setVehicle((current) => ({
+    const year = next ? next.year : parseVehicleYear(draft.year)
+    const trim = next?.trim || draft.trim.trim()
+    const vehicleClass = next?.class || detection?.vehicleClass || vehicle?.class || "car"
+    setDraft({ year: year ? String(year) : "", make, model, trim })
+    setVehicle({
       year,
-      make: value.make || current?.make || "",
-      model: value.model || current?.model || "",
-      listed: current?.listed !== false,
-      class: nextClass,
-    }))
-    const label = [year, value.make, value.model].filter(Boolean).join(" ")
-    if (label) setCarLabel(label)
-    setUpload((current) => (current ? { ...current, headOn: value.kind === "interior" ? false : value.headOn, kind: value.kind } : current))
-    setDetection(null)
-    setProduct(null)
+      make,
+      model,
+      trim,
+      body: next?.body || detection?.body || vehicle?.body,
+      class: vehicleClass,
+      listed: next ? next.listed : true,
+    })
+    setCarLabel([year, make, model, trim].filter(Boolean).join(" "))
+    setVehicleConfirmed(true)
+    setChangeOpen(false)
+    setLockNote("")
   }
 
-  function chooseProduct(item: Product) {
-    setProduct(item)
-    trackClient("part_chosen", { category: item.category, part: item.id })
-  }
-
-  function applyProduct(id: string) {
-    const item = catalog.products.find((product) => product.id === id)
-    if (!item) return
-    chooseProduct(item)
+  function toggleMod(item: Product) {
+    setBuild((current) => {
+      if (current.some((row) => row.product.id === item.id)) return current.filter((row) => row.product.id !== item.id)
+      return [...current, { product: item, options: normalizeOptions(item) }]
+    })
+    setEditing(item)
     setOptions(normalizeOptions(item))
     setCategory(item.category)
     setKind(kindOf(item.category))
+    trackClient("part_chosen", { category: item.category, part: item.id })
   }
 
-  function pickVariant(item: RenderDTO) {
-    trackClient("variant_picked", {
-      category: item.category,
-      part: item.productId,
-      index: Math.max(1, variants.findIndex((variant) => variant.id === item.id) + 1),
-    })
-    setActive(item)
-    const ids = new Set(variants.map((variant) => variant.id))
-    setStack((current) => [...current.filter((row) => !ids.has(row.id)), item])
+  function updateOptions(next: RenderOptions) {
+    setOptions(next)
+    if (!editing) return
+    setBuild((rows) => rows.map((row) => (row.product.id === editing.id ? { ...row, options: next } : row)))
+  }
+
+  async function renderBuild() {
+    if (!upload || !build.length) return
+    setBusy("render")
+    setError("")
+    setShareUrl("")
+    let parent: string | null = null
+    const done: RenderDTO[] = []
+    for (const mod of build) {
+      const response = await fetch("/api/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uploadId: upload.id,
+          productId: mod.product.id,
+          options: mod.options,
+          parentRenderId: parent,
+          stack: Boolean(parent),
+          carLabel,
+          vehicle: vehicle
+            ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
+            : undefined,
+          shopSlug: shop?.slug,
+          photoKind: kindOf(mod.product.category),
+        }),
+      })
+      const body = await response.json()
+      if (body.credits) setCredits(body.credits)
+      if (!response.ok) {
+        if (body.error?.code === "auth_required") setPaywall("auth")
+        if (body.error?.code === "payment_required" || body.error?.code === "plan_required") setPaywall("pay")
+        setError(body.error?.message || "Render failed")
+        setBusy(null)
+        if (done.length) {
+          setStack(done)
+          setActive(done[done.length - 1] ?? null)
+        }
+        return
+      }
+      const rendered = body.render as RenderDTO
+      const pair = (Array.isArray(body.variants) ? body.variants : [rendered]) as RenderDTO[]
+      setVariants(pair)
+      parent = (pair[0] ?? rendered).id
+      done.push(pair[0] ?? rendered)
+      setActive(pair[0] ?? rendered)
+      setStack([...done])
+    }
+    setBusy(null)
   }
 
   async function share() {
@@ -321,14 +318,28 @@ export function StudioApp({
     await navigator.clipboard?.writeText(body.url).catch(() => undefined)
   }
 
-  function addCompare() {
-    if (!active) return
-    setCompare((current) => (current.includes(active.id) ? current : [...current, active.id].slice(-3)))
+  function goTo(next: StudioStep) {
+    const reason = enterReason(next, flow)
+    if (reason && next > step) {
+      setLockNote(reason)
+      return
+    }
+    setLockNote("")
+    setStep(next)
   }
 
-  useEffect(() => {
-    if (paywall) trackClient("paywall_viewed", { gate: paywall === "auth" ? "auth" : "plan" })
-  }, [paywall])
+  function onPrimary() {
+    if (primary.disabled) return
+    if (step === 4 && !active) {
+      void renderBuild()
+      return
+    }
+    if (step === 5) {
+      void share()
+      return
+    }
+    goTo((step + 1) as StudioStep)
+  }
 
   const framed = active
     ? compareSource({
@@ -338,24 +349,23 @@ export function StudioApp({
         compareOriginal,
       })
     : null
-
   const creditLabel = credits
     ? !credits.signedIn
       ? "Sign in"
       : credits.introRemaining > 0
         ? `${credits.introRemaining} of ${credits.introAllowance} intro`
-          : credits.planName
+        : credits.planName
           ? `${credits.planName} · ${credits.planRemaining + credits.bonusRemaining + credits.topupRemaining} left`
           : credits.bonusRemaining > 0
             ? `${credits.bonusRemaining} bonus`
             : credits.topupRemaining > 0
-            ? `${credits.topupRemaining} top-up`
-            : "Subscribe"
+              ? `${credits.topupRemaining} top-up`
+              : "Subscribe"
     : "…"
-  const making = credits?.variants === 1 ? "Rendering…" : "Making two versions…"
+  const groups = modGroups()
 
   return (
-    <div className="dark min-h-dvh bg-background text-foreground" style={shop ? ({ ["--shop" as string]: shop.accent } as React.CSSProperties) : undefined}>
+    <div className="dark min-h-dvh bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           {shop ? (
@@ -367,275 +377,262 @@ export function StudioApp({
           ) : (
             <Link href="/" className="inline-flex min-h-11 items-center" aria-label="My Custom Ride home"><Wordmark size="sm" /></Link>
           )}
-          <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
+          <p className="text-xs text-muted-foreground">{shop ? shop.tagline : BRAND_TAGLINE}</p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-          <span className="inline-flex min-h-11 items-center rounded-full border px-3">{creditLabel}</span>
-          {embed ? null : <Link href="/referrals" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Referrals</Link>}
-          {embed ? null : <Link href="/account" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Account</Link>}
-        </div>
+        {embed ? null : (
+          <Link href="/account" className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
+        )}
       </header>
       {demo ? (
         <p className="bg-primary/15 px-4 py-2 text-sm">
           Demo mode. No image API key is set, so renders are labeled previews, not model edits.
         </p>
       ) : null}
-      <div className={`mx-auto grid min-w-0 max-w-7xl ${MOBILE_BAR_CLEARANCE} lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)] lg:gap-6 lg:p-6`}>
-        <aside className="hidden min-w-0 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-          <ProductBrowser
-            category={category}
-            onCategory={(id) => {
-              setCategory(id)
-              setProduct(null)
-            }}
-            product={product}
-            onProduct={chooseProduct}
-            options={options}
-            onOptions={setOptions}
-            kind={kind}
-            allowed={allowed}
-            vehicle={vehicle}
-            focusSection={focusSection}
-            spec={spec}
-          />
-        </aside>
-        <div className="min-w-0 px-4 py-4 lg:px-0">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="car-label">{vehicle?.class === "motorcycle" ? "Motorcycle" : "Car"}</Label>
-              <Input
-                id="car-label"
-                value={carLabel}
-                onChange={(event) => setCarLabel(event.target.value)}
-                placeholder={vehicle?.class === "motorcycle" ? "2022 MT-07" : "2018 Civic Si"}
-                className="h-11 w-full min-w-0 max-w-56"
-              />
+      <div className="mx-auto max-w-3xl px-4 pt-4 pb-40">
+        <ol className="grid grid-cols-5 gap-1" aria-label="Studio steps">
+          {STUDIO_STEPS.map((item) => {
+            const reason = enterReason(item.id, flow)
+            const locked = Boolean(reason) && item.id > step
+            const current = item.id === step
+            const done = item.id < step && !reason
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={current ? "step" : undefined}
+                  aria-disabled={locked}
+                  title={locked ? reason || "" : item.label}
+                  onClick={() => goTo(item.id)}
+                  className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-1 text-center"
+                >
+                  <span className={`grid size-8 place-items-center rounded-full text-sm ${current ? "bg-primary text-primary-foreground" : done ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground"}`}>
+                    {item.id}
+                  </span>
+                  <span className={`text-[10px] leading-tight ${current ? "text-foreground" : "text-muted-foreground"}`}>{item.short}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <h1 className="mt-4 font-heading text-3xl">{STUDIO_STEPS[step - 1].label}</h1>
+        {lockNote ? <p className="mt-2 text-sm text-muted-foreground" role="status">{lockNote}</p> : null}
+        {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
+
+        {step === 1 ? (
+          <div className="mt-4 grid gap-4">
+            <p className="text-sm text-muted-foreground">Start with a photo of your vehicle. The next step asks you to confirm what it is.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid min-h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-4 text-center">
+                <span className="text-sm">{busy === "upload" ? "Preparing…" : "Take a photo"}</span>
+                <input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file) }} />
+              </label>
+              <label className="grid min-h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-4 text-center">
+                <span className="text-sm">{busy === "upload" ? "Preparing…" : "Choose from library"}</span>
+                <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file) }} />
+              </label>
             </div>
-            <div className="flex gap-2">
-              <button type="button" aria-pressed={kind === "exterior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("exterior"); setCategory(vehicle?.class === "motorcycle" ? "exhaust" : "wheels"); setProduct(null) }}>
-                Exterior
-              </button>
-              <button type="button" aria-pressed={kind === "interior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("interior"); setCategory("interior"); setProduct(null) }}>
-                Cabin
-              </button>
+            {upload ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={upload.url} alt="Your uploaded vehicle" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+            ) : null}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <SampleButton label="Catalog stand-in" src="/samples/ram-side.jpg" onClick={() => void useSample("/samples/ram-side.jpg")} />
+              <SampleButton label="Cabin stand-in" src="/samples/ram-cabin.jpg" onClick={() => void useSample("/samples/ram-cabin.jpg")} />
+              <SampleButton label="Exterior stand-in" src="/samples/sedan.jpg" onClick={() => void useSample("/samples/sedan.jpg")} />
+              <SampleButton label="Yamaha MT-07 stand-in" src="/samples/motorcycle-mt07.jpg" onClick={() => void useSample("/samples/motorcycle-mt07.jpg")} />
             </div>
           </div>
-            {!upload ? (
-            <div className="grid gap-4">
-              <div className={MOBILE_PICKER_FIRST}>
-              <VehiclePicker
-                kind={kind}
-                onPicked={(next) => {
-                  setVehicle(next)
-                  setCarLabel([next.year, next.make, next.model, next.trim].filter(Boolean).join(" "))
-                }}
-                onUnlisted={(next, file) => {
-                  setVehicle(next)
-                  setCarLabel([next.year, next.make, next.model].filter(Boolean).join(" "))
-                  void uploadPhoto(file, "exterior")
-                }}
-                onUseSample={(src, next, car) => void uploadSample(src, next, car)}
-              />
-              </div>
-              <div className={MOBILE_SAMPLES_SECOND}>
-              <Dropzone
-                busy={busy === "upload"}
-                onFile={(file) => void uploadPhoto(file, kind)}
-                onSample={(src, next, car) => void uploadSample(src, next, car)}
-                onMotorcycle={(src, car, next) => {
-                  setVehicle(next)
-                  void uploadSample(src, "exterior", car)
-                }}
-              />
-              </div>
-            </div>
-          ) : (
-            <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-3">
-              {active && framed ? (
-                <BeforeAfter key={sliderIdentity(active.id, framed.url)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={upload.url} alt="Your uploaded car" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+        ) : null}
+
+        {step === 2 ? (
+          <div className="mt-4 grid gap-4">
+            <div className="rounded-2xl border p-4" data-suggestion>
+              {detecting ? <p>Checking the photo…</p> : null}
+              {guess ? (
+                <>
+                  <p className="font-heading text-2xl">{suggestionLine(guess)}</p>
+                  <p className="mt-2 text-sm text-muted-foreground">{confidenceLabel(guess.confidence)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {guess.kind === "interior" ? "Interior photo" : "Exterior photo"}
+                    {guess.body ? ` · ${guess.body}` : ""}
+                    {isShown(guess.color, guess.confidence) ? ` · ${guess.color}` : ""}
+                  </p>
+                </>
+              ) : detecting ? null : (
+                <p>We could not tell the vehicle from this photo. Enter it below.</p>
               )}
-              {upload.headOn && (product ? product.category === "wheels" : category === "wheels") ? (
-                <p className="rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-sm" role="status">
-                  This photo looks head-on, so a wheel face is barely visible. A side or front-corner shot shows the face.
-                </p>
-              ) : null}
-              {upload.calipersHidden && (product ? product.category === "calipers" : category === "calipers") ? (
-                <p className="rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-sm" role="status">
-                  The calipers are not visible in this photo. A side or front-corner shot shows the caliper through the spokes.
-                </p>
-              ) : null}
-              {variants.length > 1 && variants.some((item) => item.id === active?.id) ? (
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
-                  {variants.map((item, index) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={active?.id === item.id}
-                      className="overflow-hidden rounded-xl border text-left aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary"
-                      onClick={() => pickVariant(item)}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={item.imageUrl} alt="" className="aspect-[4/3] w-full bg-black object-contain" />
-                      <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
-                    </button>
-                  ))}
-                  <p className="col-span-2 text-xs text-muted-foreground">Two versions. Results vary — keep the better one.</p>
-                </div>
-              ) : null}
-              {detection ? (
-                <DetectCard
-                  detection={{
-                    ...detection,
-                    make: detection.make ?? vehicle?.make ?? null,
-                    model: detection.model ?? vehicle?.model ?? null,
-                    year: detection.year ?? vehicle?.year ?? null,
-                    vehicleClass: detection.vehicleClass ?? vehicle?.class ?? null,
-                  }}
-                  onConfirm={confirmDetection}
-                />
-              ) : null}
-              {vehicle?.make ? (
-                <p className="text-sm text-muted-foreground">
-                  Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(" ")}
-                  {vehicle.class === "motorcycle" ? " · motorcycle" : ""}
-                  {vehicle.listed === false ? " · typed in, not from the NHTSA list" : ""}.
-                </p>
-              ) : null}
-              <PresetStrip
-                category={category}
-                product={product}
-                onProduct={chooseProduct}
-                onOptions={setOptions}
-                vehicle={vehicle}
-                spec={spec}
-              />
-              {stack.length ? (
-                <ul className="flex gap-2 overflow-x-auto text-sm">
-                  {stack.map((item, index) => (
-                    <li key={item.id}>
-                      <button type="button" className="rounded-full border px-3 py-1" onClick={() => setActive(item)}>
-                        {index + 1}. {item.label}
-                      </button>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <Field label="Year" value={draft.year} onChange={(year) => { setDraft((current) => ({ ...current, year })); setVehicleConfirmed(false) }} />
+                <Field label="Make" value={draft.make} onChange={(make) => { setDraft((current) => ({ ...current, make })); setVehicleConfirmed(false) }} />
+                <Field label="Model" value={draft.model} onChange={(model) => { setDraft((current) => ({ ...current, model })); setVehicleConfirmed(false) }} />
+                <Field label="Trim" value={draft.trim} onChange={(trim) => { setDraft((current) => ({ ...current, trim })); setVehicleConfirmed(false) }} />
+              </div>
+              <div className="mt-4 flex gap-2">
+                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm</Button>
+                <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setChangeOpen(true)}>Change</Button>
+              </div>
+              {vehicleConfirmed ? <p className="mt-3 text-sm" role="status">Vehicle confirmed. Continue to mods.</p> : null}
+            </div>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="mt-4 grid gap-4">
+            <p className="text-sm text-muted-foreground">Nothing is selected. Open any category and add as many mods as you want. Fitment badges are information, not a block.</p>
+            <div>
+              <h2 className="text-sm text-muted-foreground">Your build</h2>
+              {build.length ? (
+                <ul className="mt-2 grid gap-2">
+                  {build.map((item) => (
+                    <li key={item.product.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2">
+                      <span className="text-sm">{productTitle(item.product)}</span>
+                      <button type="button" className="min-h-11 text-sm underline" onClick={() => setBuild((rows) => rows.filter((row) => row.product.id !== item.product.id))}>Remove</button>
                     </li>
                   ))}
                 </ul>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={stackOn} onChange={(event) => setStackOn(event.target.checked)} />
-                  Stack on the current look
-                </label>
-                {active?.parentRenderId ? (
-                  <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                    <input type="checkbox" checked={compareOriginal} onChange={(event) => setCompareOriginal(event.target.checked)} />
-                    Compare to the original photo
-                  </label>
-                ) : null}
-                <Button type="button" variant="outline" className="h-11" onClick={addCompare} disabled={!active}>
-                  Add to compare{compare.length ? ` (${compare.length})` : ""}
-                </Button>
-                {compare.length >= 2 ? (
-                  <Link href={`/compare?ids=${compare.join(",")}`} className="inline-flex h-11 items-center underline">
-                    Open compare
-                  </Link>
-                ) : null}
-                <Button type="button" variant="outline" className="h-11" onClick={() => void share()} disabled={!active}>
-                  Share
-                </Button>
-                {active ? (
-                  <a className="inline-flex h-11 items-center underline" href={`${active.imageUrl}?download=1`}>
-                    Download
-                  </a>
-                ) : null}
-                {active?.category === "fleet" ? (
-                  <a className="inline-flex h-11 items-center underline" href={`/api/renders/${active.id}/proof`}>
-                    Proof PDF
-                  </a>
-                ) : null}
-              </div>
-              {shareUrl ? <p className="text-sm break-all">Link copied. {shareUrl}</p> : null}
-              {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still says Made with My Custom Ride.</p> : null}
-              {active && !active.demo ? (
-                <p className="text-xs text-muted-foreground">
-                  {active.model} · est. ${active.costUsd.toFixed(3)} · QA inside {active.qa.inside.toFixed(1)}
-                  {" · saved without a watermark. Shared links still say Made with My Custom Ride."}
-                </p>
-              ) : null}
-            </motion.div>
-          )}
-          {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
-          <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
-            <p className="text-sm text-muted-foreground" role="status">
-              {busy === "render" ? making : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
-            </p>
-            <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
-              {busy === "render" ? "Rendering…" : "Render this part"}
-            </Button>
+              ) : (
+                <p className="mt-2 text-sm">No mods yet.</p>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {groups.map((item) => {
+                const count = build.filter((row) => row.product.category === item.category && (!item.section || row.product.section === item.section || row.product.region === item.section)).length
+                return (
+                  <button key={item.id} type="button" className="min-h-16 rounded-2xl border px-3 py-3 text-left" onClick={() => { setGroup(item); setCategory(item.category) }}>
+                    <span className="block text-sm">{item.label}</span>
+                    <span className="text-xs text-muted-foreground">{count ? `${count} in this build` : "Add"}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground lg:hidden" role="status">
-            {busy === "render" ? making : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
-          </p>
+        ) : null}
+
+        {step === 4 ? (
+          <div className="mt-4 grid gap-3">
+            {active && framed ? (
+              <BeforeAfter key={sliderIdentity(active.id, framed.url)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
+            ) : upload ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={upload.url} alt="Your uploaded vehicle" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+            ) : null}
+            <ul className="grid gap-1 text-sm text-muted-foreground">
+              {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
+            </ul>
+            {variants.length > 1 ? (
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
+                {variants.map((item, index) => (
+                  <button key={item.id} type="button" aria-pressed={active?.id === item.id} className="overflow-hidden rounded-xl border text-left aria-pressed:border-primary" onClick={() => setActive(item)}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.imageUrl} alt="" className="aspect-[4/3] w-full bg-black object-contain" />
+                    <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {active?.parentRenderId ? (
+              <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={compareOriginal} onChange={(event) => setCompareOriginal(event.target.checked)} />
+                Compare to the original photo
+              </label>
+            ) : null}
+            {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still says Made with My Custom Ride.</p> : null}
+          </div>
+        ) : null}
+
+        {step === 5 ? (
+          <div className="mt-4 grid gap-4">
+            {active && framed ? (
+              <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
+            ) : null}
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} />
+            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
+            <div className="flex flex-wrap gap-3 text-sm">
+              {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {shareUrl ? <p className="break-all">Link copied. {shareUrl}</p> : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="fixed inset-x-0 bottom-[var(--consent-bar,0px)] z-40 border-t bg-background/95 p-3 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl gap-2">
+          {step > 1 ? (
+            <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
+          ) : null}
+          <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null} onClick={onPrimary}>
+            {busy === "render" ? "Rendering…" : primary.label}
+          </Button>
         </div>
-        <aside className="hidden min-w-0 gap-4 px-4 lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-2rem)] lg:grid-cols-[minmax(0,1fr)] lg:overflow-y-auto lg:px-0">
-          <AssistantPanel vehicle={vehicle} zip={zip} kind={kind} onApply={applyProduct} />
-          <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(product, vehicle)} />
-          <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
-        </aside>
+        {primary.reason ? <p className="mx-auto mt-2 max-w-3xl text-sm text-muted-foreground" role="status">{primary.reason}</p> : null}
       </div>
-      <div data-studio-bar className="sticky bottom-[var(--consent-bar,0px)] z-40 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
-        <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setPartsOpen(true)}>
-          Parts
-        </Button>
-        <Button type="button" className="h-12 flex-[2]" disabled={busy !== null} onClick={() => void render()}>
-          {busy === "render" ? "Rendering…" : "Render this"}
-        </Button>
-        <Button type="button" variant="outline" className="h-12" onClick={() => setLookOpen(true)}>
-          Ask
-        </Button>
-      </div>
-      <Sheet open={partsOpen} onOpenChange={setPartsOpen}>
+
+      <Sheet open={group !== null} onOpenChange={(open) => setGroup(open ? group : null)}>
         <SheetContent side="bottom" className={sheetClass}>
+          <div className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-muted" />
           <SheetHeader className="shrink-0">
-            <SheetTitle>Choose a part</SheetTitle>
+            <SheetTitle>{group?.label}</SheetTitle>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-            <ProductBrowser
-              category={category}
-              onCategory={(id) => {
-                setCategory(id)
-                setProduct(null)
-              }}
-              product={product}
-              onProduct={(item) => {
-                chooseProduct(item)
-                setPartsOpen(false)
-              }}
-              options={options}
-              onOptions={setOptions}
-              kind={kind}
-              allowed={allowed}
-              vehicle={vehicle}
-              spec={spec}
-              focusSection={focusSection}
-            />
+            {group ? (
+              <ProductBrowser
+                category={group.category}
+                onCategory={setCategory}
+                product={editing && editing.category === group.category ? editing : null}
+                onProduct={toggleMod}
+                options={options}
+                onOptions={updateOptions}
+                kind={kindOf(group.category)}
+                allowed={[group.category]}
+                showCarousel={false}
+                vehicle={vehicle}
+                spec={spec}
+                focusSection={group.section ?? null}
+                pickedIds={build.map((item) => item.product.id)}
+              />
+            ) : null}
+            {editing?.id.startsWith("custom-") ? (
+              <label className="mt-3 grid gap-1 text-sm">
+                Describe your mod
+                <textarea
+                  className="min-h-20 rounded-lg border bg-background px-3 py-2"
+                  value={options.text || ""}
+                  onChange={(event) => updateOptions({ ...options, text: event.target.value.slice(0, 180) })}
+                />
+              </label>
+            ) : null}
           </div>
         </SheetContent>
       </Sheet>
-      <Sheet open={lookOpen} onOpenChange={setLookOpen}>
+
+      <Sheet open={changeOpen} onOpenChange={setChangeOpen}>
         <SheetContent side="bottom" className={sheetClass}>
+          <div className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-muted" />
           <SheetHeader className="shrink-0">
-            <SheetTitle className="line-clamp-3">{lookTitle(mods)}</SheetTitle>
+            <SheetTitle>Change vehicle</SheetTitle>
           </SheetHeader>
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-28">
-            <AssistantPanel vehicle={vehicle} zip={zip} kind={kind} onApply={applyProduct} />
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(product, vehicle)} />
-            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28">
+            <VehiclePicker
+              kind={kind}
+              seed={{
+                year: parseVehicleYear(draft.year),
+                make: draft.make,
+                model: draft.model,
+                trim: draft.trim,
+                class: vehicle?.class || detection?.vehicleClass || "car",
+              }}
+              onPicked={(next) => {
+                setDraft({ year: next.year ? String(next.year) : "", make: next.make, model: next.model, trim: next.trim || "" })
+                setVehicleConfirmed(false)
+              }}
+              onUseSample={() => undefined}
+              onUnlisted={(next) => confirmVehicle(next)}
+            />
+            <Button type="button" className="mt-4 h-12 w-full" onClick={() => confirmVehicle()}>Use this vehicle</Button>
           </div>
         </SheetContent>
       </Sheet>
+
       <Dialog open={paywall !== null} onOpenChange={(open) => setPaywall(open ? paywall : null)}>
         <DialogContent>
           <DialogHeader>
@@ -643,17 +640,55 @@ export function StudioApp({
             <DialogDescription>
               {paywall === "auth"
                 ? "The first five renders after sign-in include every feature. The saved file is not watermarked. A shared link still says Made with My Custom Ride."
-                : "Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use. Annual is about two months free. A $4.99 top-up adds 25 renders."}
+                : "Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
             <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Account</Link>
-            <Link href="/referrals" className="inline-flex h-11 items-center rounded-lg border px-4">Referrals</Link>
             <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See plans</Link>
           </div>
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+function toGuess(detection: PhotoDetection): VehicleGuess {
+  return {
+    kind: detection.kind,
+    vehicleClass: detection.vehicleClass,
+    make: detection.make,
+    model: detection.model,
+    year: detection.year,
+    yearMin: detection.yearMin ?? null,
+    yearMax: detection.yearMax ?? null,
+    trim: detection.trim ?? null,
+    body: detection.body ?? null,
+    color: detection.color ?? null,
+    confidence: detection.confidence ?? 0.3,
+  }
+}
+
+function isShown(value: string | null, confidence: number) {
+  return Boolean(value) && confidence >= 0.6
+}
+
+function SampleButton({ label, src, onClick }: { label: string; src: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="overflow-hidden rounded-xl border text-left">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="aspect-[16/10] w-full object-cover" />
+      <span className="block px-3 py-2 text-sm">{label}</span>
+    </button>
+  )
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="grid gap-1 text-sm">
+      {label}
+      <input className="h-11 rounded-lg border bg-background px-3" value={value} onChange={(event) => onChange(event.target.value)} />
+    </label>
   )
 }
 
@@ -668,69 +703,4 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "tint") return "tint"
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
-}
-
-function Dropzone({
-  busy,
-  onFile,
-  onSample,
-  onMotorcycle,
-}: {
-  busy: boolean
-  onFile: (file: File) => void
-  onSample: (src: string, kind: PhotoKind, car?: string) => void
-  onMotorcycle: (src: string, car: string, vehicle: PickedVehicle) => void
-}) {
-  return (
-    <div className="grid gap-4">
-      <label className="grid min-h-72 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-6 text-center">
-        <span>
-          <span className="block font-heading text-3xl">Drop a phone photo</span>
-          <span className="mt-2 block text-sm text-muted-foreground">
-            JPEG, PNG, WebP, or HEIC under 12 MB. It is resized on this device before it uploads.
-          </span>
-          <span className="mt-4 block text-sm">{busy ? "Preparing…" : "Tap to choose"}</span>
-        </span>
-        <input
-          className="sr-only"
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) onFile(file)
-          }}
-        />
-      </label>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <SampleButton label="Catalog stand-in" src="/samples/ram-side.jpg" onClick={() => onSample("/samples/ram-side.jpg", "exterior")} />
-        <SampleButton label="Cabin stand-in" src="/samples/ram-cabin.jpg" onClick={() => onSample("/samples/ram-cabin.jpg", "interior")} />
-        <SampleButton label="Exterior stand-in" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
-        <SampleButton label="Another exterior stand-in" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
-        <SampleButton label="Golf GTI cabin" src="/samples/golf-gti-interior.jpg" onClick={() => onSample("/samples/golf-gti-interior.jpg", "interior", "Volkswagen Golf V GTI")} />
-        <SampleButton
-          label="Yamaha MT-07 stand-in"
-          src="/samples/motorcycle-mt07.jpg"
-          onClick={() => onMotorcycle("/samples/motorcycle-mt07.jpg", "Yamaha MT-07", { year: null, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: true })}
-        />
-        <SampleButton
-          label="2008 YZF-R1 stand-in"
-          src="/samples/motorcycle-r1.jpg"
-          onClick={() => onMotorcycle("/samples/motorcycle-r1.jpg", "2008 Yamaha YZF-R1", { year: 2008, make: "Yamaha", model: "YZF-R1", class: "motorcycle", listed: true })}
-        />
-      </div>
-            <p className="text-xs text-muted-foreground">
-            These tiles are stand-in photos, not renders of a part. The catalog shot and the cabin do not show a readable make. The two exterior stand-ins are not identified as a model. The Golf GTI cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons, recompressed for this app. The motorcycle photos match Wikimedia Commons files: a yellow Yamaha MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
-      </p>
-    </div>
-  )
-}
-
-function SampleButton({ label, src, onClick }: { label: string; src: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="overflow-hidden rounded-xl border text-left">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className="aspect-[16/10] w-full object-cover" />
-      <span className="block px-3 py-2 text-sm">{label}</span>
-    </button>
-  )
 }

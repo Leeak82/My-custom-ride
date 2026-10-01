@@ -1,7 +1,9 @@
 import catalogJson from "@/data/catalog.json"
+import { fallbackById } from "@/lib/mod-fallbacks"
 
 export type CategoryId =
   | "wheels"
+  | "tires"
   | "wrap"
   | "tint"
   | "stance"
@@ -165,7 +167,7 @@ export function validateCatalog(data: Catalog = catalog) {
 }
 
 export function getProduct(id: string) {
-  return catalog.products.find((product) => product.id === id) ?? null
+  return catalog.products.find((product) => product.id === id) ?? fallbackById(id)
 }
 
 export function productsIn(category: CategoryId) {

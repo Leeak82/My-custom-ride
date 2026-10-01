@@ -27,11 +27,13 @@ export function VehiclePicker({
   onUseSample,
   onPicked,
   onUnlisted,
+  seed = null,
 }: {
   kind: PhotoKind
   onUseSample: (src: string, kind: PhotoKind, car: string) => void
   onPicked?: (vehicle: PickedVehicle) => void
   onUnlisted?: (vehicle: PickedVehicle, file: File) => void
+  seed?: { year?: number | null; make?: string; model?: string; trim?: string; class?: VehicleClass } | null
 }) {
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>("car")
   const [years, setYears] = useState<number[]>([])
@@ -55,6 +57,19 @@ export function VehiclePicker({
   const [vinMake, setVinMake] = useState<Make | null>(null)
   const [vinModel, setVinModel] = useState<Model | null>(null)
   const [vinTrim, setVinTrim] = useState<Trim | null>(null)
+  const seedKey = seed ? `${seed.class || ""}|${seed.year || ""}|${seed.make || ""}|${seed.model || ""}|${seed.trim || ""}` : ""
+
+  useEffect(() => {
+    if (!seed?.make && !seed?.model) return
+    if (seed.class) setVehicleClass(seed.class)
+    dispatch({
+      type: "decoded",
+      year: seed.year ? String(seed.year) : "",
+      make: seed.make || "",
+      model: seed.model || "",
+      trim: seed.trim || "",
+    })
+  }, [seedKey])
 
   const [loadedClass, setLoadedClass] = useState(vehicleClass)
   if (vehicleClass !== loadedClass) {

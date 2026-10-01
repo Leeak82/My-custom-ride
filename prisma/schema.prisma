@@ -64,6 +64,8 @@ model Upload {
   height    Int
   mime      String
   kind      String
+  /** JSON PhotoDetection. A second check for this upload returns the stored result. */
+  detectionJson String?
   createdAt DateTime @default(now())
   renders   Render[]
 }

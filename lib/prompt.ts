@@ -51,6 +51,17 @@ export function buildEditPrompt(input: {
     )
   }
 
+  if (product.id.startsWith("generic-") || product.id.startsWith("custom-") || product.category === "tires") {
+    const note = options.text?.trim()
+    lines.push(
+      `Change only this requested modification: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      product.visual,
+      note ? `The owner described it as: "${note}". Follow that description.` : "Do not invent extra parts.",
+      options.hex ? `Use screen color ${options.hex}.` : "",
+    )
+    return lines.filter(Boolean).join(" ")
+  }
+
   if (product.category === "wheels") {
     lines.push(
       `Replace only the wheels with ${title}, finish ${options.finish}, size ${options.size}.`,

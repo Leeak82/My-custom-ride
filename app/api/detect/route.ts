@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { detectRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
-import { detectPhoto } from "@/lib/vision/detect"
+import { detectPhoto, parseCachedDetection } from "@/lib/vision/detect"
 
 export const runtime = "nodejs"
 
@@ -40,9 +40,14 @@ export async function POST(request: Request) {
         actor.needsDeviceCookie,
       )
     }
+    const cached = parseCachedDetection(upload.detectionJson)
+    if (cached) {
+      return withDevice(NextResponse.json({ detection: cached, cached: true }), actor.deviceId, actor.needsDeviceCookie)
+    }
     const detection = await detectPhoto(fs.readFileSync(upload.path))
+    await prisma.upload.update({ where: { id: upload.id }, data: { detectionJson: JSON.stringify(detection) } })
     await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
-    return withDevice(NextResponse.json({ detection }), actor.deviceId, actor.needsDeviceCookie)
+    return withDevice(NextResponse.json({ detection, cached: false }), actor.deviceId, actor.needsDeviceCookie)
   } catch (error) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }

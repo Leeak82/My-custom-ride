@@ -1,6 +1,9 @@
 /** Lead name. Do not use the monogram letters as a standalone name. */
 export const BRAND_NAME = "My Custom Ride"
 
+/** Neutral line used in place of identity-lock marketing. */
+export const BRAND_TAGLINE = "Your car. Your build."
+
 /** Lockup under the monogram. */
 export const BRAND_LOCKUP = "MY CUSTOM RIDE"
 

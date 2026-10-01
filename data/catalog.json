@@ -7,6 +7,12 @@
       "blurb": "Real wheel models, with the finish and size called out in the edit."
     },
     {
+      "id": "tires",
+      "label": "Tires",
+      "kind": "exterior",
+      "blurb": "Tire size and style. A generic tire is listed when no specific tire matches this vehicle."
+    },
+    {
       "id": "wrap",
       "label": "Wrap",
       "kind": "exterior",
@@ -28,7 +34,7 @@
       "id": "bodykit",
       "label": "Body kits",
       "kind": "exterior",
-      "blurb": "Named aero parts. A kit only shows up when the confirmed vehicle matches."
+      "blurb": "Named aero parts. If none match this vehicle, a generic kit is listed."
     },
     {
       "id": "lights",
@@ -970,7 +976,7 @@
       "priceNote": "Often about $400–700 before paint and install",
       "searchQuery": "APR Performance Civic Type R FK8 front air dam",
       "retailers": ["carid"],
-      "visual": "a deeper front lip under the bumper, body color or carbon, on this same Civic Type R",
+      "visual": "a deeper front lip under the bumper, body color or carbon, on the Civic Type R in the photo",
       "vehicles": [{ "make": "Honda", "model": "Civic Type R", "yearMin": 2017, "yearMax": 2021 }]
     },
     {
@@ -984,7 +990,7 @@
       "priceNote": "A set often about $400–700",
       "searchQuery": "Bushwacker Pocket Style fender flares Ram 1500",
       "retailers": ["carid"],
-      "visual": "matte pocket-style fender flares extending past the wheel arches, on this same truck",
+      "visual": "matte pocket-style fender flares extending past the wheel arches, on the vehicle in the photo",
       "vehicles": [{ "make": "Ram", "model": "1500" }, { "make": "Dodge", "model": "Ram 1500" }]
     },
     {
@@ -999,7 +1005,7 @@
       "priceNote": "A pair often about $700–1,100",
       "searchQuery": "AlphaRex Nova headlights 2019-2024 Ram 1500",
       "retailers": ["carid"],
-      "visual": "modern LED projector headlights in the stock lamp openings, black housing, same truck",
+      "visual": "modern LED projector headlights in the stock lamp openings, black housing, the vehicle in the photo",
       "vehicles": [{ "make": "Ram", "model": "1500", "yearMin": 2019, "yearMax": 2024 }, { "make": "Dodge", "model": "Ram 1500", "yearMin": 2019, "yearMax": 2024 }]
     },
     {
@@ -1060,7 +1066,7 @@
       "searchQuery": "Akrapovic Racing Line Yamaha MT-07 XSR700 S-Y7R2-AFC",
       "retailers": ["direct"],
       "sourceUrl": "https://www.cyclegear.com/parts/akrapovic-racing-exhaust-system-yamaha-mt-07-xsr700-2021-2025",
-      "visual": "a titanium racing exhaust canister and headers along the lower right side of this same motorcycle",
+      "visual": "a titanium racing exhaust canister and headers along the lower right side of the motorcycle in the photo",
       "hex": "#b7b8bc",
       "vehicles": [
         { "make": "Yamaha", "model": "MT-07", "yearMin": 2021, "yearMax": 2026 },
@@ -1079,7 +1085,7 @@
       "searchQuery": "Yoshimura R-77 full system 13700AJ520 Yamaha MT-07",
       "retailers": ["direct"],
       "sourceUrl": "https://www.yoshimura-rd.com/products/yamaha-fz-07-exhaust-system-13700aj520",
-      "visual": "a stainless oval muffler and full header on the lower right of this same motorcycle",
+      "visual": "a stainless oval muffler and full header on the lower right of the motorcycle in the photo",
       "hex": "#c5c7cb",
       "vehicles": [
         { "make": "Yamaha", "model": "MT-07", "yearMin": 2015, "yearMax": 2026 },
@@ -1099,7 +1105,7 @@
       "searchQuery": "Two Brothers S1R full system Yamaha MT-07 R7 005-5420105-S1B",
       "retailers": ["direct"],
       "sourceUrl": "https://www.twobros.com/products/yamaha-r7-mt-07-s1r-full-system-2022-2025",
-      "visual": "a carbon muffler and stainless full system on the lower right of this same motorcycle",
+      "visual": "a carbon muffler and stainless full system on the lower right of the motorcycle in the photo",
       "hex": "#2a2a2a",
       "vehicles": [
         { "make": "Yamaha", "model": "MT-07", "yearMin": 2022, "yearMax": 2025 },
@@ -1118,7 +1124,7 @@
       "searchQuery": "Two Brothers Comp-S short slip-on mufflers Harley",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/two-brothers-comp-s-short-slip-on-mufflers-for-harley",
-      "visual": "short slip-on mufflers in the stock muffler position on this same motorcycle, headers unchanged",
+      "visual": "short slip-on mufflers in the stock muffler position on the motorcycle in the photo, headers unchanged",
       "hex": "#1a1a1a",
       "vehicles": [
         { "make": "Harley-Davidson", "model": "Softail", "yearMin": 2006, "yearMax": 2012 },
@@ -1142,7 +1148,7 @@
       "searchQuery": "Performance Machine Revolution 19x3 front wheel Harley Touring",
       "retailers": ["direct"],
       "sourceUrl": "https://www.cyclegear.com/parts/performance-machine-19-x-3-revolution-front-wheel-w-race-weight-hub-for-harley-touring-2008-2026",
-      "visual": "a black forged multi-spoke front wheel in the existing front tire, same motorcycle, same rear wheel",
+      "visual": "a black forged multi-spoke front wheel in the existing front tire, the motorcycle in the photo, same rear wheel",
       "hex": "#111111",
       "vehicles": [
         { "make": "Harley-Davidson", "model": "Road Glide", "yearMin": 2008, "yearMax": 2026 },
@@ -1165,7 +1171,7 @@
       "searchQuery": "Factory Effex Complete Rockstar Graphics Kit Yamaha YZ125 YZ250 23-07210",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/factory-effex-complete-rockstar-graphics-kit-yamaha-yz125-yz250-2015-2020",
-      "visual": "a full graphics kit on the shrouds, fenders, and number plates of this same motorcycle",
+      "visual": "a full graphics kit on the shrouds, fenders, and number plates of the motorcycle in the photo",
       "hex": "#f2c200",
       "vehicles": [
         { "make": "Yamaha", "model": "YZ125", "yearMin": 2015, "yearMax": 2022 },
@@ -1184,7 +1190,7 @@
       "searchQuery": "Custom Dynamics ProBEAM LED front turn signal inserts Harley",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/custom-dynamics-probeam-led-front-turn-signal-inserts-for-harley-2000-2022",
-      "visual": "LED front turn signals in the existing housings, same motorcycle, same headlight shape",
+      "visual": "LED front turn signals in the existing housings, the motorcycle in the photo, same headlight shape",
       "hex": "#f4e4b2",
       "vehicles": [{ "make": "Harley-Davidson", "yearMin": 2000, "yearMax": 2025 }]
     },
@@ -1200,7 +1206,7 @@
       "searchQuery": "Saddlemen Step-Up Gripper seat Pan America 821-34-174",
       "retailers": ["direct"],
       "sourceUrl": "https://www.saddlemen.com/2021-2026-harley-davidson-pan-america-step-up-gripper-seat",
-      "visual": "a black stepped seat with a gripper cover in the stock seat position on this same motorcycle",
+      "visual": "a black stepped seat with a gripper cover in the stock seat position on the motorcycle in the photo",
       "hex": "#161616",
       "vehicles": [{ "make": "Harley-Davidson", "model": "Pan America", "yearMin": 2021, "yearMax": 2026 }]
     },
@@ -1216,7 +1222,7 @@
       "searchQuery": "Corbin Widowmaker saddle HD-ST18-HC-WGAM Softail",
       "retailers": ["direct"],
       "sourceUrl": "https://corbin.com/harley/softail/hdst18hwgam.shtml",
-      "visual": "a low solo-and-pillion saddle in the stock seat position on this same motorcycle",
+      "visual": "a low solo-and-pillion saddle in the stock seat position on the motorcycle in the photo",
       "hex": "#1c140f",
       "vehicles": [
         { "make": "Harley-Davidson", "model": "Softail", "yearMin": 2018, "yearMax": 2026 },
@@ -1241,7 +1247,7 @@
       "searchQuery": "Renthal Street Handlebars 7/8",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/renthal-street-handlebars-78",
-      "visual": "a 7/8 inch aluminum handlebar in the existing clamps, same controls, same motorcycle",
+      "visual": "a 7/8 inch aluminum handlebar in the existing clamps, same controls, the motorcycle in the photo",
       "hex": "#222222"
     },
     {
@@ -1256,7 +1262,7 @@
       "searchQuery": "Rox 2 inch pivot risers 1-1/8 1R-P2PPK",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/rox-2-pivot-risers-for-1-18-handlebars",
-      "visual": "handlebar risers lifting the existing bar a short distance, same bar shape, same motorcycle",
+      "visual": "handlebar risers lifting the existing bar a short distance, same bar shape, the motorcycle in the photo",
       "hex": "#1a1a1a"
     },
     {
@@ -1271,7 +1277,7 @@
       "searchQuery": "ASV C5 Sport clutch lever CRC545",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/asv-c5-sport-clutch-lever-buell-honda-kawasaki-suzuki-triumph-yamaha",
-      "visual": "a short billet clutch lever on the left perch, same bar and same motorcycle",
+      "visual": "a short billet clutch lever on the left perch, same bar and the motorcycle in the photo",
       "hex": "#c0c4c8",
       "vehicles": [
         { "make": "Buell" },
@@ -1294,7 +1300,7 @@
       "searchQuery": "Puig Custom II universal windscreen 0336H",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/puig-custom-ii-universal-windscreen",
-      "visual": "a light-smoke windscreen above the headlight on this same motorcycle, mounted at the bars",
+      "visual": "a light-smoke windscreen above the headlight on the motorcycle in the photo, mounted at the bars",
       "hex": "#b9d4e4"
     },
     {
@@ -1309,7 +1315,7 @@
       "searchQuery": "Hotbodies Superbike undertail Yamaha R6 2017-2020",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/hotbodies-superbike-undertail-kits",
-      "visual": "a shorter undertail at the rear of this same motorcycle, plate and the rest of the body unchanged",
+      "visual": "a shorter undertail at the rear of the motorcycle in the photo, the rest of the body stays in place",
       "hex": "#141414",
       "vehicles": [{ "make": "Yamaha", "model": "YZF-R6", "yearMin": 2017, "yearMax": 2020 }]
     },
@@ -1325,7 +1331,7 @@
       "searchQuery": "TechSpec Snake Skin tank pad Yamaha MT-07 62-4027-SS",
       "retailers": ["direct"],
       "sourceUrl": "https://www.revzilla.com/motorcycle/techspec-snake-skin-tank-pads-yamaha-mt-07-2021",
-      "visual": "a black tank pad on the knee area of the tank, same paint and same motorcycle",
+      "visual": "a black tank pad on the knee area of the tank, same paint and the motorcycle in the photo",
       "hex": "#1a1a1a",
       "vehicles": [{ "make": "Yamaha", "model": "MT-07", "yearMin": 2021, "yearMax": 2024 }]
     },

@@ -34,7 +34,7 @@ export default function OpenGraphImage() {
           </div>
         </div>
         <div style={{ display: "flex", fontSize: 64, lineHeight: 0.95, maxWidth: 980 }}>
-          See real parts on your car.
+          Your car. Your build.
         </div>
         <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>Five renders after sign-in.</div>
       </div>

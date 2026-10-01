@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
@@ -66,6 +67,7 @@ export function ProductBrowser({
   vehicle = null,
   spec = null,
   focusSection = null,
+  pickedIds = [],
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -79,24 +81,19 @@ export function ProductBrowser({
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
   focusSection?: InteriorSection | null
+  pickedIds?: string[]
 }) {
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
-  const categories = catalog.categories.filter((item) => {
-    const itemAudience = item.audience ?? "car"
-    if (itemAudience !== "any" && itemAudience !== audience) return false
-    if (item.kind !== kind) return false
-    if (!allowed?.length) return true
-    return allowed.includes(item.id)
-  })
-  const inCategory = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle))
+  const categories = catalog.categories.filter((item) => !allowed?.length || allowed.includes(item.id))
   const [section, setSection] = useState<InteriorSection | "all">(focusSection ?? "all")
   const [seenFocus, setSeenFocus] = useState(focusSection)
   if (focusSection && focusSection !== seenFocus) {
     setSeenFocus(focusSection)
     setSection(focusSection)
   }
-  const sectioned = productsForSection(category, section, vehicle, inCategory)
+  const inCategory = offersForCategory(category, vehicle, section === "all" ? null : section)
+  const sectioned = productsForSection(category, section, inCategory)
   const sectionKey = `${category}:${section}`
   const brands = brandsForSection(sectioned, "all")
   const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; section: string; brand: string }>({
@@ -139,11 +136,8 @@ export function ProductBrowser({
       </p>
       {unlisted ? (
         <p className="shrink-0 text-sm text-muted-foreground">
-          This year, make, and model were typed in, not chosen from NHTSA. Fitment badges and parts sold for one model stay hidden. The render still uses your photo.
+          This year, make, and model were typed in. Parts sold for one model stay out, and a generic option is listed instead. Fitment badges are estimates.
         </p>
-      ) : null}
-      {audience === "motorcycle" && !categories.length ? (
-        <p className="shrink-0 text-sm text-muted-foreground">Motorcycle parts use an exterior photo. Cabin parts in this catalog are for cars.</p>
       ) : null}
       {category === "interior" || category === "upholstery" ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Interior section">
@@ -198,17 +192,8 @@ export function ProductBrowser({
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
-        {products.length ? null : (
-          <p className="text-sm text-muted-foreground">
-            {category === "bodykit"
-              ? "No body kit is listed for this car yet. A shop can still quote one once a kit is in the catalog."
-              : category === "lights"
-                ? "No lamp kit is listed for this car yet. The lights stay as they are until a kit is in the catalog."
-                : "No catalog parts for this vehicle in this category."}
-          </p>
-        )}
         {products.map((item) => {
-          const selected = product?.id === item.id
+          const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
           const flag = compatibilityFlag(item, vehicle)
           return (
@@ -662,19 +647,10 @@ function TireSizeList({ spec }: { spec: FitmentSpec | null | undefined }) {
   )
 }
 
-function productsForSection(
-  category: CategoryId,
-  section: InteriorSection | "all",
-  vehicle: VehicleQuery | null,
-  inCategory: Product[],
-) {
+function productsForSection(category: CategoryId, section: InteriorSection | "all", inCategory: Product[]) {
   if (section === "all" || (category !== "interior" && category !== "upholstery")) return inCategory
-  if (category === "interior" && (section === "headliner" || section === "floor" || section === "cargo")) {
-    return catalog.products.filter(
-      (item) => interiorSection(item) === section && productMatchesVehicle(item, vehicle),
-    )
-  }
-  return inCategory.filter((item) => interiorSection(item) === section)
+  const rows = inCategory.filter((item) => interiorSection(item) === section)
+  return rows.length ? rows : inCategory
 }
 
 function FilterChip({

@@ -1,6 +1,6 @@
 # My Custom Ride
 
-Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, a lift/lower preset, caliper paint, or underglow. Interior parts (seat covers, steering wheels, ambient light) and an upholstery catalog (leather, Alcantara, suede, vinyl, stitch, headliner, door cards, dash wrap) need a cabin photo.
+Your car. Your build. Upload a photo, confirm the vehicle, and preview wheels, tires, paint, wrap, tint, stance, body kits, lights, calipers, underglow, decals, a fleet logo, seats, upholstery, a steering wheel, headliner, carpet, and audio.
 
 Sign in for five renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
