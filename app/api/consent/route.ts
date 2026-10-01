@@ -17,8 +17,18 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const actor = await getActor()
-  const body = (await request.json().catch(() => null)) as { choice?: string } | null
-  const choice = body?.choice === "granted" || body?.choice === "denied" ? body.choice : null
+  const type = request.headers.get("content-type") || ""
+  const json = type.includes("application/json")
+  let raw: string | null = null
+  if (json) {
+    const body = (await request.json().catch(() => null)) as { choice?: string } | null
+    raw = body?.choice ?? null
+  } else {
+    const form = await request.formData().catch(() => null)
+    const value = form?.get("choice")
+    raw = typeof value === "string" ? value : null
+  }
+  const choice = raw === "granted" || raw === "denied" ? raw : null
   if (!choice) {
     return withDevice(
       NextResponse.json({ error: { code: "bad_consent", message: "Choose allow or decline." } }, { status: 400 }),
@@ -27,7 +37,9 @@ export async function POST(request: Request) {
     )
   }
   await rememberConsent({ deviceId: actor.deviceId, userId: actor.user?.id ?? null, choice })
-  const response = NextResponse.json({ choice })
+  const response = json
+    ? NextResponse.json({ choice })
+    : NextResponse.redirect(new URL(request.headers.get("referer") || "/", request.url), 303)
   response.cookies.set(CONSENT_COOKIE, choice, { ...cookieBase(), maxAge: 60 * 60 * 24 * 365 })
   return withDevice(response, actor.deviceId, actor.needsDeviceCookie)
 }

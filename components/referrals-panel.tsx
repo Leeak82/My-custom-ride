@@ -34,12 +34,12 @@ export function ReferralsPanel() {
 
   async function refresh() {
     const response = await fetch("/api/referrals")
-    if (response.status === 401) {
+    const body = await response.json()
+    if (response.status === 401 || body.signedOut) {
       setSignedOut(true)
       setSummary(null)
       return
     }
-    const body = await response.json()
     if (!response.ok) {
       setNote(body.error?.message || "Could not load referrals.")
       return

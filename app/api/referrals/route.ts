@@ -9,7 +9,7 @@ export async function GET() {
   const actor = await getActor()
   if (!actor.user) {
     return withDevice(
-      NextResponse.json({ error: { code: "auth_required", message: "Sign in to see your invites." } }, { status: 401 }),
+      NextResponse.json({ signedOut: true }),
       actor.deviceId,
       actor.needsDeviceCookie,
     )

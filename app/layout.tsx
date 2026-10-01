@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from "next"
 import type { ReactNode } from "react"
-import { Anton, Geist } from "next/font/google"
+import Script from "next/script"
+import { ConsentNotice } from "@/components/consent-notice"
 import { Providers } from "@/components/providers"
 import "./globals.css"
-
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
-const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--font-display" })
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || "http://127.0.0.1:43123"),
@@ -43,8 +41,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${anton.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-[var(--paper)] text-[var(--ink)]">
+        <link rel="preload" href="/fonts/anton-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <Script id="consent-flag" strategy="beforeInteractive">
+          {`try{if(/(?:^|; )sf_analytics=(granted|denied)/.test(document.cookie))document.documentElement.dataset.consent="set"}catch(e){}`}
+        </Script>
+        <ConsentNotice />
         <a
           href="#content"
           className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:bg-primary focus:px-3 focus:text-primary-foreground"

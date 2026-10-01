@@ -52,6 +52,18 @@ export function StudioApp({
   const reduce = useReducedMotion()
   const allowed = shop?.categories
   const starting = catalog.categories.find((item) => item.id === initialCategory)?.id || "wheels"
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get("category")
+    const match = catalog.categories.find((item) => item.id === value)?.id
+    if (!match || match === starting) return
+    if (match === "interior") {
+      setKind("interior")
+      setCategory("interior")
+      return
+    }
+    setKind("exterior")
+    setCategory(match)
+  }, [starting])
   const [kind, setKind] = useState<PhotoKind>(starting === "interior" ? "interior" : "exterior")
   const [category, setCategory] = useState<CategoryId>(kind === "interior" ? "interior" : starting)
   const [product, setProduct] = useState<Product | null>(null)
@@ -656,18 +668,11 @@ function Dropzone({
   onSample: (src: string, kind: PhotoKind, car?: string) => void
   onMotorcycle: (src: string, car: string, vehicle: PickedVehicle) => void
 }) {
-  const reduce = useReducedMotion()
   return (
     <div className="grid gap-4">
       <label className="grid min-h-72 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-6 text-center">
         <span>
-          <motion.span
-            className="block font-heading text-3xl"
-            initial={reduce ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            Drop a phone photo
-          </motion.span>
+          <span className="block font-heading text-3xl">Drop a phone photo</span>
           <span className="mt-2 block text-sm text-muted-foreground">
             JPEG, PNG, WebP, or HEIC under 12 MB. It is resized on this device before it uploads.
           </span>
