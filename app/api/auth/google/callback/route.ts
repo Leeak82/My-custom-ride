@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
+import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 import { syncConsentToUser, trackRequest } from "@/lib/analytics"
 import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
   if (!profile.email || !profile.id) return NextResponse.redirect(`${appUrl()}/login?error=google`)
   const email = profile.email.trim().toLowerCase()
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ googleSub: profile.id }, { email }, { email: profile.email }] },
+    where: { OR: [{ googleSub: profile.id }, { email: equalsFold(email) }] },
   })
   const user = existing
     ? await prisma.user.update({

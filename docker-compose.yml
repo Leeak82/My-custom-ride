@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: carmodz
+      POSTGRES_PASSWORD: carmodz
+      POSTGRES_DB: carmodz
+    ports:
+      - "54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carmodz -d carmodz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

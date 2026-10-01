@@ -1,4 +1,5 @@
 import { ensureReady } from "@/lib/bootstrap"
+import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 import { sendResend } from "@/lib/mail"
 
@@ -32,7 +33,7 @@ export async function routeLead(input: {
 }): Promise<LeadRoute> {
   await ensureReady()
   if (input.shopSlug) {
-    const shop = await prisma.shop.findFirst({ where: { slug: input.shopSlug, active: true } })
+    const shop = await prisma.shop.findFirst({ where: { slug: equalsFold(input.shopSlug), active: true } })
     if (!shop) {
       return {
         shopSlug: null,

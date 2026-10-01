@@ -2,6 +2,7 @@ import fs from "fs"
 import sharp from "sharp"
 import { prisma } from "@/lib/db"
 import { ensureReady } from "@/lib/bootstrap"
+import { equalsFold } from "@/lib/database-url"
 import { inventoryPhotoPath } from "@/lib/paths"
 import { JobError } from "@/lib/render-job"
 import {
@@ -213,7 +214,7 @@ export async function publicInventory(input: { slug?: string | null; zip?: strin
   await ensureReady()
   const slug = input.slug?.trim()
   if (slug) {
-    const shop = await prisma.shop.findFirst({ where: { slug, active: true } })
+    const shop = await prisma.shop.findFirst({ where: { slug: equalsFold(slug), active: true } })
     if (!shop) return { shops: [] as PublicShop[] }
     return { shops: [await publicShop(shop)] }
   }

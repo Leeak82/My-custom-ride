@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:43123. `npm run dev` creates `data/`, generates the Prisma client, and pushes the SQLite schema.
+Open http://127.0.0.1:43123. Start Postgres with `docker compose up -d` (or a local server on port 5432 with user, password, and database `carmodz`). `npm run dev` creates `data/`, generates the Prisma client, and pushes the schema. `npm run db:deploy` is `prisma db push`. `npm run db:migrate` is `prisma migrate deploy` once `prisma/migrations` exists.
 
 ```bash
 npm test
@@ -47,7 +47,8 @@ See `.env.example`. The important ones:
 
 | Variable | Role |
 | --- | --- |
-| `DATABASE_URL` | SQLite file locally. A `postgres://` URL switches the Prisma provider at build time. |
+| `DATABASE_URL` | Postgres connection URI. On Render this is the Supabase Session pooler URI, IPv4, port 5432. |
+| `DIRECT_URL` | Optional direct Postgres URI for migrations. If omitted, migrations use `DATABASE_URL`. |
 | `DATA_DIR` | Uploads, renders, and `render-costs.log`. |
 | `SESSION_SECRET` | Signs the session cookie. |
 | `IMAGE_PROVIDER` | `auto`, `openai`, `gemini`, `flux`, or `demo`. |
@@ -67,7 +68,7 @@ See `.env.example`. The important ones:
 | `SOVRN_API_KEY` | Sovrn Commerce product API secret. Separate from the link-wrap key above. |
 | `SEMA_DATA_KEY` | SEMA Data v2 token. Stub adapter for a single part lookup. It does not crawl brands. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
-| `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in SQLite. |
+| `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in Postgres. |
 | `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. Empty uses mycustomrideapp@gmail.com. |
 
 `auto` picks the first ready provider in this order: OpenAI, FLUX, Gemini. If none are configured, Studio uses demo mode. Forcing a provider that has no key returns a 503 instead of silently faking a result.
@@ -136,7 +137,7 @@ Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file
 
 ## Deploy on Render
 
-`render.yaml` defines two web services. `car-modz` is the paid production service: Postgres, plan `starter`, and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. `car-modz-free` is a free-tier test (`plan: free`, no disk, SQLite under `/tmp`). Renders and uploads on the free service are ephemeral: they disappear on restart, redeploy, or spin-down. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the paid disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
+`render.yaml` defines two web services. `car-modz` is the paid production service: plan `starter` and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. `car-modz-free` is a free-tier test (`plan: free`, no disk). Both services read `DATABASE_URL` from the dashboard. Set it to the Supabase Session pooler URI. Renders and uploads on the free service are ephemeral: they disappear on restart, redeploy, or spin-down. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the paid disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
 
 Render, upload, detect, assistant, and logo routes are rate limited per device or IP. The windows are listed at the bottom of `.env.example`. Request bodies on render, detect, and the assistant are validated before any work starts.
 

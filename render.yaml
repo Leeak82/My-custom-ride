@@ -1,15 +1,11 @@
 # My Custom Ride on Render. Set APP_URL to https://mycustomride.app.
-# car-modz is the paid production service: Postgres, a 1 GB disk, and persistent renders.
-# car-modz-free is a free-tier test: plan free, no disk, no database. Renders and uploads
+# The database is Postgres on Supabase, not a file and not a Render Postgres instance.
+# Set DATABASE_URL to the Supabase Session pooler URI (IPv4, port 5432).
+# Optional DIRECT_URL is the direct URI used for migrations. If omitted, migrations use DATABASE_URL.
+# car-modz is the paid production service: a 1 GB disk and persistent renders.
+# car-modz-free is a free-tier test: plan free, no disk. Renders and uploads
 # live on the container filesystem and disappear on restart, redeploy, or spin-down.
-# The disk pins the paid service to one instance. Free Postgres expires; use the paid database for a launch.
-# SQLite is the local default. The paid blueprint switches Prisma to Postgres from DATABASE_URL.
-
-databases:
-  - name: car-modz-db
-    plan: basic-256mb
-    databaseName: car_modz
-    user: car_modz
+# The disk pins the paid service to one instance.
 
 services:
   - type: web
@@ -18,7 +14,7 @@ services:
     plan: starter
     region: oregon
     buildCommand: npm run build
-    preDeployCommand: npx prisma db push --skip-generate
+    preDeployCommand: node scripts/prepare-database.mjs && npx prisma db push --skip-generate
     startCommand: npm run start
     healthCheckPath: /api/health
     disk:
@@ -29,9 +25,9 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: DATABASE_URL
-        fromDatabase:
-          name: car-modz-db
-          property: connectionString
+        sync: false
+      - key: DIRECT_URL
+        sync: false
       - key: DATA_DIR
         value: /var/data
       - key: SESSION_SECRET
@@ -127,14 +123,16 @@ services:
     plan: free
     region: oregon
     buildCommand: npm run build
-    preDeployCommand: npx prisma db push --skip-generate
+    preDeployCommand: node scripts/prepare-database.mjs && npx prisma db push --skip-generate
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: DATABASE_URL
-        value: file:/tmp/car-modz.db
+        sync: false
+      - key: DIRECT_URL
+        sync: false
       - key: DATA_DIR
         value: /tmp/car-modz-data
       - key: SESSION_SECRET

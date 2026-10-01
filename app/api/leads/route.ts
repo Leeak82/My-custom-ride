@@ -4,6 +4,7 @@ import { trackRequest } from "@/lib/analytics"
 import { routeLead } from "@/lib/lead-route"
 import { leadStatus } from "@/lib/lead-status"
 import { validateLead, type LeadInput } from "@/lib/leads"
+import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
     })
     if (!render) throw new JobError(404, "missing_render", "Render a look on this device first.")
     if (parsed.data.shopSlug) {
-      const shop = await prisma.shop.findFirst({ where: { slug: parsed.data.shopSlug, active: true } })
+      const shop = await prisma.shop.findFirst({ where: { slug: equalsFold(parsed.data.shopSlug), active: true } })
       if (!shop) throw new JobError(404, "missing_shop", "That shop is not active.")
     }
     await trackRequest(

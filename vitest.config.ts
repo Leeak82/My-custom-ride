@@ -7,7 +7,8 @@ export default defineConfig({
     fileParallelism: false,
     globalSetup: "./tests/global-setup.ts",
     env: {
-      DATABASE_URL: "file:/tmp/car-modz-test.db",
+      DATABASE_URL: process.env.DATABASE_URL || "",
+      DIRECT_URL: process.env.DIRECT_URL || process.env.DATABASE_URL || "",
       DATA_DIR: "/tmp/car-modz-test-data",
       SESSION_SECRET: "test-secret",
       IMAGE_PROVIDER: "demo",

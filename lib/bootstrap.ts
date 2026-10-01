@@ -1,4 +1,5 @@
 import { assertBootConfig } from "@/lib/boot"
+import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 
 let pending: Promise<void> | null = null
@@ -38,5 +39,5 @@ async function seed() {
 export async function getShop(slug: string) {
   if (duringProductionBuild()) return null
   await ensureReady()
-  return prisma.shop.findFirst({ where: { slug, active: true } })
+  return prisma.shop.findFirst({ where: { slug: equalsFold(slug), active: true } })
 }

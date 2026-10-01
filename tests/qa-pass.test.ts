@@ -80,6 +80,7 @@ describe("qa pass", () => {
     const secret = process.env.SESSION_SECRET
     const magic = process.env.DEMO_MAGIC_LINKS
     const phone = process.env.DEMO_PHONE_CODES
+    const database = process.env.DATABASE_URL
     try {
       ;(process.env as Record<string, string | undefined>).NODE_ENV = "production"
       delete process.env.SESSION_SECRET
@@ -88,6 +89,11 @@ describe("qa pass", () => {
       expect(() => sessionSecret()).toThrow(/SESSION_SECRET/)
       expect(() => assertBootConfig()).toThrow(/SESSION_SECRET/)
       process.env.SESSION_SECRET = "production-secret"
+      process.env.DATABASE_URL = "file:/tmp/car-modz.db"
+      expect(() => assertBootConfig()).toThrow(/SQLite file:/)
+      delete process.env.DATABASE_URL
+      expect(() => assertBootConfig()).toThrow(/DATABASE_URL is not set/)
+      process.env.DATABASE_URL = database
       process.env.DEMO_MAGIC_LINKS = "1"
       expect(() => assertBootConfig()).toThrow(/DEMO_MAGIC_LINKS/)
       delete process.env.DEMO_MAGIC_LINKS
@@ -101,6 +107,8 @@ describe("qa pass", () => {
       else process.env.DEMO_MAGIC_LINKS = magic
       if (phone === undefined) delete process.env.DEMO_PHONE_CODES
       else process.env.DEMO_PHONE_CODES = phone
+      if (database === undefined) delete process.env.DATABASE_URL
+      else process.env.DATABASE_URL = database
     }
   })
 

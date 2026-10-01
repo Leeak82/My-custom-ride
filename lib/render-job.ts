@@ -17,6 +17,7 @@ import { settleVariants } from "@/lib/render-variants"
 import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
+import { equalsFold } from "@/lib/database-url"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { normalizePhoto } from "@/lib/images"
@@ -128,7 +129,7 @@ export async function createRender(input: {
     )
   }
   if (input.shopSlug) {
-    const shop = await prisma.shop.findFirst({ where: { slug: input.shopSlug, active: true } })
+    const shop = await prisma.shop.findFirst({ where: { slug: equalsFold(input.shopSlug), active: true } })
     if (!shop) throw new JobError(404, "missing_shop", "That shop page is not active.")
   }
   if (await hitRateLimit(`render:device:${input.deviceId}`, 12, 60 * 60)) {

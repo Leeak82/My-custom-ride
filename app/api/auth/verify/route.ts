@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
+import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 import { syncConsentToUser, trackRequest } from "@/lib/analytics"
 import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${appUrl()}/login?error=link`)
   }
   await prisma.magicLink.update({ where: { id: row.id }, data: { usedAt: new Date() } })
-  const existing = await prisma.user.findUnique({ where: { email: row.email } })
+  const existing = await prisma.user.findFirst({ where: { email: equalsFold(row.email) } })
   const user = existing ?? (await prisma.user.create({ data: { email: row.email } }))
   const cookieHeader = request.headers.get("cookie")
   const deviceId = readDeviceCookie(cookieHeader)
