@@ -7,6 +7,8 @@ import { JobError } from "@/lib/render-job"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function POST() {
   const actor = await getActor()
   try {

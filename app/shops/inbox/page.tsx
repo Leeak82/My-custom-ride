@@ -5,6 +5,8 @@ import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 
 export const metadata: Metadata = { title: "Lead inbox", robots: { index: false } }
 
+export const dynamic = "force-dynamic"
+
 export default async function InboxPage({
   searchParams,
 }: {

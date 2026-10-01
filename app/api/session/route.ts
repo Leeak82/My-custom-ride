@@ -7,6 +7,8 @@ import { withDevice } from "@/lib/respond"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function GET() {
   const actor = await getActor()
   const credits = await creditSnapshot(actor.deviceId, actor.user?.id ?? null)

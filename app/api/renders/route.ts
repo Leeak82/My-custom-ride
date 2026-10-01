@@ -6,6 +6,8 @@ import { withDevice } from "@/lib/respond"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function GET(request: Request) {
   const actor = await getActor()
   const url = new URL(request.url)

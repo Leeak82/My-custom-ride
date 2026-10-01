@@ -5,6 +5,8 @@ import { getStripe, periodBounds } from "@/lib/stripe"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function POST(request: Request) {
   const stripe = getStripe()
   const secret = process.env.STRIPE_WEBHOOK_SECRET

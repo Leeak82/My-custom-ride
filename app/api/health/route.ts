@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function GET() {
   await ensureReady()
   const shops = await prisma.shop.count()

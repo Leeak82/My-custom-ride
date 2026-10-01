@@ -3,7 +3,12 @@ import { prisma } from "@/lib/db"
 
 let pending: Promise<void> | null = null
 
+function duringProductionBuild() {
+  return process.env.NEXT_PHASE === "phase-production-build"
+}
+
 export function ensureReady() {
+  if (duringProductionBuild()) return Promise.resolve()
   pending ??= seed().catch((error) => {
     pending = null
     throw error
@@ -30,6 +35,7 @@ async function seed() {
 }
 
 export async function getShop(slug: string) {
+  if (duringProductionBuild()) return null
   await ensureReady()
   return prisma.shop.findFirst({ where: { slug, active: true } })
 }

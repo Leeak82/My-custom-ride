@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/prepare.mjs && next dev -H 0.0.0.0 -p 43123",
-    "build": "node scripts/prisma-provider.mjs && prisma generate && next build",
+    "build": "node scripts/prisma-provider.mjs && prisma generate && node -e \"if ((process.env.DATABASE_URL || '').startsWith('file:')) require('node:child_process').execSync('prisma db push --skip-generate', { stdio: 'inherit' })\" && next build",
     "start": "next start -H 0.0.0.0 -p ${PORT:-43123}",
     "lint": "eslint",
     "test": "prisma generate && vitest run",

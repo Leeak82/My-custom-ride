@@ -6,6 +6,8 @@ import { fail, withDevice } from "@/lib/respond"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function POST(request: Request) {
   const actor = await getActor()
   if (!actor.user) {

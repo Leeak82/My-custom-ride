@@ -7,6 +7,8 @@ import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 
 export const metadata: Metadata = { title: "Insights", robots: { index: false } }
 
+export const dynamic = "force-dynamic"
+
 export default async function InsightsPage() {
   const actor = await getActor()
   const allowed = isInsightsAdmin(actor.user?.email)

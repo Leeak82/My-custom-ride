@@ -7,6 +7,8 @@ import { hashToken, signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
 
+export const dynamic = "force-dynamic"
+
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get("token") || ""
   const row = await prisma.magicLink.findUnique({ where: { tokenHash: hashToken(token) } })
