@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
+import { safeNextPath } from "@/lib/return-path"
 
 export const runtime = "nodejs"
 
-export async function GET() {
+export async function GET(request: Request) {
   const id = process.env.GOOGLE_CLIENT_ID
   const secret = process.env.GOOGLE_CLIENT_SECRET
   if (!id || !secret) {
@@ -20,5 +21,6 @@ export async function GET() {
   })
   const response = NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
   response.cookies.set("sf_oauth_state", state, { ...cookieBase(), maxAge: 600 })
+  response.cookies.set("sf_auth_next", safeNextPath(new URL(request.url).searchParams.get("next")), { ...cookieBase(), maxAge: 600 })
   return response
 }

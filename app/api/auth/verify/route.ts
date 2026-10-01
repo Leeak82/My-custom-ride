@@ -3,6 +3,7 @@ import { appUrl, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
 import { syncConsentToUser, trackRequest } from "@/lib/analytics"
 import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
+import { safeNextPath } from "@/lib/return-path"
 import { hashToken, signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -10,7 +11,9 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 export async function GET(request: Request) {
-  const token = new URL(request.url).searchParams.get("token") || ""
+  const url = new URL(request.url)
+  const token = url.searchParams.get("token") || ""
+  const next = safeNextPath(url.searchParams.get("next"))
   const row = await prisma.magicLink.findUnique({ where: { tokenHash: hashToken(token) } })
   if (!row || row.usedAt || row.expiresAt.getTime() < Date.now()) {
     return NextResponse.redirect(`${appUrl()}/login?error=link`)
@@ -29,7 +32,7 @@ export async function GET(request: Request) {
   await syncConsentToUser(cookieHeader, user.id, deviceId)
   if (!existing && deviceId) await trackRequest(request, "sign_up", { method: "magic" }, deviceId)
   const jwt = await signUser({ uid: user.id, email: user.email })
-  const response = NextResponse.redirect(`${appUrl()}/dashboard`)
+  const response = NextResponse.redirect(`${appUrl()}${next}`)
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 60 * 24 * 30 })
   return response
 }

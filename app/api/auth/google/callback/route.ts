@@ -3,6 +3,7 @@ import { appUrl, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
 import { syncConsentToUser, trackRequest } from "@/lib/analytics"
 import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
+import { safeNextPath } from "@/lib/return-path"
 import { signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -58,8 +59,17 @@ export async function GET(request: Request) {
   await syncConsentToUser(request.headers.get("cookie"), user.id, deviceId)
   if (!existing && deviceId) await trackRequest(request, "sign_up", { method: "google" }, deviceId)
   const jwt = await signUser({ uid: user.id, email: user.email })
-  const response = NextResponse.redirect(`${appUrl()}/dashboard`)
+  const nextCookie = cookie.match(/(?:^|; )sf_auth_next=([^;]*)/)?.[1] || ""
+  let decodedNext = ""
+  try {
+    decodedNext = nextCookie ? decodeURIComponent(nextCookie) : ""
+  } catch {
+    decodedNext = ""
+  }
+  const next = safeNextPath(decodedNext)
+  const response = NextResponse.redirect(`${appUrl()}${next}`)
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 60 * 24 * 30 })
   response.cookies.set("sf_oauth_state", "", { ...cookieBase(), maxAge: 0 })
+  response.cookies.set("sf_auth_next", "", { ...cookieBase(), maxAge: 0 })
   return response
 }

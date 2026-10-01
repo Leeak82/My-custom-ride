@@ -71,7 +71,7 @@ export function LoginPanel() {
     const response = await fetch("/api/auth/magic", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, next: params.get("next") || undefined }),
     })
     const body = await response.json()
     if (!response.ok) {

@@ -12,6 +12,12 @@ export const maxDuration = 60
 
 export async function POST(request: Request) {
   const actor = await getActor()
+  if (!actor.user) {
+    return Response.json(
+      { error: { code: "auth_required", message: "Sign in to get your 5 free renders." } },
+      { status: 401 },
+    )
+  }
   if (await hitRateLimit(`assistant:${actor.deviceId}`, 20, 10 * 60)) {
     return Response.json(
       { error: { code: "rate_limited", message: "Too many assistant messages. Try again in a few minutes." } },

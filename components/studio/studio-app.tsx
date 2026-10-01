@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -16,6 +16,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
+import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
@@ -23,6 +24,7 @@ import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
+import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -81,6 +83,10 @@ export function StudioApp({
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
   const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
+  const [signedIn, setSignedIn] = useState(false)
+  const [sessionReady, setSessionReady] = useState(false)
+  const [authMethods, setAuthMethods] = useState({ email: true, google: false })
+  const signedInRef = useRef(false)
   const [group, setGroup] = useState<ModGroup | null>(null)
   const [changeOpen, setChangeOpen] = useState(false)
   const [shareUrl, setShareUrl] = useState("")
@@ -170,13 +176,66 @@ export function StudioApp({
   }, [remixId])
 
   useEffect(() => {
+    if (remixId) return
+    const saved = parseStudioDraft(window.localStorage.getItem(STUDIO_DRAFT_KEY))
+    if (!saved) return
+    setUpload(saved.upload)
+    setKind(saved.kind)
+    setCarLabel(saved.carLabel)
+    setVehicle(saved.vehicle)
+    setVehicleConfirmed(saved.vehicleConfirmed)
+    setDraft(saved.fields)
+    const mods: BuildMod[] = []
+    for (const part of saved.mods) {
+      const product = getProduct(part.productId)
+      if (!product) continue
+      mods.push({ product, options: part.options })
+    }
+    setBuild(mods)
+    if (mods[0]) {
+      setEditing(mods[0].product)
+      setOptions(mods[0].options)
+      setCategory(mods[0].product.category)
+    }
+    setStep(saved.step)
+  }, [remixId])
+
+  useEffect(() => {
+    if (!upload) return
+    window.localStorage.setItem(
+      STUDIO_DRAFT_KEY,
+      serializeStudioDraft({
+        step,
+        kind,
+        upload,
+        vehicle,
+        vehicleConfirmed,
+        fields: draft,
+        mods: build.map((item) => ({ productId: item.product.id, options: item.options })),
+        carLabel,
+      }),
+    )
+  }, [step, kind, upload, vehicle, vehicleConfirmed, draft, build, carLabel])
+
+  useEffect(() => {
     void fetch("/api/session")
       .then((response) => response.json())
       .then((body) => {
+        const signed = Boolean(body.user?.email)
+        signedInRef.current = signed
+        setSignedIn(signed)
+        setAuthMethods({
+          email: Boolean(body.auth?.email),
+          google: Boolean(body.auth?.google),
+        })
         setCredits(body.credits)
         setDemo(Boolean(body.provider?.demo))
+        setSessionReady(true)
       })
-      .catch(() => setError("Could not load your credit balance."))
+      .catch(() => {
+        setSessionReady(true)
+        setError("Could not load your credit balance.")
+      })
   }, [])
 
   useEffect(() => {
@@ -236,13 +295,15 @@ export function StudioApp({
       setActive(null)
       setVariants([])
       setBuild([])
-      setDetecting(true)
-      const detected = await fetch("/api/detect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uploadId: body.upload.id }),
-      }).then((result) => result.json())
-      if (detected.detection) applyGuess(detected.detection as PhotoDetection, body.upload.kind)
+      if (signedInRef.current) {
+        setDetecting(true)
+        const detected = await fetch("/api/detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uploadId: body.upload.id }),
+        }).then((result) => result.json())
+        if (detected.detection) applyGuess(detected.detection as PhotoDetection, body.upload.kind)
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Upload failed")
     } finally {
@@ -405,6 +466,10 @@ export function StudioApp({
   function onPrimary() {
     if (primary.disabled) return
     if (step === 4 && !active) {
+      if (sessionReady && !signedIn) {
+        setPaywall("auth")
+        return
+      }
       void renderBuild()
       return
     }
@@ -728,18 +793,22 @@ export function StudioApp({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={paywall !== null} onOpenChange={(open) => setPaywall(open ? paywall : null)}>
+      <RenderSignIn
+        open={paywall === "auth"}
+        onOpenChange={(open) => setPaywall(open ? "auth" : null)}
+        email={authMethods.email}
+        google={authMethods.google}
+      />
+      <Dialog open={paywall === "pay"} onOpenChange={(open) => setPaywall(open ? "pay" : null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{paywall === "auth" ? "Sign in to render" : "Choose a plan"}</DialogTitle>
+            <DialogTitle>Choose a plan</DialogTitle>
             <DialogDescription>
-              {paywall === "auth"
-                ? "The first five renders after sign-in include every feature. The saved file is not watermarked. A shared link still says Made with My Custom Ride."
-                : "Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use."}
+              Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
-            <Link href={paywall === "auth" ? "/login" : "/dashboard"} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">{paywall === "auth" ? "Sign in" : "My Garage"}</Link>
+            <Link href="/dashboard" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">My Garage</Link>
             <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See plans</Link>
           </div>
         </DialogContent>

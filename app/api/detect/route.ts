@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { detectRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
+import { JobError } from "@/lib/render-job"
 import { detectPhoto, parseCachedDetection } from "@/lib/vision/detect"
 
 export const runtime = "nodejs"
@@ -16,6 +17,7 @@ export const maxDuration = 60
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
+    if (!actor.user) throw new JobError(401, "auth_required", "Sign in to check this photo.")
     if (await hitRateLimit(`detect:${actor.deviceId}`, 30, 10 * 60)) {
       return withDevice(
         NextResponse.json({ error: { code: "rate_limited", message: "Too many photo checks. Try again in a few minutes." } }, { status: 429 }),
@@ -49,6 +51,6 @@ export async function POST(request: Request) {
     await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
     return withDevice(NextResponse.json({ detection, cached: false }), actor.deviceId, actor.needsDeviceCookie)
   } catch (error) {
-    return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
+    return withDevice(await fail(error, actor.deviceId, actor.user?.id ?? null), actor.deviceId, actor.needsDeviceCookie)
   }
 }

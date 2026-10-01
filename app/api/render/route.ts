@@ -13,6 +13,16 @@ export const maxDuration = 300
 
 export async function POST(request: Request) {
   const actor = await getActor()
+  if (!actor.user) {
+    return withDevice(
+      NextResponse.json(
+        { error: { code: "auth_required", message: "Sign in to get your 5 free renders." } },
+        { status: 401 },
+      ),
+      actor.deviceId,
+      actor.needsDeviceCookie,
+    )
+  }
   let category = "unknown"
   let part = "unknown"
   try {
@@ -34,7 +44,7 @@ export async function POST(request: Request) {
     await trackRequest(request, "render_started", { category, part }, actor.deviceId)
     const result = await createRender({
       deviceId: actor.deviceId,
-      userId: actor.user?.id ?? null,
+      userId: actor.user.id,
       uploadId: body.uploadId,
       productId: body.productId,
       options: body.options as RenderOptions | undefined,
@@ -50,6 +60,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const reason = error instanceof JobError ? error.code : "render_failed"
     await trackRequest(request, "render_failed", { category, part, reason }, actor.deviceId)
-    return withDevice(await fail(error, actor.deviceId, actor.user?.id ?? null), actor.deviceId, actor.needsDeviceCookie)
+    return withDevice(await fail(error, actor.deviceId, actor.user.id), actor.deviceId, actor.needsDeviceCookie)
   }
 }
