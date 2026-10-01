@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "crypto"
 import { NextResponse } from "next/server"
+import { deleteUserAccount } from "@/lib/account-delete"
 import { ensureReady } from "@/lib/bootstrap"
 import { cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
@@ -25,4 +26,15 @@ export async function POST(request: Request) {
   const response = NextResponse.json({ ok: true, email: user.email, userId: user.id })
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 30 })
   return response
+}
+
+export async function DELETE(request: Request) {
+  if (!authorized(request)) return new NextResponse(null, { status: 404 })
+  await ensureReady()
+  const users = await prisma.user.findMany({
+    where: { email: { startsWith: "mcr-live-check+", endsWith: "@example.com" } },
+    select: { id: true },
+  })
+  for (const user of users) await deleteUserAccount(user.id)
+  return NextResponse.json({ deleted: users.length })
 }

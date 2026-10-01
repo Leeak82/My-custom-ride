@@ -29,6 +29,7 @@ export async function POST(request: Request) {
       const session = await stripe.checkout.sessions.create(
         {
           mode: "payment",
+          managed_payments: { enabled: false },
           client_reference_id: actor.user.id,
           ...(actor.user.stripeCustomerId
             ? { customer: actor.user.stripeCustomerId }
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
       const session = await stripe.checkout.sessions.create(
         {
           mode: "subscription",
+          managed_payments: { enabled: false },
           client_reference_id: actor.user.id,
           ...(actor.user.stripeCustomerId
             ? { customer: actor.user.stripeCustomerId }
@@ -102,6 +104,7 @@ export async function POST(request: Request) {
     const session = await stripe.checkout.sessions.create(
       {
         mode: "subscription",
+        managed_payments: { enabled: false },
         client_reference_id: actor.user.id,
         ...(actor.user.stripeCustomerId
           ? { customer: actor.user.stripeCustomerId }
