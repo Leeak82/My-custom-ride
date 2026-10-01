@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,6 +17,7 @@ export function GetThisLook({
   shopName?: string
   carLabel: string
 }) {
+  const formId = useId()
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [message, setMessage] = useState("")
 
@@ -51,10 +52,12 @@ export function GetThisLook({
     return <p className="text-sm text-muted-foreground">Render a look and the buy links show up here.</p>
   }
 
+  const headline = mods[0]?.label || "This look"
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 pb-24">
       <div>
-        <h3 className="font-heading text-xl">Get this look</h3>
+        <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Get this look</p>
+        <h3 className="font-heading text-2xl">{headline}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           {render.demo
             ? "Demo preview. Links are real search pages with placeholder affiliate IDs."
@@ -63,9 +66,17 @@ export function GetThisLook({
       </div>
       <ul className="grid gap-2">
         {mods.map((mod) => (
-          <li key={`${mod.productId}-${mod.option}`} className="rounded-lg border px-3 py-2 text-sm">
+          <li key={`${mod.productId}-${mod.option}`} className="rounded-2xl border px-3 py-3 text-sm">
             <div className="font-medium">{mod.label}</div>
-            {mod.option ? <div className="text-muted-foreground">{mod.option}</div> : null}
+            {mod.option ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {mod.option.split(" · ").map((chip) => (
+                  <span key={chip} className="rounded-full border px-2 py-1 text-xs">
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -87,8 +98,7 @@ export function GetThisLook({
       ) : (
         <p className="text-sm text-muted-foreground">Tint is a local install. The quote form is the handoff.</p>
       )}
-      {render.priceNote ? <p className="text-xs text-muted-foreground">{render.priceNote}. Not a quote.</p> : null}
-      <form action={onSubmit} className="grid gap-3">
+      <form id={formId} action={onSubmit} className="grid gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="lead-name">Name</Label>
           <Input id="lead-name" name="name" required autoComplete="name" className="h-11" />
@@ -111,13 +121,21 @@ export function GetThisLook({
             <Input id="lead-car" name="car" required defaultValue={carLabel} className="h-11" />
           </div>
         </div>
-        <Button type="submit" className="h-11" disabled={status === "saving"}>
-          {shopName ? `Get a quote from ${shopName}` : "Get a quote from a local shop"}
-        </Button>
         <p className="text-xs text-muted-foreground" role="status">
-          {status === "idle" ? "Email or phone is enough, plus a ZIP." : message}
+          {status === "idle" ? "Email or phone is enough, plus a ZIP. A quote is not a charge." : message}
         </p>
       </form>
+      <div className="sticky bottom-0 -mx-1 border-t bg-background/95 px-1 py-3 backdrop-blur">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] tracking-wide text-muted-foreground uppercase">Parts note</p>
+            <p className="text-sm leading-snug">{render.priceNote || "Price is on the retailer, not a quote."}</p>
+          </div>
+          <Button type="submit" form={formId} className="h-11 shrink-0" disabled={status === "saving"}>
+            {shopName ? "Get a quote" : "Continue"}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

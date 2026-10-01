@@ -92,6 +92,7 @@ async function editReplicate(input: EditRequest): Promise<EditResponse> {
 }
 
 function fluxPrompt(input: EditRequest) {
-  if (!input.referenceImage) return input.prompt
+  const hasReference = Boolean(input.referenceImage || input.references?.length)
+  if (!hasReference) return input.prompt
   return `${input.prompt} This model receives one photo. The catalog wheel face described above is the part to match; do not invent a different spoke layout.`
 }

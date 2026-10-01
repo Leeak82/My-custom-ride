@@ -7,6 +7,7 @@ import { buildEditMask, openaiMaskPng } from "@/lib/mask"
 import { coverage, detectEditMask } from "@/lib/segment"
 import { assessQa } from "@/lib/qa"
 import { geminiAspectRatio, geminiCostFromUsage } from "@/lib/ai/cost"
+import { openaiEditSize, openaiUsageCostUsd, shouldRetryOpenAIWithoutMask } from "@/lib/ai/openai"
 import { buildGeminiPayload, geminiEndpoint } from "@/lib/ai/gemini"
 import { spokeLayout } from "@/lib/wheel-reference"
 import { validateLead } from "@/lib/leads"
@@ -154,12 +155,18 @@ describe("affiliates and providers", () => {
     expect(links.every((link) => link.placeholder)).toBe(true)
   })
 
-  it("picks gpt-image-2 when an OpenAI key is present", () => {
+  it("picks gpt-image-2.5-sunburst when an OpenAI key is present", () => {
     const previous = process.env.OPENAI_API_KEY
+    const model = process.env.OPENAI_IMAGE_MODEL
     const provider = process.env.IMAGE_PROVIDER
+    delete process.env.OPENAI_IMAGE_MODEL
     process.env.IMAGE_PROVIDER = "auto"
     process.env.OPENAI_API_KEY = "sk-test"
+    expect(chooseProvider().model).toBe("gpt-image-2.5-sunburst")
+    process.env.OPENAI_IMAGE_MODEL = "gpt-image-2"
     expect(chooseProvider().model).toBe("gpt-image-2")
+    if (model === undefined) delete process.env.OPENAI_IMAGE_MODEL
+    else process.env.OPENAI_IMAGE_MODEL = model
     process.env.IMAGE_PROVIDER = "demo"
     expect(chooseProvider().id).toBe("demo")
     process.env.OPENAI_API_KEY = previous
@@ -199,8 +206,14 @@ describe("gemini request", () => {
       candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1290 }],
     })
     expect(priced.usd).toBeGreaterThan(0.06)
-    expect(priced.usd).toBeLessThan(0.08)
-    expect(geminiCostFromUsage(null).usd).toBe(0.067)
+    expect(priced.usd).toBeLessThan(0.09)
+    expect(geminiCostFromUsage(null).usd).toBeNull()
+    expect(openaiEditSize(640, 480)).toBe("1536x1152")
+    expect(openaiEditSize(640, 480).split("x").every((edge) => Number(edge) % 16 === 0)).toBe(true)
+    expect(openaiUsageCostUsd({ input_tokens_details: { text_tokens: 1000, image_tokens: 2000 }, output_tokens: 4000 })).toBeCloseTo(0.141, 3)
+    expect(shouldRetryOpenAIWithoutMask(new Error("insufficient_quota billing"), true)).toBe(false)
+    expect(shouldRetryOpenAIWithoutMask(new Error("mask was rejected"), true)).toBe(true)
+    expect(shouldRetryOpenAIWithoutMask(new Error("mask was rejected"), false)).toBe(false)
   })
 
   it("reads spoke count from the catalog description", () => {

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
-import { ProductBrowser } from "@/components/studio/product-browser"
+import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser"
 
 const sheetClass =
   "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
@@ -229,6 +229,12 @@ export function StudioApp({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={upload.url} alt="Your uploaded car" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
               )}
+              <PresetStrip
+                category={category}
+                product={product}
+                onProduct={setProduct}
+                onOptions={setOptions}
+              />
               {stack.length ? (
                 <ul className="flex gap-2 overflow-x-auto text-sm">
                   {stack.map((item, index) => (

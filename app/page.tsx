@@ -12,7 +12,7 @@ export default function HomePage() {
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <div>
             <p className="text-sm tracking-[0.22em] text-primary uppercase">Three free renders. No card.</p>
-            <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] text-[var(--ink)] sm:text-7xl">The part changes. The car does not.</h1>
+            <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] text-[var(--ink)] sm:text-7xl">The part changes. <span className="text-primary">The car does not.</span></h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Upload a photo from your phone. Pick a real wheel, a 3M or Avery color, or a tint percentage.
               Stillframe edits that part and keeps the rest of the photo.

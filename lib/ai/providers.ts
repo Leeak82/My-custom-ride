@@ -8,8 +8,11 @@ export type ProviderChoice = {
   reason: string
 }
 
-const MODELS: Record<ProviderId, string> = {
-  openai: "gpt-image-2",
+function openaiModelName() {
+  return process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunburst"
+}
+
+const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
   gemini: "gemini-3.1-flash-image",
   flux: "fal-ai/flux-pro/kontext",
   demo: "stillframe-demo",
@@ -31,14 +34,18 @@ export function fluxTransport() {
 }
 
 /**
- * Default is gpt-image-2: OpenAI's current edit model, high-fidelity inputs,
- * and a real mask channel. FLUX Kontext is the in-context fallback.
- * Gemini 3.1 Flash Image is the current Gemini image model.
+ * Default is gpt-image-2.5-sunburst. Override with OPENAI_IMAGE_MODEL.
+ * FLUX Kontext is the in-context fallback. Gemini 3.1 Flash Image is current.
  * gemini-2.5-flash-image is retired and is not used.
  */
 export function chooseProvider(forced?: string): ProviderChoice {
   const requested = (forced || process.env.IMAGE_PROVIDER || "auto").toLowerCase()
   const keys = keysPresent()
+  const modelFor = (id: ProviderId) => {
+    if (id === "openai") return openaiModelName()
+    if (id === "flux" && fluxTransport() === "replicate") return "black-forest-labs/flux-kontext-pro"
+    return MODELS[id]
+  }
   if (requested === "demo") {
     return { id: "demo", model: MODELS.demo, demo: true, ready: true, reason: "IMAGE_PROVIDER=demo" }
   }
@@ -46,14 +53,14 @@ export function chooseProvider(forced?: string): ProviderChoice {
     const id = requested
     return {
       id,
-      model: id === "flux" && fluxTransport() === "replicate" ? "black-forest-labs/flux-kontext-pro" : MODELS[id],
+      model: modelFor(id),
       demo: false,
       ready: keys[id],
       reason: keys[id] ? `forced ${id}` : `missing key for ${id}`,
     }
   }
   if (keys.openai) {
-    return { id: "openai", model: MODELS.openai, demo: false, ready: true, reason: "auto: gpt-image-2" }
+    return { id: "openai", model: openaiModelName(), demo: false, ready: true, reason: "auto: gpt-image-2.5-sunburst" }
   }
   if (keys.flux) {
     return {

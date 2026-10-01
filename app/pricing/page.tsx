@@ -24,6 +24,18 @@ export default function PricingPage() {
             Stripe test keys are not set. Checkout runs in a labeled demo that grants the same credits without a charge.
           </p>
         ) : null}
+        <ul className="mt-8 grid gap-3 sm:grid-cols-3">
+          {[
+            ["Three free renders", "On this device. No card to start."],
+            ["One-time packs", "Credits do not expire and nothing renews weekly."],
+            ["No invented ratings", "Fitment is not checked. Prices in the catalog are notes, not quotes."],
+          ].map(([title, copy]) => (
+            <li key={title} className="rounded-2xl border border-[var(--line)] bg-white/70 px-4 py-4">
+              <p className="font-heading text-xl">{title}</p>
+              <p className="mt-1 text-sm text-[var(--muted-ink)]">{copy}</p>
+            </li>
+          ))}
+        </ul>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           {PACKS.map((pack) => (
             <article key={pack.id} className="rounded-3xl border border-[var(--line)] bg-white p-6">

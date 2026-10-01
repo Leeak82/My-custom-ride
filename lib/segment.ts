@@ -1,6 +1,7 @@
 import sharp from "sharp"
 import { locateTires } from "@/lib/locate"
 import { buildEditMask, rasterRegions, type EditMask, type Region } from "@/lib/mask"
+import { segmentPhoto, type PhotoSegments } from "@/lib/segment-model"
 
 const PART_HINT: Record<string, string> = {
   wheels: "the wheel faces and tires only, even if they are off-center or partly hidden. Do not include the body, the open door, or the background.",
@@ -22,6 +23,13 @@ type Pix = { r: number; g: number; b: number }
  */
 export async function detectEditMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask> {
   const key = regionKey in PART_HINT ? regionKey : "wrap"
+  if (key === "wheels" || key === "glass" || key === "wrap" || key === "stance") {
+    const segments = await segmentPhoto(image)
+    if (segments && coverage(segments.vehicle) > 0.03) {
+      const fromModel = await maskFromModel(segments, image, width, height, key)
+      if (fromModel && coverage(fromModel.edit) > 0.008) return fromModel
+    }
+  }
   if (visionEnabled()) {
     const polygons = await visionPolygons(image, key)
     if (polygons) {
@@ -34,6 +42,110 @@ export async function detectEditMask(image: Buffer, width: number, height: numbe
   const local = await localMask(image, width, height, key)
   if (local && coverage(local.edit) > 0.01) return local
   return buildEditMask(width, height, key)
+}
+
+async function maskFromModel(
+  segments: PhotoSegments,
+  image: Buffer,
+  width: number,
+  height: number,
+  regionKey: string,
+): Promise<EditMask | null> {
+  const vehicle = await upsample(segments.vehicle, segments.width, segments.height, width, height)
+  const glass = await upsample(segments.glass, segments.width, segments.height, width, height)
+  if (regionKey === "stance") return vehicle
+  if (regionKey === "wheels") return wheelMask(image, width, height)
+  if (regionKey === "glass") {
+    if (coverage(glass.edit) >= 0.004) return clipToBox(glass, vehicle)
+    const holes = await glassHoles(image, vehicle, width, height)
+    return holes && coverage(holes.edit) > 0.004 ? holes : null
+  }
+  const wheels = await wheelMask(image, width, height)
+  const edit = new Uint8Array(vehicle.edit)
+  const rgb = await sharp(image).resize(width, height, { fit: "fill" }).removeAlpha().raw().toBuffer()
+  let lumaSum = 0
+  let lumaN = 0
+  for (let i = 0; i < edit.length; i++) {
+    if (edit[i] < 128) continue
+    lumaSum += 0.2126 * rgb[i * 3] + 0.7152 * rgb[i * 3 + 1] + 0.0722 * rgb[i * 3 + 2]
+    lumaN += 1
+  }
+  const mean = lumaN ? lumaSum / lumaN : 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      if (glass.edit[index] > 128 || wheels.edit[index] > 128) {
+        edit[index] = 0
+        continue
+      }
+      if (mean > 80 && y < height * 0.8) {
+        const luma = 0.2126 * rgb[index * 3] + 0.7152 * rgb[index * 3 + 1] + 0.0722 * rgb[index * 3 + 2]
+        if (luma < mean * 0.42) edit[index] = 0
+      }
+    }
+  }
+  const body = await refineBody({ width, height, edit }, image, width, height)
+  return coverage(body.edit) > 0.02 ? body : null
+}
+
+async function glassHoles(image: Buffer, vehicle: EditMask, width: number, height: number): Promise<EditMask | null> {
+  let minX = width
+  let minY = height
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (vehicle.edit[y * width + x] < 128) continue
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX <= minX) return null
+  const rgb = await sharp(image).resize(width, height, { fit: "fill" }).removeAlpha().raw().toBuffer()
+  const edit = new Uint8Array(width * height)
+  const padX = (maxX - minX) * 0.06
+  const padY = (maxY - minY) * 0.04
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x < minX + padX || x > maxX - padX || y < minY + padY || y > minY + (maxY - minY) * 0.62) continue
+      if (vehicle.edit[y * width + x] > 80) continue
+      const index = (y * width + x) * 3
+      const luma = 0.2126 * rgb[index] + 0.7152 * rgb[index + 1] + 0.0722 * rgb[index + 2]
+      if (luma < 70) continue
+      edit[y * width + x] = 255
+    }
+  }
+  return { width, height, edit }
+}
+
+function clipToBox(mask: EditMask, vehicle: EditMask): EditMask {
+  let minX = mask.width
+  let minY = mask.height
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < vehicle.height; y++) {
+    for (let x = 0; x < vehicle.width; x++) {
+      if (vehicle.edit[y * vehicle.width + x] < 128) continue
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX <= minX) return mask
+  const padX = (maxX - minX) * 0.08
+  const padY = (maxY - minY) * 0.08
+  const edit = new Uint8Array(mask.edit)
+  for (let y = 0; y < mask.height; y++) {
+    for (let x = 0; x < mask.width; x++) {
+      if (x < minX - padX || x > maxX + padX || y < minY - padY || y > maxY + padY) {
+        edit[y * mask.width + x] = 0
+      }
+    }
+  }
+  return { width: mask.width, height: mask.height, edit }
 }
 
 function visionEnabled() {

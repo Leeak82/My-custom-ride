@@ -75,7 +75,7 @@ export async function runEditPipeline(input: {
       width: normalized.width,
       height: normalized.height,
       prompt: lastPrompt,
-      referenceImage,
+      references: referenceImage ? [referenceImage] : undefined,
     }
     const edited =
       choice.id === "openai"

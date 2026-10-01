@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, type ReactNode } from "react"
 import { catalog, normalizeOptions, productTitle, type CategoryId, type Product, type RenderOptions } from "@/lib/catalog"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -43,6 +44,7 @@ export function ProductBrowser({
   onOptions,
   kind,
   allowed,
+  showCarousel = true,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -52,13 +54,24 @@ export function ProductBrowser({
   onOptions: (options: RenderOptions) => void
   kind: "exterior" | "interior"
   allowed?: string[]
+  showCarousel?: boolean
 }) {
   const categories = catalog.categories.filter((item) => {
     if (item.kind !== kind) return false
     if (!allowed?.length) return true
     return allowed.includes(item.id)
   })
-  const products = catalog.products.filter((item) => item.category === category)
+  const inCategory = catalog.products.filter((item) => item.category === category)
+  const brands = [...new Set(inCategory.map((item) => item.brand))]
+  const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; brand: string }>({
+    category,
+    brand: "all",
+  })
+  if (brandFilter.category !== category) {
+    setBrandFilter({ category, brand: "all" })
+  }
+  const products =
+    brandFilter.brand === "all" ? inCategory : inCategory.filter((item) => item.brand === brandFilter.brand)
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -82,7 +95,38 @@ export function ProductBrowser({
       <p className="shrink-0 text-sm text-muted-foreground">
         {catalog.categories.find((item) => item.id === category)?.blurb}
       </p>
-      <div className="grid min-h-0 flex-1 gap-2 overflow-y-auto pr-1">
+      {brands.length > 1 ? (
+        <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Brand">
+          <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, brand: "all" })}>
+            All ({inCategory.length})
+          </FilterChip>
+          {brands.map((brand) => (
+            <FilterChip
+              key={brand}
+              active={brandFilter.brand === brand}
+              onClick={() => setBrandFilter({ category, brand })}
+            >
+              {brand} ({inCategory.filter((item) => item.brand === brand).length})
+            </FilterChip>
+          ))}
+        </div>
+      ) : null}
+      {showCarousel ? (
+        <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Preset carousel">
+          {inCategory.slice(0, 14).map((item) => (
+            <PresetThumb
+              key={item.id}
+              item={item}
+              selected={product?.id === item.id}
+              onSelect={() => {
+                onProduct(item)
+                onOptions(normalizeOptions(item))
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
         {products.map((item) => {
           const selected = product?.id === item.id
           return (
@@ -94,22 +138,24 @@ export function ProductBrowser({
                 onOptions(normalizeOptions(item))
               }}
               className={cn(
-                "rounded-xl border p-3 text-left transition",
-                selected ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
+                "rounded-2xl border p-3 text-left transition",
+                selected ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-border hover:bg-muted",
               )}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-xs tracking-wide text-muted-foreground uppercase">{item.brand}</div>
-                  <div className="font-medium">{item.model}</div>
+              <div className="flex gap-3">
+                <span
+                  className="grid size-16 shrink-0 place-items-center rounded-xl border text-[10px] tracking-wide text-black/70 uppercase"
+                  style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
+                >
+                  {item.hex ? "" : item.brand.slice(0, 3)}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
+                  <div className="truncate font-medium">{item.model}</div>
+                  {item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
                 </div>
                 {item.phase === 2 ? <Badge variant="outline">Early</Badge> : null}
-                {item.hex ? (
-                  <span className="mt-1 size-4 shrink-0 rounded-full border" style={{ background: item.hex }} />
-                ) : null}
               </div>
-              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.about}</p>
-              {item.priceNote ? <p className="mt-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
             </button>
           )
         })}
@@ -159,6 +205,88 @@ export function ProductBrowser({
         Fitment is not checked. Confirm bolt pattern, offset, and center bore before you buy.
       </p>
     </div>
+  )
+}
+
+export function PresetStrip({
+  category,
+  product,
+  onProduct,
+  onOptions,
+}: {
+  category: CategoryId
+  product: Product | null
+  onProduct: (product: Product) => void
+  onOptions: (options: RenderOptions) => void
+}) {
+  const products = catalog.products.filter((item) => item.category === category).slice(0, 16)
+  if (!products.length) return null
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Presets on this photo">
+      {products.map((item) => (
+        <PresetThumb
+          key={item.id}
+          item={item}
+          selected={product?.id === item.id}
+          onSelect={() => {
+            onProduct(item)
+            onOptions(normalizeOptions(item))
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+function PresetThumb({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: Product
+  selected: boolean
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn("w-[4.5rem] shrink-0 text-left", selected ? "opacity-100" : "opacity-80")}
+    >
+      <span
+        className={cn(
+          "block aspect-square rounded-xl border-2",
+          selected ? "border-primary" : "border-transparent",
+        )}
+        style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
+      />
+      <span className="mt-1 block truncate text-[11px]">{item.model}</span>
+    </button>
+  )
+}
+
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "min-h-10 shrink-0 rounded-full border px-3 text-sm",
+        active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background",
+      )}
+    >
+      {children}
+    </button>
   )
 }
 

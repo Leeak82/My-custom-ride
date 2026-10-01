@@ -32,32 +32,30 @@ export function geminiAspectRatio(width: number, height: number) {
 export type GeminiUsage = {
   promptTokenCount?: number
   candidatesTokenCount?: number
+  thoughtsTokenCount?: number
+  totalTokenCount?: number
   candidatesTokensDetails?: Array<{ modality?: string; tokenCount?: number }>
 }
 
 /**
- * Input is Gemini Flash’s $0.30 / 1M tokens.
- * Image output is priced so ~1,290 image tokens match the $0.067 1K list price.
+ * gemini-3.1-flash-image list price (Sep 2026):
+ * input $0.50/M, text and thinking output $3/M, image output $60/M.
+ * Returns null when the response has no usage metadata.
  */
-const GEMINI_INPUT_PER_M = 0.3
-const GEMINI_IMAGE_OUTPUT_PER_M = 51.94
-
 export function geminiCostFromUsage(usage?: GeminiUsage | null) {
-  const inputTokens = usage?.promptTokenCount ?? 0
-  const imageTokens =
-    usage?.candidatesTokensDetails?.find((detail) => detail.modality === "IMAGE")?.tokenCount ??
-    usage?.candidatesTokenCount ??
-    0
-  if (!usage || (inputTokens <= 0 && imageTokens <= 0)) {
-    return {
-      usd: 0.067,
-      note: "gemini-3.1-flash-image 1K list price; response had no usage metadata",
-    }
+  if (!usage) return { usd: null as number | null, note: "no usage metadata" }
+  const input = usage.promptTokenCount ?? 0
+  const imageOut = (usage.candidatesTokensDetails ?? [])
+    .filter((detail) => detail.modality === "IMAGE")
+    .reduce((sum, detail) => sum + (detail.tokenCount ?? 0), 0)
+  const otherOut = (usage.candidatesTokenCount ?? 0) - imageOut + (usage.thoughtsTokenCount ?? 0)
+  if (input <= 0 && imageOut <= 0 && (usage.candidatesTokenCount ?? 0) <= 0) {
+    return { usd: null as number | null, note: "usage metadata was empty" }
   }
-  const usd = (inputTokens * GEMINI_INPUT_PER_M + imageTokens * GEMINI_IMAGE_OUTPUT_PER_M) / 1_000_000
+  const usd = Number(((input * 0.5 + Math.max(0, otherOut) * 3 + imageOut * 60) / 1_000_000).toFixed(5))
   return {
-    usd: Number(usd.toFixed(4)),
-    note: `usage metadata: ${inputTokens} input tokens, ${imageTokens} image output tokens`,
+    usd,
+    note: `usage metadata: ${input} input, ${imageOut} image output, ${Math.max(0, otherOut)} other output`,
   }
 }
 

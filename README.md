@@ -47,7 +47,7 @@ See `.env.example`. The important ones:
 | `DATA_DIR` | Uploads, renders, and `render-costs.log`. |
 | `SESSION_SECRET` | Signs the session cookie. |
 | `IMAGE_PROVIDER` | `auto`, `openai`, `gemini`, `flux`, or `demo`. |
-| `OPENAI_API_KEY` | gpt-image-2 edits. Preferred when set. |
+| `OPENAI_API_KEY` | Image edits. Default model is `gpt-image-2.5-sunburst`. Set `OPENAI_IMAGE_MODEL` to override. |
 | `GEMINI_API_KEY` | `gemini-3.1-flash-image`. `GOOGLE_API_KEY` works too. |
 | `FAL_KEY` or `REPLICATE_API_TOKEN` | FLUX.1 Kontext Pro. |
 | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout. Leave blank for the demo grant. |
@@ -62,13 +62,13 @@ See `.env.example`. The important ones:
 
 Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, detects the part, calls the provider, composites protected pixels back onto the original, and retries once when the masked area barely changes or the edit leaks outside it.
 
-Part detection (`lib/segment.ts`) follows wheels, glass, and body panels, including an open door and off-center tires. With `GEMINI_API_KEY` or `OPENAI_API_KEY` and `IMAGE_PROVIDER` other than `demo`, a vision call can return polygons. Set `SEGMENT_VISION=0` to force the local pass. A flat photo with nothing to separate falls back to a geometric region. Fitment (bolt pattern, offset, tire size) is not checked.
+Part detection uses a local SegFormer model (`Xenova/segformer-b0-finetuned-ade-512-512` via transformers.js) for the vehicle and glass, then places wheels from the tires in the photo. No image API key is required. Set `SEGMENT_MODEL=0` to skip the download and use the color pass. A flat photo, or a failed model load, falls back to a geometric region. With an image key and `IMAGE_PROVIDER` other than `demo`, a vision call can still return polygons. Fitment is not checked.
 
 Wheel edits also send a generated reference of that catalog face (spoke count and finish) to Gemini and OpenAI. FLUX Kontext takes one image, so it gets the same face described in the prompt.
 
 Gemini sends the key in the `x-goog-api-key` header, asks for the photo’s aspect ratio, and prices the call from `usageMetadata` when the response includes it.
 
-Each render logs a `render_cost` JSON line to stdout and `data/render-costs.log`. Costs are published-price estimates, not an invoice. Rough defaults: gpt-image-2 medium about $0.05, high about 4×, Gemini 1K about $0.067, FLUX Kontext about $0.04, demo $0.
+Each render logs a `render_cost` JSON line to stdout and `data/render-costs.log`. Costs are published-price estimates, not an invoice. Rough defaults when a response has no usage metadata: gpt-image about $0.05–$0.22 depending on quality, Gemini 1K about $0.067, FLUX Kontext about $0.04, demo $0. Live calls log the billed estimate from token usage.
 
 ### A/B harness
 

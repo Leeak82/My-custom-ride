@@ -1,4 +1,5 @@
-import { geminiAspectRatio, geminiCostFromUsage, type GeminiUsage } from "@/lib/ai/cost"
+import { estimateCostUsd, geminiAspectRatio, geminiCostFromUsage, type GeminiUsage } from "@/lib/ai/cost"
+import { referenceImages } from "@/lib/ai/openai"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
 const MODEL = "gemini-3.1-flash-image"
@@ -12,12 +13,12 @@ export function buildGeminiPayload(input: EditRequest) {
     { text: input.prompt },
     { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
   ]
-  if (input.referenceImage) {
+  for (const reference of referenceImages(input)) {
     parts.push(
       {
-        text: "The next image is the catalog part to install. Match its shape and spoke layout. Do not copy its background, crop, or lighting into the car photo.",
+        text: "The next image is a catalog part to install. Match its shape. Do not copy its background, crop, or lighting into the car photo.",
       },
-      { inlineData: { mimeType: "image/jpeg", data: input.referenceImage.toString("base64") } },
+      { inlineData: { mimeType: "image/jpeg", data: reference.toString("base64") } },
     )
   }
   return {
@@ -62,12 +63,13 @@ export async function editWithGemini(input: EditRequest): Promise<EditResponse> 
   const parts = payload.candidates?.[0]?.content?.parts ?? []
   const data = parts.map((part) => part.inlineData?.data || part.inline_data?.data).find(Boolean)
   if (!data) throw new Error("Gemini returned no image")
-  const cost = geminiCostFromUsage(payload.usageMetadata)
+  const actual = geminiCostFromUsage(payload.usageMetadata).usd
   return {
     image: Buffer.from(data, "base64"),
     provider: "gemini",
     model: MODEL,
-    estimatedCostUsd: cost.usd,
+    estimatedCostUsd: actual ?? estimateCostUsd("gemini", input.width, input.height).usd,
+    usage: payload.usageMetadata,
     demo: false,
   }
 }

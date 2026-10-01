@@ -6,7 +6,9 @@ export type EditRequest = {
   height: number
   prompt: string
   maskPng?: Buffer
-  /** Catalog part, sent with wheel edits so the model matches that face. */
+  /** Extra reference images, such as a product shot of the part. The car photo stays first. */
+  references?: Buffer[]
+  /** Single catalog reference. Prefer `references` when there is more than one. */
   referenceImage?: Buffer
 }
 
@@ -16,6 +18,7 @@ export type EditResponse = {
   model: string
   estimatedCostUsd: number
   demo: boolean
+  usage?: unknown
 }
 
 export interface ImageEditor {
