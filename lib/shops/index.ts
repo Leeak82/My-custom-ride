@@ -21,6 +21,7 @@ const QUERIES: Record<string, string[]> = {
   motorcycle: ["motorcycle dealer", "motorcycle custom shop"],
   calipers: ["brake shop"],
   underglow: ["underglow install", "car LED lighting shop"],
+  audio: ["car audio shop"],
 }
 
 export async function listPartnerShops(): Promise<ShopHit[]> {
@@ -56,7 +57,7 @@ export async function findShops(input: { zip?: string | null; kind?: string | nu
 }> {
   const allPartners = await listPartnerShops()
   const kind = input.kind && QUERIES[input.kind] ? input.kind : "wheels"
-  const tagged = kind === "motorcycle" || kind === "upholstery" || kind === "calipers" || kind === "underglow"
+  const tagged = kind === "motorcycle" || kind === "upholstery" || kind === "calipers" || kind === "underglow" || kind === "audio"
   const partners = tagged ? allPartners.filter((shop) => shop.kinds.includes(kind)) : allPartners
   const zip = input.zip?.trim() ?? ""
   const key = process.env.GOOGLE_PLACES_API_KEY
@@ -118,6 +119,15 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
       return "Add a 5-digit ZIP to search for an underglow install. No partner underglow shop is seeded. No businesses are invented."
     }
     return "Partner underglow shops are listed first. The rest are Google Places results for an underglow install in this ZIP."
+  }
+  if (kind === "audio") {
+    if (situation === "no-key") {
+      return "No partner shop is tagged as a car audio shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+    }
+    if (situation === "bad-zip") {
+      return "Add a 5-digit ZIP to search for a car audio shop. No partner car audio shop is seeded. No businesses are invented."
+    }
+    return "Partner car audio shops are listed first. The rest are Google Places results for a car audio shop in this ZIP."
   }
   if (situation === "no-key") {
     return zip

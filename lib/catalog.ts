@@ -21,9 +21,10 @@ export type CategoryId =
   | "decal"
   | "fleet"
   | "upholstery"
+  | "audio"
   | "calipers"
   | "underglow"
-export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
+export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim" | "headliner" | "floor" | "cargo"
 export type Retailer = "carid" | "tirerack" | "metro" | "direct"
 export type PhotoKind = "exterior" | "interior"
 export type VehicleClass = "car" | "motorcycle"
@@ -120,7 +121,7 @@ export function validateCatalog(data: Catalog = catalog) {
     if ((product.category === "interior" || product.category === "upholstery") && product.phase !== 2) {
       errors.push(`${product.id} should stay marked phase 2`)
     }
-    if (product.category === "upholstery" && (!product.priceNote || !product.sourceUrl)) {
+    if ((product.category === "upholstery" || product.category === "audio") && (!product.priceNote || !product.sourceUrl)) {
       errors.push(`${product.id} needs a published price note and a source page`)
     }
     if (product.category === "paint" && (!product.hex || !product.finishes?.length)) {
@@ -169,6 +170,9 @@ export function interiorSection(product: Product): InteriorSection | null {
     return product.region
   }
   if (product.region === "shifter" || product.region === "trim") return product.region
+  if (product.region === "headliner") return "headliner"
+  if (product.region === "floor" || product.region === "carpet") return "floor"
+  if (product.region === "cargo" || product.region === "trunk" || product.category === "audio") return "cargo"
   return product.category === "interior" ? "seats" : null
 }
 
@@ -301,6 +305,7 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
         ? { finish, hex: product.hex }
         : { hex: product.hex }
   }
+  if (product.category === "audio") return {}
   if (product.finishes?.length) {
     const finish =
       input.finish && product.finishes.includes(input.finish)

@@ -115,7 +115,9 @@ async function* localAssistant(
   })
   const shopKind = vehicle?.class === "motorcycle" || /\b(motorcycle|bike)\b/i.test(last)
     ? "motorcycle"
-    : /upholstery|alcantara|suedezkin|headliner|door card|reupholster/.test(text)
+    : /subwoofer|sub box|enclosure|car audio|\baudio\b/.test(text)
+      ? "audio"
+      : /upholstery|alcantara|suedezkin|headliner|door card|reupholster|carpet|floor mat|floor liner/.test(text)
       ? "upholstery"
       : /caliper|brembo|wilwood|stoptech/.test(text)
         ? "calipers"
@@ -138,7 +140,7 @@ async function* localAssistant(
       ? `Catalog matches: ${suggestions.map((item) => `${item.label} (${item.priceNote || "price not listed"})`).join("; ")}.`
       : "Nothing in the catalog matched that description for this vehicle.",
     shops.note,
-    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : shopKind === "upholstery" ? "No upholstery shop is listed." : shopKind === "calipers" ? "No brake shop is listed." : shopKind === "underglow" ? "No underglow shop is listed." : "No partner shops are seeded.",
+    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : shopKind === "upholstery" ? "No upholstery shop is listed." : shopKind === "calipers" ? "No brake shop is listed." : shopKind === "underglow" ? "No underglow shop is listed." : shopKind === "audio" ? "No car audio shop is listed." : "No partner shops are seeded.",
   ]
   if (missing.length) lines.push(`To narrow it, tell me ${missing.join(" and ")}.`)
   yield { type: "suggestions", suggestions }

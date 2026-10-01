@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { motion, useReducedMotion } from "framer-motion"
-import { audienceOf, catalog, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, catalog, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type InteriorSection, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { categoryForCabinRegion } from "@/lib/cabin"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -75,6 +76,7 @@ export function StudioApp({
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
   const [compareOriginal, setCompareOriginal] = useState(false)
+  const [focusSection, setFocusSection] = useState<InteriorSection | null>(null)
 
   useEffect(() => {
     void fetch("/api/session")
@@ -155,7 +157,16 @@ export function StudioApp({
       })
         .then((response) => response.json())
         .then((detected) => {
-          if (detected.detection) setDetection(detectionForUpload(body.upload.kind, detected.detection))
+          if (detected.detection) {
+            const next = detectionForUpload(body.upload.kind, detected.detection)
+            setDetection(next)
+            const focus = categoryForCabinRegion(next.cabinRegion)
+            if (focus) {
+              setKind("interior")
+              setCategory(focus.category)
+              setFocusSection(focus.section)
+            }
+          }
         })
         .catch(() => undefined)
     } catch (caught) {
@@ -359,6 +370,7 @@ export function StudioApp({
             kind={kind}
             allowed={allowed}
             vehicle={vehicle}
+            focusSection={focusSection}
             spec={spec}
           />
         </aside>
@@ -581,6 +593,7 @@ export function StudioApp({
               allowed={allowed}
               vehicle={vehicle}
               spec={spec}
+              focusSection={focusSection}
             />
           </div>
         </SheetContent>
@@ -622,6 +635,7 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product && audienceOf(product.category) === "motorcycle") return "motorcycle"
   if (!product && vehicle?.class === "motorcycle") return "motorcycle"
   if (product?.category === "upholstery") return "upholstery"
+  if (product?.category === "audio") return "audio"
   if (product?.category === "calipers") return "calipers"
   if (product?.category === "underglow") return "underglow"
   if (product?.category === "interior") return "interior"

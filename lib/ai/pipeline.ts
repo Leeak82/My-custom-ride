@@ -147,7 +147,7 @@ export async function runEditPipeline(input: {
 
 /** Interior edits are small. A second attempt doubles the cost when the cabin barely moves. */
 export function pipelineAttemptLimit(category: string) {
-  if (category === "interior" || category === "upholstery") return 1
+  if (category === "interior" || category === "upholstery" || category === "audio") return 1
   return Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
 }
 
@@ -158,7 +158,7 @@ export function pipelineAttemptLimit(category: string) {
 export function acceptEditQa(drift: Drift, category: string) {
   const qa = assessQa(drift)
   if (qa.ok) return qa
-  if ((category === "interior" || category === "upholstery") && qa.reason === "too_little_change") {
+  if ((category === "interior" || category === "upholstery" || category === "audio") && qa.reason === "too_little_change") {
     return { ok: true as const, reason: null }
   }
   return qa

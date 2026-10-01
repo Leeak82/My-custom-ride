@@ -188,6 +188,8 @@ export function buildEditPrompt(input: {
     lines.push(...underglowLines(product, options, title))
   } else if (product.category === "upholstery") {
     lines.push(...upholsteryLines(product, options, title, chosen))
+  } else if (product.category === "audio") {
+    lines.push(...audioLines(product, title))
   } else {
     lines.push(
       `This is an interior photograph. Change only this part: ${title}${chosen ? ` (${chosen})` : ""}.`,
@@ -292,13 +294,30 @@ function upholsteryLines(product: Product, options: RenderOptions, title: string
   const light =
     "Preserve the cabin lighting, the sunlight, and the reflections in the glass. Do not recolor the view through the windshield."
   if (product.region === "headliner") {
+    const stars = product.id === "uph-starlight-sedan"
     return [
-      `Change only the headliner fabric: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      stars
+        ? `Add fiber-optic points in the headliner only: ${title}.`
+        : `Change only the headliner fabric: ${title}${chosen ? ` (${chosen})` : ""}.`,
       product.visual,
-      "Keep the headliner shape, grab handles, dome lights, and sun visors where they are.",
-      "Do not reupholster the seats, door cards, or dash.",
+      stars
+        ? "Keep the existing headliner shape and color except for the points of light. Do not replace the fabric unless it is already the requested material."
+        : "Keep the headliner shape, grab handles, dome lights, and sun visors where they are.",
+      "Do not reupholster the seats, door cards, dash, carpet, or floor.",
+      "Do not add a box, a star field on the seats, or a change to the glass.",
       light,
     ]
+  }
+  if (product.region === "floor" || product.region === "carpet") {
+    return [
+      `Change only the floor covering: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      product.visual,
+      chosen ? `${chosen} is a screen stand-in for that color name, not a dye lot.` : "",
+      "Keep the seats, console, pedals, and seat rails in place.",
+      "Do not reupholster the seats, door cards, dash, or headliner.",
+      "Do not add a subwoofer box.",
+      light,
+    ].filter(Boolean)
   }
   if (product.region === "doorcards") {
     return [
@@ -357,6 +376,18 @@ function upholsteryLines(product: Product, options: RenderOptions, title: string
       : "Keep the existing stitch layout and stitch color.",
     "Do not change the center console, armrest, door cards, dash, or headliner.",
     light,
+  ]
+}
+
+function audioLines(product: Product, title: string) {
+  return [
+    `Place only this subwoofer enclosure in the visible trunk, hatch, or cab cargo area: ${title}.`,
+    product.visual,
+    product.about,
+    "Keep the seats, dash, headliner, door cards, glass, badges, and lighting unchanged.",
+    "Do not recolor the carpet except where the box covers it, and do not move the seats to make room.",
+    "If the photo does not show a trunk, a cargo floor, or the space behind or under a seat, do not invent one and do not put the box on a seat or the dash.",
+    "Do not add a logo that the product page does not describe.",
   ]
 }
 

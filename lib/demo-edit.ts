@@ -26,6 +26,7 @@ export async function demoEdit(
   if (product.category === "calipers") return demoCalipers(image, product, options, width, height)
   if (product.category === "underglow") return demoUnderglow(image, product, options, width, height)
   if (product.category === "upholstery") return demoUpholstery(image, product, options, width, height)
+  if (product.category === "audio") return demoAudio(image, width, height)
   if (product.category === "decal") return drawDecal(image, product, options, width, height)
   if (product.category === "fleet") return colorizeBand(image, "#d9d4c8", 0.3, 0.4, 0.12)
   if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
@@ -220,11 +221,31 @@ async function demoUpholstery(image: Buffer, product: Product, options: RenderOp
   if (product.region === "stitch") return drawStitch(image, width, height, stitch)
   if (product.region === "diamond") return drawDiamond(image, width, height, stitch)
   if (product.region === "inserts") return drawPerforation(image, width, height)
+  if (product.region === "headliner") {
+    const roof = await colorizeBand(image, material, 0.02, 0.22, 0.45)
+    if (product.id !== "uph-starlight-sedan") return roof
+    const dots: string[] = []
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 8; col++) {
+        const cx = width * (0.18 + col * 0.08)
+        const cy = height * (0.05 + row * 0.035)
+        dots.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="1.6" fill="#f4f7ff" />`)
+      }
+    }
+    return overlaySvg(roof, width, height, dots.join(""))
+  }
+  if (product.region === "floor" || product.region === "carpet") return colorizeBand(image, material, 0.72, 0.24, 0.5)
   if (product.stitch) {
     const covered = await colorize(image, material, 0.42)
     return drawStitch(covered, width, height, stitch)
   }
   return colorize(image, material, product.region === "dash" ? 0.28 : 0.4)
+}
+
+async function demoAudio(image: Buffer, width: number, height: number) {
+  const box = `<rect x="${(width * 0.3).toFixed(1)}" y="${(height * 0.62).toFixed(1)}" width="${(width * 0.4).toFixed(1)}" height="${(height * 0.22).toFixed(1)}" rx="8" fill="#1a1a1a" />
+    <circle cx="${(width * 0.5).toFixed(1)}" cy="${(height * 0.73).toFixed(1)}" r="${(Math.min(width, height) * 0.06).toFixed(1)}" fill="none" stroke="#c8c8c8" stroke-width="3" />`
+  return overlaySvg(image, width, height, box)
 }
 
 async function drawStitch(image: Buffer, width: number, height: number, hex: string) {

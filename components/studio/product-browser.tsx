@@ -1,11 +1,24 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
+import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { cn } from "@/lib/utils"
+
+const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
+const UPHOLSTERY_SECTIONS = ["all", "seats", "headliner", "floor"] as const
+
+function sectionLabel(item: string) {
+  if (item === "all") return "All"
+  if (item === "shifter") return "Shift knobs"
+  if (item === "headliner") return "Headliner"
+  if (item === "floor") return "Floor"
+  if (item === "cargo") return "Cargo"
+  return item[0].toUpperCase() + item.slice(1)
+}
 
 const SWATCH: Record<string, string> = {
   Bronze: "#8C5A32",
@@ -51,6 +64,7 @@ export function ProductBrowser({
   showCarousel = true,
   vehicle = null,
   spec = null,
+  focusSection = null,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -63,6 +77,7 @@ export function ProductBrowser({
   showCarousel?: boolean
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
+  focusSection?: InteriorSection | null
 }) {
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
@@ -75,11 +90,12 @@ export function ProductBrowser({
   })
   const inCategory = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle))
   const [section, setSection] = useState<InteriorSection | "all">("all")
-  const sectioned = category === "interior" && section !== "all"
-    ? inCategory.filter((item) => interiorSection(item) === section)
-    : inCategory
-  const sectionKey = category === "interior" ? section : "all"
-  const brands = brandsForSection(inCategory, sectionKey)
+  useEffect(() => {
+    if (focusSection) setSection(focusSection)
+  }, [focusSection])
+  const sectioned = productsForSection(category, section, vehicle, inCategory)
+  const sectionKey = `${category}:${section}`
+  const brands = brandsForSection(sectioned, "all")
   const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; section: string; brand: string }>({
     category,
     section: sectionKey,
@@ -126,14 +142,24 @@ export function ProductBrowser({
       {audience === "motorcycle" && !categories.length ? (
         <p className="shrink-0 text-sm text-muted-foreground">Motorcycle parts use an exterior photo. Cabin parts in this catalog are for cars.</p>
       ) : null}
-      {category === "interior" ? (
+      {category === "interior" || category === "upholstery" ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Interior section">
-          {(["all", "seats", "steering", "ambient", "shifter", "trim"] as const).map((item) => (
+          {(category === "interior" ? INTERIOR_SECTIONS : UPHOLSTERY_SECTIONS).map((item) => (
             <FilterChip key={item} active={section === item} onClick={() => setSection(item)}>
-              {item === "all" ? "All" : item === "shifter" ? "Shift knobs" : item[0].toUpperCase() + item.slice(1)}
+              {sectionLabel(item)}
             </FilterChip>
           ))}
         </div>
+      ) : null}
+      {category === "audio" || (category === "interior" && section === "cargo") ? (
+        <AudioFitPanel
+          vehicle={vehicle}
+          product={product}
+          onProduct={(item) => {
+            onProduct(item)
+            onOptions(normalizeOptions(item))
+          }}
+        />
       ) : null}
       {showWheelFitCopy(category) && spec?.note ? <p className="shrink-0 text-xs text-muted-foreground">{spec.note}</p> : null}
       {brands.length > 1 ? (
@@ -212,7 +238,7 @@ export function ProductBrowser({
           )
         })}
       </div>
-      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.category === "calipers" || product.category === "underglow" || product.stitch) ? (
+      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.category === "calipers" || product.category === "underglow" || product.category === "audio" || product.category === "upholstery" || product.stitch) ? (
         <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
           {product.finishes?.length ? (
@@ -346,6 +372,11 @@ export function ProductBrowser({
                 Preview lettering only. Painting a word does not make the caliper that brand.
               </span>
             </div>
+          ) : null}
+          {(product.category === "audio" || product.category === "upholstery") && product.sourceUrl ? (
+            <a className="text-sm underline" href={product.sourceUrl} target="_blank" rel="noreferrer">
+              {product.brand} page
+            </a>
           ) : null}
           {product.category === "calipers" && product.sourceUrl ? (
             <a className="text-sm underline" href={product.sourceUrl} target="_blank" rel="noreferrer">
@@ -551,6 +582,21 @@ function PresetThumb({
       <span className="mt-1 block truncate text-[11px]">{item.model}</span>
     </button>
   )
+}
+
+function productsForSection(
+  category: CategoryId,
+  section: InteriorSection | "all",
+  vehicle: VehicleQuery | null,
+  inCategory: Product[],
+) {
+  if (section === "all" || (category !== "interior" && category !== "upholstery")) return inCategory
+  if (category === "interior" && (section === "headliner" || section === "floor" || section === "cargo")) {
+    return catalog.products.filter(
+      (item) => interiorSection(item) === section && productMatchesVehicle(item, vehicle),
+    )
+  }
+  return inCategory.filter((item) => interiorSection(item) === section)
 }
 
 function FilterChip({

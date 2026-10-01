@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import type { PhotoDetection } from "@/lib/vision/detect"
+import { cabinRegionLabel } from "@/lib/cabin"
 
 export function DetectCard({
   detection,
@@ -44,6 +45,11 @@ export function DetectCard({
       <div>
         <p className="font-heading text-xl">Confirm this photo</p>
         <p className="text-sm text-muted-foreground">{detection.note}</p>
+        {kind === "interior" ? (
+          <p className="text-sm text-muted-foreground">
+            Cabin area: {detection.cabinRegion ? cabinRegionLabel(detection.cabinRegion) : "not identified"}.
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
