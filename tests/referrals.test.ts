@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import { activateSubscription, chargeForRender, creditSnapshot, grantDemoPlan, refundCharge } from "@/lib/billing"
+import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { normalizePhone } from "@/lib/phone"
 import {
@@ -8,7 +8,6 @@ import {
   confirmPhoneCode,
   ensureReferralCode,
   issuePhoneCode,
-  notePayingSubscriber,
   openUserInvite,
   referralSummary,
   settleUserReferral,
@@ -187,91 +186,31 @@ describe("referral rewards", () => {
   })
 })
 
-describe("shop referral months", () => {
-  it("gives the shop one Business month when the customer pays, and not for a demo plan", async () => {
-    const ownerEmail = `owner-${crypto.randomUUID()}@example.com`
-    const owner = await prisma.user.create({ data: { email: ownerEmail } })
-    const shop = await shopRow(ownerEmail)
-    const customer = await user("shop-customer")
-    await prisma.user.update({ where: { id: customer.id }, data: { shopReferralSlug: shop.slug } })
-    const demo = await grantDemoPlan({ userId: customer.id, planId: "driver", interval: "month" })
-    expect(demo.ok).toBe(true)
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(0)
-    await activateSubscription({
-      stripeEventId: `evt_${customer.id}`,
-      userId: customer.id,
-      planId: "driver",
-      interval: "month",
-      status: "canceled",
+describe("shop invites", () => {
+  it("does not attach a shop cookie or grant the shop anything", async () => {
+    const shop = await shopRow(`shop-${crypto.randomUUID()}@example.com`)
+    const friend = await user("shop-cookie")
+    const attached = await attachReferral({
+      userId: friend.id,
+      deviceId: null,
+      token: `s:${shop.slug}`,
+      created: true,
     })
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(0)
-    const paid = await activateSubscription({
-      stripeEventId: `evt_pay_${customer.id}`,
-      userId: customer.id,
-      planId: "driver",
-      interval: "month",
+    expect(attached).toEqual({ attached: false })
+    const row = await prisma.user.findUnique({ where: { id: friend.id } })
+    expect(row?.referredByUserId).toBeNull()
+    expect(row?.bonusRemaining).toBe(0)
+    expect(await prisma.referral.count({ where: { inviteeId: friend.id } })).toBe(0)
+    await attributeSignup({
+      userId: friend.id,
+      email: friend.email,
+      created: true,
+      cookieHeader: `sf_ref=${encodeURIComponent(`s:${shop.slug}`)}`,
     })
-    expect(paid.ok).toBe(true)
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(1)
-    const sub = await prisma.subscription.findUnique({ where: { userId: owner.id } })
-    expect(sub?.planId).toBe("business")
-    expect(sub?.status).toBe("active")
-    expect(sub?.demo).toBe(false)
-    expect(sub!.currentPeriodEnd.getTime()).toBeGreaterThan(Date.now() + 20 * 24 * 60 * 60 * 1000)
-    const again = await notePayingSubscriber(customer.id)
-    expect(again).toMatchObject({ granted: false, reason: "already" })
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(1)
-    const later = await prisma.subscription.findUnique({ where: { userId: owner.id } })
-    expect(later?.currentPeriodEnd.getTime()).toBe(sub?.currentPeriodEnd.getTime())
-  })
-
-  it("holds the month until the shop email signs up", async () => {
-    const email = `later-${crypto.randomUUID()}@example.com`
-    const shop = await shopRow(email)
-    const customer = await user("later-customer")
-    await prisma.user.update({ where: { id: customer.id }, data: { shopReferralSlug: shop.slug } })
-    expect((await notePayingSubscriber(customer.id)).granted).toBe(true)
-    expect(await prisma.user.findFirst({ where: { email } })).toBeNull()
-    const owner = await prisma.user.create({ data: { email } })
-    await attributeSignup({ userId: owner.id, email, created: true, cookieHeader: null })
-    const sub = await prisma.subscription.findUnique({ where: { userId: owner.id } })
-    expect(sub?.planId).toBe("business")
-    expect(sub?.demo).toBe(false)
-    expect((await prisma.shopReward.findUnique({ where: { customerUserId: customer.id } }))?.applied).toBe(true)
-  })
-
-  it("does not reward a shop for its own email, and leaves a Stripe subscription pending", async () => {
-    const owner = await user("stripe-owner")
-    const shop = await shopRow(owner.email)
-    const self = await notePayingSubscriber(owner.id)
-    expect(self).toMatchObject({ granted: false, reason: "none" })
-    await prisma.user.update({ where: { id: owner.id }, data: { shopReferralSlug: shop.slug } })
-    expect(await notePayingSubscriber(owner.id)).toMatchObject({ granted: false, reason: "self" })
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(0)
-
-    const end = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000)
-    await prisma.subscription.create({
-      data: {
-        userId: owner.id,
-        planId: "driver",
-        interval: "month",
-        status: "active",
-        stripeSubscriptionId: `sub_${owner.id}`,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd: end,
-        demo: false,
-      },
-    })
-    const customer = await user("stripe-customer")
-    await prisma.user.update({ where: { id: customer.id }, data: { shopReferralSlug: shop.slug } })
-    expect((await notePayingSubscriber(customer.id)).granted).toBe(true)
-    const reward = await prisma.shopReward.findUnique({ where: { customerUserId: customer.id } })
-    expect(reward?.pending).toBe(true)
-    expect(reward?.applied).toBe(false)
-    const sub = await prisma.subscription.findUnique({ where: { userId: owner.id } })
-    expect(sub?.planId).toBe("driver")
-    expect(sub?.currentPeriodEnd.getTime()).toBe(end.getTime())
-    expect((await prisma.shop.findUnique({ where: { slug: shop.slug } }))?.businessMonthsEarned).toBe(1)
+    const after = await prisma.user.findUnique({ where: { id: friend.id } })
+    expect(after?.referredByUserId).toBeNull()
+    expect(after?.bonusRemaining).toBe(0)
+    expect(await prisma.subscription.findUnique({ where: { userId: friend.id } })).toBeNull()
   })
 })
 

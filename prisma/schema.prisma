@@ -22,7 +22,6 @@ model User {
   referredByUserId String?
   referredBy       User?         @relation("ReferredBy", fields: [referredByUserId], references: [id])
   referredUsers    User[]        @relation("ReferredBy")
-  shopReferralSlug String?
   createdAt        DateTime      @default(now())
   devices          Device[]
   renders          Render[]
@@ -178,10 +177,8 @@ model Shop {
   accent      String
   tagline     String
   categories  String
-  notifyEmail          String
-  active               Boolean      @default(true)
-  businessMonthsEarned Int          @default(0)
-  rewards              ShopReward[]
+  notifyEmail String
+  active      Boolean @default(true)
 }
 
 model Referral {
@@ -230,16 +227,6 @@ model PhoneCode {
   createdAt DateTime  @default(now())
 
   @@index([userId, phone])
-}
-
-model ShopReward {
-  id             String   @id @default(cuid())
-  shopSlug       String
-  shop           Shop     @relation(fields: [shopSlug], references: [slug])
-  customerUserId String   @unique
-  applied        Boolean  @default(false)
-  pending        Boolean  @default(false)
-  createdAt      DateTime @default(now())
 }
 
 model RateBucket {

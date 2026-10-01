@@ -32,31 +32,16 @@ export default async function InboxPage({
 async function Inbox() {
   await ensureReady()
   const leads = await prisma.lead.findMany({ orderBy: { createdAt: "desc" }, take: 50, include: { render: true } })
-  const shops = await prisma.shop.findMany({ orderBy: { name: "asc" } })
-  const rewarded = shops.filter((shop) => shop.businessMonthsEarned > 0)
+  if (!leads.length) return <p className="mt-6">No quote requests yet.</p>
   return (
-    <>
-      <h2 className="mt-8 text-2xl">Referral months</h2>
-      {rewarded.length ? (
-        <ul className="mt-3 grid gap-2 text-sm">
-          {rewarded.map((shop) => (
-            <li key={shop.slug}>{shop.name}: {shop.businessMonthsEarned} free Business {shop.businessMonthsEarned === 1 ? "month" : "months"} from paying customers.</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-[var(--muted-ink)]">No shop referral months yet. A paying subscriber from a shop invite earns one free month of Business.</p>
-      )}
-      {!leads.length ? <p className="mt-6">No quote requests yet.</p> : (
-        <ul className="mt-6 grid gap-3">
-          {leads.map((lead) => (
-            <li key={lead.id} className="rounded-2xl border bg-white p-4 text-sm">
-              <div className="font-medium">{lead.name} · {lead.car} · {lead.zip}</div>
-              <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : ""}</div>
-              <div className="mt-1 text-[var(--muted-ink)]">{lead.modsJson}</div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <ul className="mt-6 grid gap-3">
+      {leads.map((lead) => (
+        <li key={lead.id} className="rounded-2xl border bg-white p-4 text-sm">
+          <div className="font-medium">{lead.name} · {lead.car} · {lead.zip}</div>
+          <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : ""}</div>
+          <div className="mt-1 text-[var(--muted-ink)]">{lead.modsJson}</div>
+        </li>
+      ))}
+    </ul>
   )
 }

@@ -18,10 +18,6 @@ export function referralLink(code: string) {
   return `${appUrl()}/invite/${code}`
 }
 
-export function shopReferralLink(slug: string) {
-  return `${appUrl()}/invite/shop/${slug}`
-}
-
 export async function ensureReferralCode(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } })
   if (!user) return null
@@ -51,17 +47,6 @@ export async function openUserInvite(code: string, deviceId: string) {
   return { code, self: false as const }
 }
 
-export async function openShopInvite(slug: string, deviceId: string) {
-  const shop = await prisma.shop.findFirst({ where: { slug, active: true } })
-  if (!shop) return null
-  await prisma.referralVisit.upsert({
-    where: { code_deviceId: { code: `shop:${slug}`, deviceId } },
-    create: { code: `shop:${slug}`, deviceId, kind: "shop" },
-    update: {},
-  })
-  return { slug }
-}
-
 export async function attributeSignup(input: {
   userId: string
   email: string
@@ -76,7 +61,6 @@ export async function attributeSignup(input: {
       token: readReferralCookie(input.cookieHeader),
       created: input.created,
     })
-    await applyShopMonthsForEmail(input.email)
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -91,34 +75,22 @@ export async function attributeSignup(input: {
 export async function attachReferral(input: { userId: string; deviceId: string | null; token: string | null; created: boolean }) {
   if (!input.created || !input.token) return { attached: false as const }
   const user = await prisma.user.findUnique({ where: { id: input.userId } })
-  if (!user || user.referredByUserId || user.shopReferralSlug) return { attached: false as const }
-  if (input.token.startsWith("u:")) {
-    const code = input.token.slice(2)
-    const referrer = await prisma.user.findUnique({ where: { referralCode: code } })
-    if (!referrer || referrer.id === user.id || referrer.email.toLowerCase() === user.email.toLowerCase()) {
-      return { attached: false as const, reason: "self" as const }
-    }
-    if (input.deviceId) {
-      const device = await prisma.device.findUnique({ where: { id: input.deviceId } })
-      if (device?.userId === referrer.id) return { attached: false as const, reason: "self" as const }
-    }
-    await prisma.user.update({ where: { id: user.id }, data: { referredByUserId: referrer.id } })
-    await prisma.referral.create({
-      data: { referrerId: referrer.id, inviteeId: user.id, status: "joined", deviceId: input.deviceId },
-    })
-    return { attached: true as const, kind: "user" as const }
+  if (!user || user.referredByUserId) return { attached: false as const }
+  if (!input.token.startsWith("u:")) return { attached: false as const }
+  const code = input.token.slice(2)
+  const referrer = await prisma.user.findUnique({ where: { referralCode: code } })
+  if (!referrer || referrer.id === user.id || referrer.email.toLowerCase() === user.email.toLowerCase()) {
+    return { attached: false as const, reason: "self" as const }
   }
-  if (input.token.startsWith("s:")) {
-    const slug = input.token.slice(2)
-    const shop = await prisma.shop.findFirst({ where: { slug, active: true } })
-    if (!shop) return { attached: false as const }
-    if (shop.notifyEmail.toLowerCase() === user.email.toLowerCase()) {
-      return { attached: false as const, reason: "self" as const }
-    }
-    await prisma.user.update({ where: { id: user.id }, data: { shopReferralSlug: shop.slug } })
-    return { attached: true as const, kind: "shop" as const }
+  if (input.deviceId) {
+    const device = await prisma.device.findUnique({ where: { id: input.deviceId } })
+    if (device?.userId === referrer.id) return { attached: false as const, reason: "self" as const }
   }
-  return { attached: false as const }
+  await prisma.user.update({ where: { id: user.id }, data: { referredByUserId: referrer.id } })
+  await prisma.referral.create({
+    data: { referrerId: referrer.id, inviteeId: user.id, status: "joined", deviceId: input.deviceId },
+  })
+  return { attached: true as const, kind: "user" as const }
 }
 
 export async function issuePhoneCode(userId: string, rawPhone: string) {
@@ -273,85 +245,6 @@ export async function referralSummary(userId: string) {
   }
 }
 
-/** A paying subscription only. Demo plans do not call this. */
-export async function notePayingSubscriber(userId: string) {
-  const customer = await prisma.user.findUnique({ where: { id: userId } })
-  if (!customer?.shopReferralSlug) return { granted: false as const, reason: "none" as const }
-  const shop = await prisma.shop.findFirst({ where: { slug: customer.shopReferralSlug, active: true } })
-  if (!shop) return { granted: false as const, reason: "none" as const }
-  if (shop.notifyEmail.toLowerCase() === customer.email.toLowerCase()) {
-    return { granted: false as const, reason: "self" as const }
-  }
-  try {
-    await prisma.shopReward.create({
-      data: { shopSlug: shop.slug, customerUserId: customer.id },
-    })
-  } catch (error) {
-    if (isUnique(error)) return { granted: false as const, reason: "already" as const }
-    throw error
-  }
-  await prisma.shop.update({
-    where: { slug: shop.slug },
-    data: { businessMonthsEarned: { increment: 1 } },
-  })
-  const applied = await applyShopMonths(shop.slug, shop.notifyEmail)
-  return { granted: true as const, applied }
-}
-
-export async function applyShopMonthsForEmail(email: string) {
-  const shops = await prisma.shop.findMany({ where: { active: true } })
-  const matches = shops.filter((shop) => shop.notifyEmail.toLowerCase() === email.toLowerCase())
-  for (const shop of matches) await applyShopMonths(shop.slug, shop.notifyEmail)
-}
-
-export async function applyShopMonths(slug: string, notifyEmail: string) {
-  const owner = await prisma.user.findFirst({ where: { email: notifyEmail } })
-  if (!owner) return false
-  const waiting = await prisma.shopReward.findMany({
-    where: { shopSlug: slug, applied: false, pending: false },
-    orderBy: { createdAt: "asc" },
-  })
-  if (!waiting.length) return false
-  const sub = await prisma.subscription.findUnique({ where: { userId: owner.id } })
-  if (sub?.stripeSubscriptionId) {
-    await prisma.shopReward.updateMany({
-      where: { shopSlug: slug, applied: false, pending: false },
-      data: { pending: true },
-    })
-    return false
-  }
-  let end = sub?.status === "active" && sub.planId === "business" && sub.currentPeriodEnd.getTime() > Date.now()
-    ? sub.currentPeriodEnd
-    : new Date()
-  for (const reward of waiting) {
-    end = addMonth(end)
-    await prisma.shopReward.update({ where: { id: reward.id }, data: { applied: true } })
-  }
-  const start = new Date()
-  await prisma.subscription.upsert({
-    where: { userId: owner.id },
-    create: {
-      userId: owner.id,
-      planId: "business",
-      interval: "month",
-      status: "active",
-      currentPeriodStart: start,
-      currentPeriodEnd: end,
-      rendersUsed: 0,
-      demo: false,
-    },
-    update: {
-      planId: "business",
-      interval: "month",
-      status: "active",
-      currentPeriodEnd: end,
-      cancelAtPeriodEnd: false,
-      demo: false,
-    },
-  })
-  return true
-}
-
 export function readReferralCookie(cookieHeader: string | null) {
   if (!cookieHeader) return null
   const match = cookieHeader.match(/(?:^|;\s*)sf_ref=([^;]+)/)
@@ -367,12 +260,6 @@ export function readDeviceCookie(cookieHeader: string | null) {
   if (!cookieHeader) return null
   const match = cookieHeader.match(/(?:^|;\s*)sf_device=([^;]+)/)
   return match?.[1] ?? null
-}
-
-function addMonth(start: Date) {
-  const end = new Date(start)
-  end.setUTCMonth(end.getUTCMonth() + 1)
-  return end
 }
 
 function randomCode() {

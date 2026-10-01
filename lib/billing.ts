@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/db"
-import { notePayingSubscriber } from "@/lib/referrals"
 import {
   getPlan,
   INTRO_RENDERS,
@@ -308,7 +307,6 @@ export async function activateSubscription(input: {
       ...(seen ? { rendersUsed: 0 } : {}),
     },
   })
-  if (status === "active") await notePayingSubscriber(input.userId)
   return { ok: true as const, granted: seen, planId: plan.id }
 }
 
