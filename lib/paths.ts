@@ -13,6 +13,12 @@ export function uploadPath(id: string) {
   return path.join(dir, `${id}.jpg`)
 }
 
+export function logoPath(id: string) {
+  const dir = path.join(dataDir(), "logos")
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, `${id}.png`)
+}
+
 export function renderPath(id: string, variant: "clean" | "display") {
   const dir = path.join(dataDir(), "renders")
   fs.mkdirSync(dir, { recursive: true })

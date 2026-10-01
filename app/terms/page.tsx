@@ -14,7 +14,7 @@ export default function TermsPage() {
           <p>Renders are previews. They are not a fitment check, a paint match, or a promise that a shop can install the part.</p>
           <p>Wheel, film, and tint names are used so you can find the product. CAR-MODz does not claim those brands endorse this preview.</p>
           <p>Affiliate links may earn a commission. Placeholder ids ship until you replace them.</p>
-          <p>Credit packs are one-time purchases. They are not a subscription. A failed render returns the credit.</p>
+          <p>Driver, Pro, and Business are monthly or annual subscriptions. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. A failed render returns that render to the allowance. Shop mode is a separate plan.</p>
           <p>Demo mode without an image API key is a simulated preview and is labeled as such.</p>
         </div>
       </main>

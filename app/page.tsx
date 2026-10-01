@@ -11,7 +11,7 @@ export default function HomePage() {
       <main id="content">
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <div>
-            <p className="text-sm tracking-[0.22em] text-primary uppercase">Three free renders. No card.</p>
+            <p className="text-sm tracking-[0.22em] text-primary uppercase">Five renders after sign-in</p>
             <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] text-[var(--ink)] sm:text-7xl">The part changes. <span className="text-primary">The car does not.</span></h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Upload a photo from your phone. Pick a real wheel, a 3M or Avery color, or a tint percentage.
@@ -22,7 +22,7 @@ export default function HomePage() {
                 Try it on your car
               </Link>
               <Link href="/pricing" className="rounded-full border border-[var(--line)] bg-white/50 px-5 py-3 text-[var(--ink)]">
-                $4.99 for 25, not $10 a week
+                Plans from $9.99 a month
               </Link>
             </div>
           </div>
@@ -77,7 +77,7 @@ export default function HomePage() {
             <div>
               <h2 className="text-3xl">Run it on your shop site</h2>
               <p className="mt-2 max-w-xl text-white/75">
-                A white-label page and an embed for wrap, tint, and wheel shops. Leads land with the preview attached. Shop billing is not turned on yet.
+                A white-label page and an embed for wrap, tint, and wheel shops. Leads land with the preview attached. Shop mode is its own plan, separate from Driver, Pro, and Business.
               </p>
             </div>
             <Link href="/shops" className="rounded-full bg-[var(--paper)] px-5 py-3 text-[var(--ink)]">
@@ -93,8 +93,12 @@ export default function HomePage() {
               "@type": "SoftwareApplication",
               name: "CAR-MODz",
               applicationCategory: "DesignApplication",
-              offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-              description: "Preview real wheels, wraps, and tint on a photo of your car.",
+              offers: [
+                { "@type": "Offer", name: "Driver", price: "9.99", priceCurrency: "USD" },
+                { "@type": "Offer", name: "Pro", price: "19.99", priceCurrency: "USD" },
+                { "@type": "Offer", name: "Business", price: "49.00", priceCurrency: "USD" },
+              ],
+              description: "Preview wheels, wraps, paint, decals, and fleet logos on a photo of your vehicle.",
             }),
           }}
         />

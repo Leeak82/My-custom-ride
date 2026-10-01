@@ -1,0 +1,116 @@
+"use client"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { PLANS, SHOP_PLAN, TOPUP, money, type ConsumerPlanId } from "@/lib/plans"
+
+export function PricingPlans({ stripe, shopCheckout }: { stripe: boolean; shopCheckout: boolean }) {
+  const [interval, setInterval] = useState<"month" | "year">("month")
+  return (
+    <div>
+      <div className="mt-8 inline-flex rounded-full border border-[var(--line)] bg-white p-1" role="group" aria-label="Billing interval">
+        <button type="button" aria-pressed={interval === "month"} className="min-h-11 rounded-full px-4 text-sm aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]" onClick={() => setInterval("month")}>
+          Monthly
+        </button>
+        <button type="button" aria-pressed={interval === "year"} className="min-h-11 rounded-full px-4 text-sm aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]" onClick={() => setInterval("year")}>
+          Annual · 2 months free
+        </button>
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        {(Object.keys(PLANS) as ConsumerPlanId[]).map((id) => {
+          const plan = PLANS[id]
+          const cents = interval === "year" ? plan.annualCents : plan.monthlyCents
+          return (
+            <article key={id} className="rounded-3xl border border-[var(--line)] bg-white p-6">
+              <h2 className="text-3xl">{plan.name}</h2>
+              <p className="mt-2 text-4xl">{money(cents)}</p>
+              <p className="mt-1 text-sm text-[var(--muted-ink)]">{interval === "year" ? "per year" : "per month"}</p>
+              <p className="mt-3 text-[var(--muted-ink)]">{plan.detail}</p>
+              <CheckoutButton
+                stripe={stripe}
+                label={stripe ? "Subscribe in Stripe test mode" : "Start demo plan"}
+                body={{ planId: plan.id, interval }}
+              />
+            </article>
+          )
+        })}
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <article className="rounded-3xl border border-[var(--line)] bg-white p-6">
+          <h2 className="text-3xl">{TOPUP.name}</h2>
+          <p className="mt-2 text-4xl">{money(TOPUP.amountCents)}</p>
+          <p className="mt-3 text-[var(--muted-ink)]">{TOPUP.detail} Features follow the active plan, or Driver if there is no plan.</p>
+          <CheckoutButton stripe={stripe} label={stripe ? "Buy top-up in test mode" : "Add demo top-up"} body={{ packId: TOPUP.id }} />
+        </article>
+        <article className="rounded-3xl border border-[var(--line)] bg-white p-6">
+          <h2 className="text-3xl">{SHOP_PLAN.name}</h2>
+          <p className="mt-3 text-[var(--muted-ink)]">{SHOP_PLAN.detail} Checkout uses a separate Stripe price. No consumer price is listed here.</p>
+          <a href="/shops" className="mt-6 inline-flex rounded-full border border-[var(--line)] px-5 py-3">Shop mode</a>
+          {shopCheckout ? (
+            <CheckoutButton stripe={stripe} label="Open shop checkout" body={{ planId: "shop" }} />
+          ) : null}
+        </article>
+      </div>
+    </div>
+  )
+}
+
+function CheckoutButton({
+  stripe,
+  label,
+  body,
+}: {
+  stripe: boolean
+  label: string
+  body: { planId?: string; interval?: string; packId?: string }
+}) {
+  const router = useRouter()
+  const [message, setMessage] = useState("")
+
+  async function buy() {
+    setMessage("")
+    const response = await fetch("/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const payload = await response.json()
+    if (response.status === 401) {
+      router.push("/account?next=/pricing")
+      return
+    }
+    if (!response.ok) {
+      setMessage(payload.error?.message || "Checkout failed")
+      return
+    }
+    if (payload.demo) {
+      const granted = await fetch("/api/checkout/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      const demoBody = await granted.json()
+      if (!granted.ok) {
+        setMessage(demoBody.error?.message || "Demo billing failed")
+        return
+      }
+      setMessage(
+        body.packId
+          ? `Demo top-up added ${demoBody.renders} renders. No card was charged.`
+          : `Demo ${demoBody.planId} plan is active. No card was charged.`,
+      )
+      return
+    }
+    if (payload.url) window.location.href = payload.url
+  }
+
+  return (
+    <div className="mt-6">
+      <button type="button" onClick={() => void buy()} className="rounded-full bg-[var(--ink)] px-5 py-3 text-[var(--paper)]">
+        {label}
+      </button>
+      {!stripe && body.planId !== "shop" ? <p className="mt-2 text-xs text-[var(--muted-ink)]">Labeled demo. Nothing is charged.</p> : null}
+      {message ? <p className="mt-3 text-sm" role="status">{message}</p> : null}
+    </div>
+  )
+}

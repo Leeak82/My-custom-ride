@@ -1,51 +1,128 @@
 import { NextResponse } from "next/server"
-import { appUrl, getPack } from "@/lib/config"
+import { appUrl } from "@/lib/config"
 import { getActor } from "@/lib/actor"
 import { getStripe } from "@/lib/stripe"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
+import { getPlan, planAmount, TOPUP } from "@/lib/plans"
 
 export const runtime = "nodejs"
 
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
-    if (!actor.user) throw new JobError(401, "auth_required", "Sign in before buying a pack.")
-    const body = (await request.json()) as { packId?: string }
-    const pack = getPack(body.packId || "")
-    if (!pack) throw new JobError(400, "bad_pack", "Choose a pack.")
+    if (!actor.user) throw new JobError(401, "auth_required", "Sign in before checkout.")
+    const body = (await request.json()) as { planId?: string; interval?: string; packId?: string }
     const stripe = getStripe()
-    if (!stripe) {
+    const bucket = Math.floor(Date.now() / (5 * 60 * 1000))
+    if (body.packId) {
+      if (body.packId !== TOPUP.id) throw new JobError(400, "bad_pack", "That top-up is not sold.")
+      if (!stripe) {
+        return withDevice(
+          NextResponse.json({ demo: true, packId: TOPUP.id }),
+          actor.deviceId,
+          actor.needsDeviceCookie,
+        )
+      }
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          client_reference_id: actor.user.id,
+          ...(actor.user.stripeCustomerId
+            ? { customer: actor.user.stripeCustomerId }
+            : { customer_email: actor.user.email }),
+          success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${appUrl()}/pricing?checkout=cancel`,
+          metadata: { userId: actor.user.id, packId: TOPUP.id, kind: "topup" },
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: "usd",
+                unit_amount: TOPUP.amountCents,
+                product_data: { name: `CAR-MODz ${TOPUP.name}`, description: TOPUP.detail },
+              },
+            },
+          ],
+        },
+        { idempotencyKey: `topup:${actor.user.id}:${bucket}` },
+      )
       return withDevice(
-        NextResponse.json({ demo: true, packId: pack.id }),
+        NextResponse.json({ url: session.url, id: session.id }),
         actor.deviceId,
         actor.needsDeviceCookie,
       )
     }
-    const bucket = Math.floor(Date.now() / (5 * 60 * 1000))
+
+    if (body.planId === "shop") {
+      const price = process.env.STRIPE_SHOP_PRICE_ID
+      if (!price) {
+        throw new JobError(
+          503,
+          "shop_unpriced",
+          "Shop mode is its own B2B plan. Set STRIPE_SHOP_PRICE_ID to open Checkout. No price is listed here.",
+        )
+      }
+      if (!stripe) {
+        throw new JobError(503, "stripe_off", "Shop Checkout needs a Stripe test key. No consumer plan was granted.")
+      }
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: "subscription",
+          client_reference_id: actor.user.id,
+          ...(actor.user.stripeCustomerId
+            ? { customer: actor.user.stripeCustomerId }
+            : { customer_email: actor.user.email }),
+          success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${appUrl()}/shops?checkout=cancel`,
+          metadata: { userId: actor.user.id, planId: "shop", kind: "shop" },
+          line_items: [{ quantity: 1, price }],
+        },
+        { idempotencyKey: `shop:${actor.user.id}:${bucket}` },
+      )
+      return withDevice(
+        NextResponse.json({ url: session.url, id: session.id }),
+        actor.deviceId,
+        actor.needsDeviceCookie,
+      )
+    }
+
+    const plan = getPlan(body.planId)
+    if (!plan) throw new JobError(400, "bad_plan", "Choose Driver, Pro, or Business.")
+    const interval = body.interval === "year" ? "year" : "month"
+    if (!stripe) {
+      return withDevice(
+        NextResponse.json({ demo: true, planId: plan.id, interval }),
+        actor.deviceId,
+        actor.needsDeviceCookie,
+      )
+    }
     const session = await stripe.checkout.sessions.create(
       {
-        mode: "payment",
+        mode: "subscription",
         client_reference_id: actor.user.id,
-        customer_email: actor.user.email,
+        ...(actor.user.stripeCustomerId
+          ? { customer: actor.user.stripeCustomerId }
+          : { customer_email: actor.user.email }),
         success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl()}/pricing?checkout=cancel`,
-        metadata: { userId: actor.user.id, packId: pack.id },
+        metadata: { userId: actor.user.id, planId: plan.id, interval, kind: "subscription" },
+        subscription_data: {
+          metadata: { userId: actor.user.id, planId: plan.id, interval, kind: "subscription" },
+        },
         line_items: [
           {
             quantity: 1,
             price_data: {
               currency: "usd",
-              unit_amount: pack.amountCents,
-              product_data: {
-                name: `CAR-MODz ${pack.name}`,
-                description: "Credits do not expire. One credit renders one edit.",
-              },
+              unit_amount: planAmount(plan, interval),
+              recurring: { interval },
+              product_data: { name: `CAR-MODz ${plan.name}`, description: plan.detail },
             },
           },
         ],
       },
-      { idempotencyKey: `pack:${actor.user.id}:${pack.id}:${bucket}` },
+      { idempotencyKey: `sub:${actor.user.id}:${plan.id}:${interval}:${bucket}` },
     )
     return withDevice(
       NextResponse.json({ url: session.url, id: session.id }),

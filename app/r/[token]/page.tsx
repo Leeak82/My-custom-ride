@@ -42,7 +42,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <BeforeAfter before={before} after={after} />
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          Fitment is not guaranteed. {render.watermarked ? "Free renders include a small watermark." : null}
+          Fitment is not guaranteed. Shared links carry the CAR-MODz mark.
         </p>
       </div>
     </main>

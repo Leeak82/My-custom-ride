@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     template: "%s · CAR-MODz",
   },
   description:
-    "Upload a photo of your car and preview real wheels, 3M and Avery wraps, tint, and stance. Three free renders, no card.",
+    "Upload a photo of your car and preview real wheels, wraps, paint, decals, and fleet logos. Five renders after sign-in.",
   openGraph: {
     title: "CAR-MODz — real parts on your car",
     description: "The part changes. The photo stays yours.",

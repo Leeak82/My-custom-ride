@@ -31,6 +31,13 @@ export const REGIONS: Record<string, Region> = {
   screen: { type: "band", x: 0.28, y: 0.08, w: 0.44, h: 0.28 },
   fairing: { type: "band", x: 0.55, y: 0.32, w: 0.38, h: 0.36 },
   tank: { type: "ellipse", cx: 0.48, cy: 0.4, rx: 0.16, ry: 0.12 },
+  paint: { type: "band", x: 0.05, y: 0.06, w: 0.9, h: 0.86 },
+  stripes: { type: "band", x: 0.38, y: 0.08, w: 0.24, h: 0.7 },
+  hood: { type: "band", x: 0.28, y: 0.12, w: 0.44, h: 0.28 },
+  doors: { type: "band", x: 0.18, y: 0.32, w: 0.38, h: 0.34 },
+  quarter: { type: "band", x: 0.55, y: 0.32, w: 0.28, h: 0.28 },
+  rear: { type: "band", x: 0.58, y: 0.28, w: 0.32, h: 0.32 },
+  fleet: { type: "band", x: 0.05, y: 0.06, w: 0.9, h: 0.86 },
 }
 
 export type EditMask = {

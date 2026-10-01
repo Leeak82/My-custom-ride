@@ -1,10 +1,26 @@
 import type { AffiliateLink } from "@/lib/affiliates"
 
 export type CreditSnapshot = {
-  freeAllowance: number
-  freeRemaining: number
-  paidCredits: number
   signedIn: boolean
+  introAllowance: number
+  introRemaining: number
+  planId: string | null
+  planName: string | null
+  interval: string | null
+  status: string | null
+  planAllowance: number
+  planRemaining: number
+  topupRemaining: number
+  rendersRemaining: number
+  variants: 1 | 2
+  hd: boolean
+  priority: boolean
+  logo: boolean
+  commercial: boolean
+  periodEnd: string | null
+  demoBilling: boolean
+  cancelAtPeriodEnd: boolean
+  deviceId: string
 }
 
 export type QaReport = {

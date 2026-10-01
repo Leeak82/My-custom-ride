@@ -25,7 +25,16 @@ const PART_HINT: Record<string, string> = {
   screen: "the windscreen only. Exclude the headlight and the body.",
   fairing: "the tail fairing or undertail only. Exclude the wheel, seat, and background.",
   tank: "the tank pad on the fuel tank only. Exclude the seat and the logos outside the pad.",
+  paint: "the painted exterior panels only. Exclude wheels, glass, lights, badges, the license plate, and the background.",
+  stripes: "the center stripe band on the hood, roof, and deck only. Exclude the rest of the paint.",
+  hood: "the hood panel only. Exclude the glass, lights, and fenders.",
+  doors: "the door skins only. Exclude the glass, mirrors, and wheels.",
+  quarter: "the rear quarter panel only. Exclude the wheel and the glass.",
+  rear: "the tailgate or rear panel only. Exclude the lamps, plate, and bumper plastic.",
+  fleet: "the painted panels that would carry a fleet graphic. Exclude glass, lights, wheels, badges, and the plate.",
 }
+
+const GEOMETRIC_REGIONS = new Set(["stripes", "hood", "doors", "quarter", "rear"])
 
 const BIKE_REGIONS = new Set([
   "exhaust",
@@ -183,7 +192,7 @@ function visionEnabled() {
 
 async function localMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask | null> {
   if (regionKey === "mwheels" || regionKey === "wheels") return wheelMask(image, width, height)
-  if (BIKE_REGIONS.has(regionKey)) return null
+  if (BIKE_REGIONS.has(regionKey) || GEOMETRIC_REGIONS.has(regionKey)) return null
   const sample = await readSample(image)
   const labels = labelSample(sample)
   if (!labels) return null

@@ -23,7 +23,7 @@ export default function OpenGraphImage() {
         <div style={{ fontSize: 76, lineHeight: 0.95, maxWidth: 900 }}>
           See real parts on your car.
         </div>
-        <div style={{ fontSize: 28 }}>Three free renders. No card.</div>
+        <div style={{ fontSize: 28 }}>Five renders after sign-in.</div>
       </div>
     ),
     size,

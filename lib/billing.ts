@@ -1,143 +1,423 @@
-import { FREE_RENDERS, getPack } from "@/lib/config"
 import { prisma } from "@/lib/db"
+import {
+  getPlan,
+  INTRO_RENDERS,
+  PLANS,
+  TOPUP,
+  type ConsumerPlanId,
+  type Plan,
+} from "@/lib/plans"
+
+export type Charge =
+  | {
+      source: "intro" | "plan" | "topup"
+      watermark: false
+      variants: 1 | 2
+      hd: boolean
+      priority: boolean
+      logo: boolean
+      commercial: boolean
+      planId: string | null
+    }
+  | { source: "none"; code: "auth_required" | "payment_required" }
+
+const INTRO_FEATURES = {
+  variants: 2 as const,
+  hd: true,
+  priority: true,
+  logo: true,
+  commercial: true,
+}
 
 export async function creditSnapshot(deviceId: string, userId: string | null) {
-  const device = await prisma.device.findUnique({ where: { id: deviceId } })
-  const freeUsed = device?.freeUsed ?? 0
-  const paidCredits = userId ? await paidBalance(userId) : 0
+  if (!userId) {
+    return emptySnapshot(false, deviceId)
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { subscription: true },
+  })
+  if (!user) return emptySnapshot(false, deviceId)
+  const sub = user.subscription ? await rollIfDue(user.subscription) : null
+  const plan = sub && sub.status === "active" ? getPlan(sub.planId) : null
+  const introRemaining = Math.max(0, INTRO_RENDERS - user.introUsed)
+  const planRemaining = plan && sub ? Math.max(0, plan.rendersPerMonth - sub.rendersUsed) : 0
+  const features = introRemaining > 0 ? INTRO_FEATURES : plan ? featuresOf(plan) : driverFloor()
   return {
-    freeAllowance: FREE_RENDERS,
-    freeRemaining: Math.max(0, FREE_RENDERS - freeUsed),
-    paidCredits,
-    signedIn: Boolean(userId),
+    signedIn: true,
+    introAllowance: INTRO_RENDERS,
+    introRemaining,
+    planId: plan?.id ?? null,
+    planName: plan?.name ?? null,
+    interval: sub?.status === "active" ? sub.interval : null,
+    status: sub?.status ?? null,
+    planAllowance: plan?.rendersPerMonth ?? 0,
+    planRemaining,
+    topupRemaining: user.topupRemaining,
+    rendersRemaining: introRemaining + planRemaining + user.topupRemaining,
+    variants: features.variants,
+    hd: features.hd,
+    priority: features.priority,
+    logo: features.logo || introRemaining > 0,
+    commercial: features.commercial || introRemaining > 0,
+    periodEnd: sub?.status === "active" ? sub.currentPeriodEnd.toISOString() : null,
+    demoBilling: Boolean(sub?.demo) || !process.env.STRIPE_SECRET_KEY,
+    cancelAtPeriodEnd: Boolean(sub?.cancelAtPeriodEnd),
+    deviceId,
   }
 }
 
-export async function paidBalance(userId: string) {
-  const agg = await prisma.creditEntry.aggregate({
-    where: { userId },
-    _sum: { delta: true },
-  })
-  return agg._sum.delta ?? 0
+function emptySnapshot(signedIn: boolean, deviceId = "") {
+  return {
+    signedIn,
+    introAllowance: INTRO_RENDERS,
+    introRemaining: 0,
+    planId: null,
+    planName: null,
+    interval: null,
+    status: null,
+    planAllowance: 0,
+    planRemaining: 0,
+    topupRemaining: 0,
+    rendersRemaining: 0,
+    variants: 1 as const,
+    hd: false,
+    priority: false,
+    logo: false,
+    commercial: false,
+    periodEnd: null,
+    demoBilling: !process.env.STRIPE_SECRET_KEY,
+    cancelAtPeriodEnd: false,
+    deviceId,
+  }
 }
 
-export async function chargeForRender(input: { deviceId: string; userId: string | null; demo: boolean }) {
+function featuresOf(plan: Plan) {
+  return {
+    variants: plan.variants,
+    hd: plan.hd,
+    priority: plan.priority,
+    logo: plan.logo,
+    commercial: plan.commercial,
+  }
+}
+
+function driverFloor() {
+  return featuresOf(PLANS.driver)
+}
+
+export async function chargeForRender(input: { deviceId: string; userId: string | null; demo: boolean }): Promise<Charge> {
+  if (!input.userId) return { source: "none", code: "auth_required" }
   return prisma.$transaction(async (tx) => {
-    const device = await tx.device.findUnique({ where: { id: input.deviceId } })
-    if (!device) return { source: "none" as const, code: "payment_required" as const }
-    const freeLeft = device.freeUsed < FREE_RENDERS
-    let freePaused = false
-    if (freeLeft && !input.demo) {
-      const cap = Number(process.env.FREE_RENDER_DAILY_CAP || 250)
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
-      const used = await tx.render.count({
-        where: { watermarked: true, demo: false, createdAt: { gte: since } },
+    const user = await tx.user.findUnique({ where: { id: input.userId! }, include: { subscription: true } })
+    if (!user) return { source: "none" as const, code: "auth_required" as const }
+    if (user.introUsed < INTRO_RENDERS) {
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, introUsed: { lt: INTRO_RENDERS } },
+        data: { introUsed: { increment: 1 } },
       })
-      if (used >= cap) freePaused = true
-    }
-    if (freeLeft && !freePaused) {
-      const updated = await tx.device.updateMany({
-        where: { id: input.deviceId, freeUsed: { lt: FREE_RENDERS } },
-        data: { freeUsed: { increment: 1 } },
-      })
-      if (updated.count === 1) return { source: "free" as const, watermark: true }
-    }
-    if (input.userId) {
-      const agg = await tx.creditEntry.aggregate({
-        where: { userId: input.userId },
-        _sum: { delta: true },
-      })
-      if ((agg._sum.delta ?? 0) >= 1) {
-        await tx.creditEntry.create({
-          data: {
-            userId: input.userId,
-            deviceId: input.deviceId,
-            delta: -1,
-            reason: "render",
-          },
-        })
-        return { source: "paid" as const, watermark: false }
+      if (updated.count === 1) {
+        return { source: "intro" as const, watermark: false as const, planId: null, ...INTRO_FEATURES }
       }
     }
-    if (freePaused) return { source: "none" as const, code: "free_paused" as const }
+    let sub = user.subscription
+    if (sub && sub.status === "active" && sub.currentPeriodEnd.getTime() <= Date.now()) {
+      const start = new Date()
+      sub = await tx.subscription.update({
+        where: { id: sub.id },
+        data: {
+          rendersUsed: 0,
+          currentPeriodStart: start,
+          currentPeriodEnd: addInterval(start, sub.interval),
+        },
+      })
+    }
+    const plan = sub && sub.status === "active" ? getPlan(sub.planId) : null
+    if (plan && sub && sub.rendersUsed < plan.rendersPerMonth) {
+      const updated = await tx.subscription.updateMany({
+        where: { id: sub.id, rendersUsed: { lt: plan.rendersPerMonth }, status: "active" },
+        data: { rendersUsed: { increment: 1 } },
+      })
+      if (updated.count === 1) {
+        return { source: "plan" as const, watermark: false as const, planId: plan.id, ...featuresOf(plan) }
+      }
+    }
+    if (user.topupRemaining > 0) {
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, topupRemaining: { gt: 0 } },
+        data: { topupRemaining: { decrement: 1 } },
+      })
+      if (updated.count === 1) {
+        const features = plan ? featuresOf(plan) : driverFloor()
+        return { source: "topup" as const, watermark: false as const, planId: plan?.id ?? null, ...features }
+      }
+    }
     return { source: "none" as const, code: "payment_required" as const }
   })
 }
 
 export async function refundCharge(input: {
-  source: "free" | "paid"
+  source: "intro" | "plan" | "topup"
   deviceId: string
   userId: string | null
 }) {
-  if (input.source === "free") {
-    await prisma.device.updateMany({
-      where: { id: input.deviceId, freeUsed: { gt: 0 } },
-      data: { freeUsed: { decrement: 1 } },
+  if (!input.userId) return
+  if (input.source === "intro") {
+    await prisma.user.updateMany({
+      where: { id: input.userId, introUsed: { gt: 0 } },
+      data: { introUsed: { decrement: 1 } },
     })
     return
   }
-  if (input.userId) {
-    await prisma.creditEntry.create({
-      data: {
-        userId: input.userId,
-        deviceId: input.deviceId,
-        delta: 1,
-        reason: "refund_failed_render",
-      },
+  if (input.source === "plan") {
+    await prisma.subscription.updateMany({
+      where: { userId: input.userId, rendersUsed: { gt: 0 } },
+      data: { rendersUsed: { decrement: 1 } },
     })
+    return
   }
+  await prisma.user.update({
+    where: { id: input.userId },
+    data: { topupRemaining: { increment: 1 } },
+  })
 }
 
-export async function grantPack(input: {
-  userId: string
-  packId: string
-  stripeEventId: string
-  amountCents?: number | null
-}) {
-  const pack = getPack(input.packId)
-  if (!pack) return { ok: false as const, message: "Unknown pack" }
-  if (input.amountCents != null && input.amountCents !== pack.amountCents) {
-    return { ok: false as const, message: "Payment amount does not match the pack" }
+export async function grantTopup(input: { userId: string; stripeEventId: string; amountCents?: number | null }) {
+  if (input.amountCents != null && input.amountCents !== TOPUP.amountCents) {
+    return { ok: false as const, message: "Payment amount does not match the top-up" }
   }
+  const seen = await remember(input.stripeEventId, input.userId, "topup")
+  if (!seen) return { ok: true as const, granted: false, renders: TOPUP.renders }
+  await prisma.user.update({
+    where: { id: input.userId },
+    data: { topupRemaining: { increment: TOPUP.renders } },
+  })
+  return { ok: true as const, granted: true, renders: TOPUP.renders }
+}
+
+export async function grantDemoTopup(input: { userId: string }) {
+  if (process.env.STRIPE_SECRET_KEY) return { ok: false as const, message: "Stripe is configured. Use Checkout." }
+  return grantTopup({
+    userId: input.userId,
+    stripeEventId: `demo-topup:${input.userId}:${crypto.randomUUID()}`,
+    amountCents: TOPUP.amountCents,
+  })
+}
+
+export async function grantDemoPlan(input: { userId: string; planId: string; interval: "month" | "year" }) {
+  if (process.env.STRIPE_SECRET_KEY) return { ok: false as const, message: "Stripe is configured. Use Checkout." }
+  const plan = getPlan(input.planId)
+  if (!plan) return { ok: false as const, message: "Unknown plan" }
+  const start = new Date()
+  await prisma.subscription.upsert({
+    where: { userId: input.userId },
+    create: {
+      userId: input.userId,
+      planId: plan.id,
+      interval: input.interval,
+      status: "active",
+      currentPeriodStart: start,
+      currentPeriodEnd: addInterval(start, input.interval),
+      rendersUsed: 0,
+      demo: true,
+    },
+    update: {
+      planId: plan.id,
+      interval: input.interval,
+      status: "active",
+      currentPeriodStart: start,
+      currentPeriodEnd: addInterval(start, input.interval),
+      rendersUsed: 0,
+      cancelAtPeriodEnd: false,
+      demo: true,
+    },
+  })
+  return { ok: true as const, planId: plan.id, interval: input.interval, demo: true }
+}
+
+export async function cancelDemoPlan(userId: string) {
+  await prisma.subscription.updateMany({
+    where: { userId, demo: true, status: "active" },
+    data: { cancelAtPeriodEnd: true, status: "canceled" },
+  })
+  return { ok: true as const }
+}
+
+export async function activateSubscription(input: {
+  stripeEventId: string
+  userId: string
+  planId: string
+  interval: "month" | "year"
+  stripeCustomerId?: string | null
+  stripeSubscriptionId?: string | null
+  periodStart?: Date | null
+  periodEnd?: Date | null
+  status?: string
+}) {
+  const plan = getPlan(input.planId)
+  if (!plan) return { ok: false as const, message: "Unknown plan" }
+  const seen = await remember(input.stripeEventId, input.userId, "subscription")
+  const start = input.periodStart ?? new Date()
+  const end = input.periodEnd ?? addInterval(start, input.interval)
+  const status = input.status === "canceled" ? "canceled" : input.status === "past_due" ? "past_due" : "active"
+  if (input.stripeCustomerId) {
+    await prisma.user.update({ where: { id: input.userId }, data: { stripeCustomerId: input.stripeCustomerId } })
+  }
+  await prisma.subscription.upsert({
+    where: { userId: input.userId },
+    create: {
+      userId: input.userId,
+      planId: plan.id,
+      interval: input.interval,
+      status,
+      stripeSubscriptionId: input.stripeSubscriptionId,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      rendersUsed: 0,
+      demo: false,
+    },
+    update: {
+      planId: plan.id,
+      interval: input.interval,
+      status,
+      stripeSubscriptionId: input.stripeSubscriptionId ?? undefined,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      cancelAtPeriodEnd: status === "canceled",
+      demo: false,
+      ...(seen ? { rendersUsed: 0 } : {}),
+    },
+  })
+  return { ok: true as const, granted: seen, planId: plan.id }
+}
+
+export async function resetPeriod(input: {
+  stripeEventId: string
+  stripeSubscriptionId: string
+  periodStart: Date
+  periodEnd: Date
+  status?: string
+}) {
+  const seen = await remember(input.stripeEventId, null, "invoice")
+  if (!seen) return { ok: true as const, granted: false }
+  const sub = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: input.stripeSubscriptionId } })
+  if (!sub) return { ok: true as const, granted: false }
+  const rolled = input.periodStart.getTime() > sub.currentPeriodStart.getTime()
+  await prisma.subscription.update({
+    where: { id: sub.id },
+    data: {
+      currentPeriodStart: input.periodStart,
+      currentPeriodEnd: input.periodEnd,
+      status: input.status === "canceled" ? "canceled" : "active",
+      ...(rolled ? { rendersUsed: 0 } : {}),
+    },
+  })
+  return { ok: true as const, granted: true, reset: rolled }
+}
+
+async function remember(stripeEventId: string, userId: string | null, kind: string) {
   try {
-    await prisma.creditEntry.create({
-      data: {
-        userId: input.userId,
-        delta: pack.credits,
-        reason: "pack_purchase",
-        stripeEventId: input.stripeEventId,
-        packId: pack.id,
-      },
-    })
-    return { ok: true as const, granted: true, credits: pack.credits }
+    await prisma.billingEvent.create({ data: { stripeEventId, userId, kind } })
+    return true
   } catch (error) {
-    if (isUnique(error)) return { ok: true as const, granted: false, credits: pack.credits }
+    if (isUnique(error)) return false
     throw error
   }
 }
 
-export async function grantDemoPack(input: { userId: string; packId: string }) {
-  if (process.env.STRIPE_SECRET_KEY) {
-    return { ok: false as const, message: "Stripe is configured. Use Checkout." }
-  }
-  const pack = getPack(input.packId)
-  if (!pack) return { ok: false as const, message: "Unknown pack" }
-  const prior = await prisma.creditEntry.count({
-    where: { userId: input.userId, reason: "demo_pack" },
-  })
-  if (prior >= 8) return { ok: false as const, message: "Demo pack limit reached on this account." }
-  await prisma.creditEntry.create({
+async function rollIfDue<T extends { id: string; status: string; currentPeriodEnd: Date; interval: string }>(sub: T) {
+  if (sub.status !== "active" || sub.currentPeriodEnd.getTime() > Date.now()) return sub
+  const start = new Date()
+  return prisma.subscription.update({
+    where: { id: sub.id },
     data: {
+      rendersUsed: 0,
+      currentPeriodStart: start,
+      currentPeriodEnd: addInterval(start, sub.interval),
+    },
+  }) as unknown as Promise<T>
+}
+
+export async function syncSubscription(input: {
+  userId: string
+  planId: string
+  interval: "month" | "year"
+  stripeCustomerId?: string | null
+  stripeSubscriptionId?: string | null
+  periodStart?: Date | null
+  periodEnd?: Date | null
+  status?: string
+  cancelAtPeriodEnd?: boolean
+}) {
+  const plan = getPlan(input.planId)
+  if (!plan) return { ok: false as const, message: "Unknown plan" }
+  const existing = await prisma.subscription.findUnique({ where: { userId: input.userId } })
+  const start = input.periodStart ?? existing?.currentPeriodStart ?? new Date()
+  const end = input.periodEnd ?? existing?.currentPeriodEnd ?? addInterval(start, input.interval)
+  const status = input.status === "canceled" ? "canceled" : input.status === "past_due" ? "past_due" : "active"
+  if (input.stripeCustomerId) {
+    await prisma.user.update({ where: { id: input.userId }, data: { stripeCustomerId: input.stripeCustomerId } })
+  }
+  await prisma.subscription.upsert({
+    where: { userId: input.userId },
+    create: {
       userId: input.userId,
-      delta: pack.credits,
-      reason: "demo_pack",
-      packId: pack.id,
-      stripeEventId: `demo:${input.userId}:${crypto.randomUUID()}`,
+      planId: plan.id,
+      interval: input.interval,
+      status,
+      stripeSubscriptionId: input.stripeSubscriptionId,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      rendersUsed: 0,
+      cancelAtPeriodEnd: Boolean(input.cancelAtPeriodEnd),
+      demo: false,
+    },
+    update: {
+      planId: plan.id,
+      interval: input.interval,
+      status,
+      stripeSubscriptionId: input.stripeSubscriptionId ?? undefined,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+      cancelAtPeriodEnd: Boolean(input.cancelAtPeriodEnd),
+      demo: false,
     },
   })
-  return { ok: true as const, granted: true, credits: pack.credits }
+  return { ok: true as const, planId: plan.id }
+}
+
+export async function markSubscriptionStatus(input: {
+  stripeSubscriptionId: string
+  status: string
+  cancelAtPeriodEnd?: boolean
+}) {
+  const status = input.status === "canceled" ? "canceled" : input.status === "past_due" ? "past_due" : "active"
+  await prisma.subscription.updateMany({
+    where: { stripeSubscriptionId: input.stripeSubscriptionId },
+    data: {
+      status,
+      cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? status === "canceled",
+    },
+  })
+}
+
+export function addInterval(start: Date, interval: string) {
+  const end = new Date(start)
+  if (interval === "year") end.setUTCFullYear(end.getUTCFullYear() + 1)
+  else end.setUTCMonth(end.getUTCMonth() + 1)
+  return end
 }
 
 function isUnique(error: unknown) {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002")
+}
+
+export function planFromMetadata(metadata: Record<string, string> | null | undefined): {
+  planId: ConsumerPlanId
+  interval: "month" | "year"
+} | null {
+  const plan = getPlan(metadata?.planId)
+  if (!plan) return null
+  const interval = metadata?.interval === "year" ? "year" : "month"
+  return { planId: plan.id, interval }
 }

@@ -1,0 +1,59 @@
+import fs from "fs"
+import { NextResponse } from "next/server"
+import sharp from "sharp"
+import { getActor } from "@/lib/actor"
+import { prisma } from "@/lib/db"
+import { rasterizeLogo } from "@/lib/logo-stamp"
+import { logoPath } from "@/lib/paths"
+import { fail, withDevice } from "@/lib/respond"
+import { JobError } from "@/lib/render-job"
+
+export const runtime = "nodejs"
+
+export async function POST(request: Request) {
+  const actor = await getActor()
+  try {
+    if (!actor.user) throw new JobError(401, "auth_required", "Sign in before uploading a logo.")
+    const form = await request.formData()
+    const file = form.get("file")
+    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG or SVG logo.")
+    if (file.size > 8 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 8 MB.")
+    const bytes = Buffer.from(await file.arrayBuffer())
+    const mime = file.type || (looksSvg(bytes) ? "image/svg+xml" : "image/png")
+    if (mime !== "image/png" && mime !== "image/svg+xml" && !looksSvg(bytes)) {
+      throw new JobError(400, "bad_logo", "Upload a PNG or SVG. Other formats are not accepted.")
+    }
+    let png: Buffer
+    try {
+      png = await rasterizeLogo(bytes, mime)
+    } catch (error) {
+      throw new JobError(400, "bad_logo", error instanceof Error ? error.message : "Could not read that logo.")
+    }
+    const meta = await sharp(png).metadata()
+    const row = await prisma.logoAsset.create({
+      data: {
+        deviceId: actor.deviceId,
+        userId: actor.user.id,
+        path: "pending",
+        mime: "image/png",
+        width: meta.width ?? 0,
+        height: meta.height ?? 0,
+      },
+    })
+    const path = logoPath(row.id)
+    fs.writeFileSync(path, png)
+    const saved = await prisma.logoAsset.update({ where: { id: row.id }, data: { path } })
+    return withDevice(
+      NextResponse.json({ id: saved.id, width: saved.width, height: saved.height }),
+      actor.deviceId,
+      actor.needsDeviceCookie,
+    )
+  } catch (error) {
+    return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
+  }
+}
+
+function looksSvg(bytes: Buffer) {
+  const head = bytes.subarray(0, 200).toString("utf8").trim().toLowerCase()
+  return head.startsWith("<svg") || head.includes("<svg")
+}

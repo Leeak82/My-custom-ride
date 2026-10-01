@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import type { CreditSnapshot } from "@/lib/dto"
+import { PLANS, money, type ConsumerPlanId } from "@/lib/plans"
 
 export function AccountPanel() {
   const params = useSearchParams()
@@ -13,7 +15,7 @@ export function AccountPanel() {
   const [message, setMessage] = useState("")
   const [session, setSession] = useState<{
     user: { email: string } | null
-    credits?: { paidCredits: number; freeRemaining: number }
+    credits?: CreditSnapshot
     google?: boolean
   } | null>(null)
 
@@ -32,7 +34,7 @@ export function AccountPanel() {
         body: JSON.stringify({ sessionId }),
       }).then(async (response) => {
         const body = await response.json()
-        setMessage(response.ok ? "Payment confirmed. Credits are on the account." : body.error?.message)
+        setMessage(response.ok ? "Checkout confirmed. The plan or top-up is on the account." : body.error?.message)
         await refresh()
       })
     }
@@ -66,17 +68,23 @@ export function AccountPanel() {
       {session?.user ? (
         <div className="rounded-2xl border p-4">
           <p>Signed in as {session.user.email}</p>
-          <p className="mt-1 text-sm text-[var(--muted-ink)]">
-            {session.credits?.freeRemaining ?? 0} free renders left on this device · {session.credits?.paidCredits ?? 0} paid credits
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-3 h-11"
-            onClick={() => void fetch("/api/auth/logout", { method: "POST" }).then(() => refresh())}
-          >
-            Sign out
-          </Button>
+          <AccountUsage credits={session.credits} />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => void openPortal(setMessage, refresh)}>
+              Manage billing
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => void fetch("/api/auth/logout", { method: "POST" }).then(() => refresh())}
+            >
+              Sign out
+            </Button>
+          </div>
+          {session.credits?.demoBilling ? (
+            <DemoPlans onDone={async (note) => { setMessage(note); await refresh() }} />
+          ) : null}
         </div>
       ) : (
         <form onSubmit={(event) => void sendLink(event)} className="grid gap-3">
@@ -100,4 +108,69 @@ export function AccountPanel() {
       ) : null}
     </div>
   )
+}
+
+function AccountUsage({ credits }: { credits?: CreditSnapshot }) {
+  if (!credits) return null
+  const plan = credits.planName
+    ? `${credits.planName}${credits.interval ? ` · ${credits.interval}` : ""} · ${credits.planRemaining} of ${credits.planAllowance} left this period`
+    : "No paid plan yet"
+  return (
+    <div className="mt-2 grid gap-1 text-sm text-[var(--muted-ink)]">
+      <p>{credits.introRemaining} of {credits.introAllowance} intro renders left. Those include every feature.</p>
+      <p>{plan}</p>
+      <p>{credits.topupRemaining} top-up renders. They do not renew.</p>
+      {credits.cancelAtPeriodEnd ? <p>This plan is set to cancel.</p> : null}
+      {credits.demoBilling ? <p>Billing on this server is a labeled demo until Stripe keys are set.</p> : null}
+    </div>
+  )
+}
+
+function DemoPlans({ onDone }: { onDone: (note: string) => Promise<void> }) {
+  async function choose(body: { planId?: string; interval?: string; packId?: string; cancel?: boolean }) {
+    const response = await fetch("/api/checkout/demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const payload = await response.json()
+    if (!response.ok) {
+      await onDone(payload.error?.message || "Demo billing failed")
+      return
+    }
+    await onDone(body.cancel ? "Demo plan canceled. No card was involved." : body.packId ? "Demo top-up added. No card was charged." : `Demo ${payload.planId} plan is active. No card was charged.`)
+  }
+  return (
+    <div className="mt-4 grid gap-2">
+      <p className="text-sm">Demo plans, because Stripe is not configured:</p>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(PLANS) as ConsumerPlanId[]).map((id) => (
+          <Button key={id} type="button" variant="outline" className="h-11" onClick={() => void choose({ planId: id, interval: "month" })}>
+            {PLANS[id].name} {money(PLANS[id].monthlyCents)}/mo
+          </Button>
+        ))}
+        <Button type="button" variant="outline" className="h-11" onClick={() => void choose({ packId: "topup_25" })}>
+          Top-up $4.99
+        </Button>
+        <Button type="button" variant="outline" className="h-11" onClick={() => void choose({ cancel: true })}>
+          Cancel demo plan
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+async function openPortal(setMessage: (value: string) => void, refresh: () => Promise<void>) {
+  const response = await fetch("/api/billing/portal", { method: "POST" })
+  const body = await response.json()
+  if (!response.ok) {
+    setMessage(body.error?.message || "Could not open billing")
+    return
+  }
+  if (body.url) {
+    window.location.href = body.url
+    return
+  }
+  setMessage(body.message || "Demo billing stays on this page.")
+  await refresh()
 }

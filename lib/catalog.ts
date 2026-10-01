@@ -17,10 +17,14 @@ export type CategoryId =
   | "levers"
   | "screen"
   | "tank"
+  | "paint"
+  | "decal"
+  | "fleet"
 export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
 export type Retailer = "carid" | "tirerack" | "metro" | "direct"
 export type PhotoKind = "exterior" | "interior"
 export type VehicleClass = "car" | "motorcycle"
+export type CatalogAudience = VehicleClass | "any"
 
 export type Product = {
   id: string
@@ -57,8 +61,8 @@ export type Category = {
   label: string
   kind: PhotoKind
   blurb: string
-  /** Defaults to car, so motorcycle tabs stay out of the car browser. */
-  audience?: VehicleClass
+  /** Defaults to car, so motorcycle tabs stay out of the car browser. "any" shows for both. */
+  audience?: CatalogAudience
 }
 
 export type Catalog = {
@@ -70,6 +74,13 @@ export type RenderOptions = {
   finish?: string
   size?: string
   film?: string
+  hex?: string
+  text?: string
+  placement?: string
+  company?: string
+  phone?: string
+  website?: string
+  logoId?: string
 }
 
 export const catalog = catalogJson as Catalog
@@ -102,6 +113,10 @@ export function validateCatalog(data: Catalog = catalog) {
     if (product.category === "interior" && product.phase !== 2) {
       errors.push(`${product.id} should stay marked phase 2`)
     }
+    if (product.category === "paint" && (!product.hex || !product.finishes?.length)) {
+      errors.push(`${product.id} needs a swatch and finishes`)
+    }
+    if (product.category === "decal" && !product.hex) errors.push(`${product.id} needs a swatch`)
     const audience = data.categories.find((category) => category.id === product.category)?.audience ?? "car"
     if (audience === "motorcycle") {
       if (!product.priceNote) errors.push(`${product.id} needs a published price note`)
@@ -144,14 +159,16 @@ export type VehicleQuery = {
   class?: VehicleClass
 }
 
-export function audienceOf(category: CategoryId): VehicleClass {
+export function audienceOf(category: CategoryId): CatalogAudience {
   return catalog.categories.find((item) => item.id === category)?.audience ?? "car"
 }
 
 export function productMatchesVehicle(product: Product, vehicle: VehicleQuery | null | undefined) {
   const audience = audienceOf(product.category)
-  if (vehicle?.class && audience !== vehicle.class) return false
-  if (!vehicle?.class && audience === "motorcycle") return false
+  if (audience !== "any") {
+    if (vehicle?.class && audience !== vehicle.class) return false
+    if (!vehicle?.class && audience === "motorcycle") return false
+  }
   if (!product.vehicles?.length) return true
   if (vehicle?.listed === false) return false
   if (!vehicle?.make) return false
@@ -190,7 +207,35 @@ export function photoKindFor(product: Product): PhotoKind {
   return product.category === "interior" ? "interior" : "exterior"
 }
 
+const PLACEMENTS = ["doors", "hood", "rear", "fleet"]
+
 export function normalizeOptions(product: Product, input: RenderOptions = {}): RenderOptions {
+  if (product.category === "paint") {
+    const finish =
+      input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0] || "gloss"
+    const hex = product.id === "paint-custom" ? cleanHex(input.hex) || product.hex || "#6B6E70" : product.hex
+    return { finish, hex }
+  }
+  if (product.category === "decal") {
+    return {
+      hex: cleanHex(input.hex) || product.hex || "#C8102E",
+      text: clip(input.text, 32),
+    }
+  }
+  if (product.category === "fleet") {
+    const placement = PLACEMENTS.includes(input.placement || "")
+      ? input.placement
+      : PLACEMENTS.includes(product.region)
+        ? product.region
+        : "doors"
+    return {
+      placement,
+      company: clip(input.company, 48),
+      phone: clip(input.phone, 24),
+      website: clip(input.website, 48),
+      logoId: input.logoId?.slice(0, 40) || undefined,
+    }
+  }
   if (product.category === "wheels") {
     const finish =
       input.finish && product.finishes?.includes(input.finish)
@@ -227,6 +272,10 @@ export function productTitle(product: Product) {
 export function optionLabel(product: Product, options: RenderOptions) {
   const parts: string[] = []
   if (options.finish) parts.push(options.finish)
+  if (options.hex && (product.category === "paint" || product.category === "decal")) parts.push(options.hex)
+  if (options.text) parts.push(options.text)
+  if (options.placement) parts.push(options.placement)
+  if (options.company) parts.push(options.company)
   if (options.size) parts.push(options.size)
   if (options.film) parts.push(options.film)
   if (typeof product.vlt === "number") parts.push(`${product.vlt}% VLT`)
@@ -235,4 +284,14 @@ export function optionLabel(product: Product, options: RenderOptions) {
     parts.push(`${sign}${product.inches} in`)
   }
   return parts.join(" · ")
+}
+
+function cleanHex(value: string | undefined) {
+  if (!value) return undefined
+  const match = value.trim().match(/^#?([0-9a-fA-F]{6})$/)
+  return match ? `#${match[1].toUpperCase()}` : undefined
+}
+
+function clip(value: string | undefined, max: number) {
+  return (value || "").replace(/[\r\n]/g, " ").trim().slice(0, max)
 }

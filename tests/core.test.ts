@@ -18,7 +18,7 @@ import { chooseProvider } from "@/lib/ai/providers"
 import { planHarness } from "@/lib/ai/harness"
 import { compositeMasked } from "@/lib/images"
 import { runEditPipeline } from "@/lib/ai/pipeline"
-import { chargeForRender, creditSnapshot, grantPack, paidBalance } from "@/lib/billing"
+import { chargeForRender, creditSnapshot, grantDemoPlan, grantTopup, resetPeriod } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { saveUpload, createRender } from "@/lib/render-job"
 import { validateLead as leadAgain } from "@/lib/leads"
@@ -313,25 +313,68 @@ async function carFixture() {
 }
 
 describe("credits ledger", () => {
-  it("gives three free renders, then a pack, once", async () => {
+  it("gives five intro renders, then a plan and a one-time top-up", async () => {
     const deviceId = crypto.randomUUID()
     await prisma.device.create({ data: { id: deviceId } })
     const user = await prisma.user.create({ data: { email: `ada-${deviceId}@example.com` } })
-    for (let i = 0; i < 3; i++) {
+    const unsigned = await chargeForRender({ deviceId, userId: null, demo: true })
+    expect(unsigned).toEqual({ source: "none", code: "auth_required" })
+    for (let i = 0; i < 5; i++) {
       const charge = await chargeForRender({ deviceId, userId: user.id, demo: true })
-      expect(charge.source).toBe("free")
+      expect(charge.source).toBe("intro")
+      if (charge.source === "intro") {
+        expect(charge.watermark).toBe(false)
+        expect(charge.variants).toBe(2)
+        expect(charge.logo).toBe(true)
+      }
     }
     const blocked = await chargeForRender({ deviceId, userId: user.id, demo: true })
-    expect(blocked.source).toBe("none")
-    const first = await grantPack({ userId: user.id, packId: "pack_25", stripeEventId: `checkout:cs_${deviceId}`, amountCents: 499 })
-    const second = await grantPack({ userId: user.id, packId: "pack_25", stripeEventId: `checkout:cs_${deviceId}`, amountCents: 499 })
+    expect(blocked).toEqual({ source: "none", code: "payment_required" })
+    const plan = await grantDemoPlan({ userId: user.id, planId: "driver", interval: "month" })
+    expect(plan.ok).toBe(true)
+    const driver = await chargeForRender({ deviceId, userId: user.id, demo: true })
+    expect(driver.source).toBe("plan")
+    if (driver.source === "plan") {
+      expect(driver.variants).toBe(1)
+      expect(driver.logo).toBe(false)
+      expect(driver.hd).toBe(false)
+    }
+    const snap = await creditSnapshot(deviceId, user.id)
+    expect(snap.planRemaining).toBe(99)
+    const eventId = `checkout:cs_${deviceId}`
+    const first = await grantTopup({ userId: user.id, stripeEventId: eventId, amountCents: 499 })
+    const second = await grantTopup({ userId: user.id, stripeEventId: eventId, amountCents: 499 })
     expect(first.ok && first.granted).toBe(true)
     expect(second.ok && second.granted).toBe(false)
-    expect(await paidBalance(user.id)).toBe(25)
-    const paid = await chargeForRender({ deviceId, userId: user.id, demo: true })
-    expect(paid.source).toBe("paid")
-    if (paid.source === "paid") expect(paid.watermark).toBe(false)
-    expect(await paidBalance(user.id)).toBe(24)
+    const refreshed = await prisma.user.findUnique({ where: { id: user.id } })
+    expect(refreshed?.topupRemaining).toBe(25)
+    await prisma.subscription.update({ where: { userId: user.id }, data: { rendersUsed: 100 } })
+    const extra = await chargeForRender({ deviceId, userId: user.id, demo: true })
+    expect(extra.source).toBe("topup")
+    if (extra.source === "topup") expect(extra.variants).toBe(1)
+    const sub = await prisma.subscription.findUnique({ where: { userId: user.id } })
+    const start = new Date("2026-01-01T00:00:00Z")
+    const end = new Date("2026-02-01T00:00:00Z")
+    await prisma.subscription.update({
+      where: { id: sub!.id },
+      data: { stripeSubscriptionId: `sub_${deviceId}`, rendersUsed: 10, currentPeriodStart: start, currentPeriodEnd: end },
+    })
+    const rolled = await resetPeriod({
+      stripeEventId: `in_${deviceId}`,
+      stripeSubscriptionId: `sub_${deviceId}`,
+      periodStart: new Date("2026-02-01T00:00:00Z"),
+      periodEnd: new Date("2026-03-01T00:00:00Z"),
+    })
+    expect(rolled.reset).toBe(true)
+    const again = await resetPeriod({
+      stripeEventId: `in_${deviceId}`,
+      stripeSubscriptionId: `sub_${deviceId}`,
+      periodStart: new Date("2026-03-01T00:00:00Z"),
+      periodEnd: new Date("2026-04-01T00:00:00Z"),
+    })
+    expect(again.granted).toBe(false)
+    const after = await prisma.subscription.findUnique({ where: { userId: user.id } })
+    expect(after?.rendersUsed).toBe(0)
   })
 
   it("renders in demo mode and stores a lead", async () => {
@@ -342,29 +385,40 @@ describe("credits ledger", () => {
     })
       .jpeg()
       .toBuffer()
+    const user = await prisma.user.create({ data: { email: `render-${deviceId}@example.com` } })
     const upload = await saveUpload({
       deviceId,
-      userId: null,
+      userId: user.id,
       bytes: image,
       mime: "image/jpeg",
       kind: "exterior",
       ip: `test-${deviceId}`,
     })
+    await expect(
+      createRender({
+        deviceId,
+        userId: null,
+        uploadId: upload.id,
+        productId: "enkei-rpf1",
+        options: { finish: "Gold", size: "17x9" },
+        ip: `anon-${deviceId}`,
+      }),
+    ).rejects.toMatchObject({ status: 401, code: "auth_required" })
     const result = await createRender({
       deviceId,
-      userId: null,
+      userId: user.id,
       uploadId: upload.id,
       productId: "enkei-rpf1",
       options: { finish: "Gold", size: "17x9" },
       ip: `test-render-${deviceId}`,
     })
     expect(result.render.demo).toBe(true)
-    expect(result.render.watermarked).toBe(true)
+    expect(result.render.watermarked).toBe(false)
     expect(result.variants).toHaveLength(2)
     expect(result.variants[0].id).not.toBe(result.variants[1].id)
     expect(fs.existsSync(result.render.imageUrl)).toBe(false)
-    const credits = await creditSnapshot(deviceId, null)
-    expect(credits.freeRemaining).toBe(2)
+    const credits = await creditSnapshot(deviceId, user.id)
+    expect(credits.introRemaining).toBe(4)
     const lead = validateLead({
       name: "North",
       phone: "512-555-0199",

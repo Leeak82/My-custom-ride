@@ -1,6 +1,7 @@
 import fs from "fs"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
+import { decorateDisplay } from "@/lib/images"
 import { prisma } from "@/lib/db"
 
 export const runtime = "nodejs"
@@ -25,7 +26,13 @@ export async function GET(
   if (!owns && !shared && !childShare) {
     return NextResponse.json({ error: { code: "private", message: "This render is private." } }, { status: 404 })
   }
-  const file = fs.readFileSync(row.displayPath)
+  const sharedView = Boolean(shared || childShare)
+  const file = sharedView
+    ? await decorateDisplay(fs.readFileSync(fs.existsSync(row.imagePath) ? row.imagePath : row.displayPath), {
+        watermark: true,
+        demo: row.demo,
+      })
+    : fs.readFileSync(row.displayPath)
   const headers = new Headers({
     "Content-Type": "image/jpeg",
     "Cache-Control": "private, max-age=3600",

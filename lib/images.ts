@@ -1,9 +1,7 @@
 import sharp, { type OverlayOptions } from "sharp"
 import type { EditMask } from "@/lib/mask"
 
-const MAX_EDGE = 1600
-
-export async function normalizePhoto(bytes: Buffer) {
+export async function normalizePhoto(bytes: Buffer, maxEdge = 1600) {
   const pipeline = sharp(bytes, { failOn: "none" }).rotate()
   const meta = await pipeline.metadata()
   if (!meta.width || !meta.height) {
@@ -17,8 +15,8 @@ export async function normalizePhoto(bytes: Buffer) {
   }
   const jpeg = await pipeline
     .resize({
-      width: MAX_EDGE,
-      height: MAX_EDGE,
+      width: maxEdge,
+      height: maxEdge,
       fit: "inside",
       withoutEnlargement: true,
     })

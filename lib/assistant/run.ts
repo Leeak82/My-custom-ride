@@ -119,7 +119,7 @@ async function* openaiAssistant(
     "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",
-    vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}${vehicle.class === "motorcycle" ? " (motorcycle, same credit as a car)" : ""}${vehicle.listed === false ? " (typed in, not from NHTSA; do not claim fitment badges or model-specific parts)" : ""}.` : "No vehicle is confirmed yet.",
+    vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}${vehicle.class === "motorcycle" ? " (motorcycle, same plan as a car, no extra fee)" : ""}${vehicle.listed === false ? " (typed in, not from NHTSA; do not claim fitment badges or model-specific parts)" : ""}.` : "No vehicle is confirmed yet.",
     zip ? `ZIP: ${zip}.` : "No ZIP yet.",
   ].join(" ")
   const convo: Record<string, unknown>[] = [

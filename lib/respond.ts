@@ -18,7 +18,7 @@ export async function fail(error: unknown, deviceId?: string, userId?: string | 
     const payload: Record<string, unknown> = {
       error: { code: error.code, message: error.message },
     }
-    if (deviceId && (error.code === "payment_required" || error.code === "free_paused")) {
+    if (deviceId && (error.code === "payment_required" || error.code === "auth_required" || error.code === "plan_required")) {
       payload.credits = await creditSnapshot(deviceId, userId ?? null)
     }
     return NextResponse.json(payload, { status: error.status })

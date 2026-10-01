@@ -37,6 +37,7 @@ export function buildEditPrompt(input: {
   stricter?: boolean
   masked?: boolean
   reference?: boolean
+  logoReference?: boolean
   leak?: boolean
 }) {
   const { product, options } = input
@@ -56,6 +57,32 @@ export function buildEditPrompt(input: {
       `The wheel face is: ${product.visual}.`,
       "Keep the same tire position in the arches, the same camber, and the visible brake hardware.",
       "Do not change paint, wrap, glass, lights, stance, or the background.",
+    )
+  } else if (product.category === "paint") {
+    lines.push(
+      `Respray only the painted body panels in ${title}${options.finish ? `, ${options.finish} finish` : ""}.`,
+      `Target color ${options.hex || product.hex || "the chosen swatch"} is a screen swatch, not a flat fill.`,
+      finishLine(options.finish),
+      "Preserve the photograph's reflections, highlight shapes, sun direction, and shadows. The new color must follow the existing lighting.",
+      "Do not recolor glass, lights, wheels, tires, trim, badges, or the license plate.",
+      "This is a respray. Do not add film edges, seams, or a vinyl texture.",
+    )
+  } else if (product.category === "decal") {
+    const lettering = options.text?.trim()
+    lines.push(
+      `Add only this decal: ${title}. Place it on the ${regionName(product.region)} and nowhere else.`,
+      `Use color ${options.hex || product.hex || "the chosen color"}.`,
+      lettering ? `The lettering is exactly: "${lettering}". Do not invent other words.` : "Do not add lettering.",
+      product.visual,
+      "Keep the panel's reflections and lighting. Do not respray the vehicle.",
+    )
+  } else if (product.category === "fleet") {
+    lines.push(
+      `Prepare the ${regionName(product.region)} for a logo that will be applied after this edit.`,
+      "Do not draw a logo, wordmark, phone number, or website. Leave that panel clean and lit.",
+      "Keep the photograph's reflections, highlight shapes, and shadows.",
+      "Do not change wheels, glass, lights, badges, or the license plate.",
+      product.visual,
     )
   } else if (product.category === "wrap") {
     lines.push(
@@ -165,7 +192,11 @@ export function buildEditPrompt(input: {
     )
   }
 
-  if (input.reference) {
+  if (input.logoReference) {
+    lines.push(
+      "A logo file is attached as a placement reference only. Do not redraw the logo or any company text.",
+    )
+  } else if (input.reference) {
     lines.push(
       "A reference image of the catalog part is attached. Match its spoke count and face design.",
       "Use the finish named in this prompt. Do not copy the reference background, crop, or lighting.",
@@ -189,4 +220,26 @@ export function buildEditPrompt(input: {
   }
 
   return lines.join(" ")
+}
+
+function regionName(region: string) {
+  const names: Record<string, string> = {
+    stripes: "center stripe",
+    hood: "hood",
+    doors: "doors",
+    quarter: "rear quarter",
+    rear: "rear panel",
+    fleet: "body",
+    paint: "painted body",
+  }
+  return names[region] || region
+}
+
+function finishLine(finish?: string) {
+  if (finish === "metallic") return "Metallic finish: show flake inside the existing highlights."
+  if (finish === "pearl") return "Pearl finish: a slight color shift inside the existing highlights."
+  if (finish === "matte") return "Matte finish: low sheen, but reflections remain as soft shapes in the same places."
+  if (finish === "chameleon") return "Chameleon, color-shift finish: the hue changes between facing and glancing angles. The lighting stays."
+  if (finish === "candy") return "Candy finish: a transparent color over a metallic base. Reflections stay sharp."
+  return "Gloss finish: keep sharp reflections in the same places."
 }

@@ -53,7 +53,7 @@ export function StudioApp({
   const [demo, setDemo] = useState(true)
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
-  const [paywall, setPaywall] = useState(false)
+  const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
   const [partsOpen, setPartsOpen] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
   const [compare, setCompare] = useState<string[]>([])
@@ -75,7 +75,7 @@ export function StudioApp({
 
   useEffect(() => {
     if (vehicle?.class === "motorcycle") {
-      if (audienceOf(category) !== "motorcycle") {
+      if (audienceOf(category) === "car") {
         setCategory("exhaust")
         setKind("exterior")
         setProduct(null)
@@ -185,7 +185,8 @@ export function StudioApp({
     setBusy(null)
     if (body.credits) setCredits(body.credits)
     if (!response.ok) {
-      if (body.error?.code === "payment_required" || body.error?.code === "free_paused") setPaywall(true)
+      if (body.error?.code === "auth_required") setPaywall("auth")
+      if (body.error?.code === "payment_required" || body.error?.code === "plan_required") setPaywall("pay")
       setError(body.error?.message || "Render failed")
       return
     }
@@ -208,7 +209,7 @@ export function StudioApp({
     const year = Number(value.year)
     const nextClass = value.vehicleClass || vehicle?.class || "car"
     const nextCategory = nextClass === "motorcycle"
-      ? (audienceOf(category) === "motorcycle" ? category : "exhaust")
+      ? (audienceOf(category) === "car" ? "exhaust" : category)
       : value.kind === "interior"
         ? "interior"
         : audienceOf(category) === "motorcycle"
@@ -265,10 +266,17 @@ export function StudioApp({
   }
 
   const creditLabel = credits
-    ? credits.freeRemaining > 0
-      ? `${credits.freeRemaining} free`
-      : `${credits.paidCredits} credits`
+    ? !credits.signedIn
+      ? "Sign in"
+      : credits.introRemaining > 0
+        ? `${credits.introRemaining} of ${credits.introAllowance} intro`
+        : credits.planName
+          ? `${credits.planName} · ${credits.planRemaining + credits.topupRemaining} left`
+          : credits.topupRemaining > 0
+            ? `${credits.topupRemaining} top-up`
+            : "Subscribe"
     : "…"
+  const making = credits?.variants === 1 ? "Rendering…" : "Making two versions…"
 
   return (
     <div className="dark min-h-dvh bg-background text-foreground" style={shop ? ({ ["--shop" as string]: shop.accent } as React.CSSProperties) : undefined}>
@@ -383,7 +391,7 @@ export function StudioApp({
                       <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
                     </button>
                   ))}
-                  <p className="col-span-2 text-xs text-muted-foreground">Two versions, one credit. Results vary — keep the better one.</p>
+                  <p className="col-span-2 text-xs text-muted-foreground">Two versions. Results vary — keep the better one.</p>
                 </div>
               ) : null}
               {detection ? (
@@ -444,13 +452,18 @@ export function StudioApp({
                     Download
                   </a>
                 ) : null}
+                {active?.category === "fleet" ? (
+                  <a className="inline-flex h-11 items-center underline" href={`/api/renders/${active.id}/proof`}>
+                    Proof PDF
+                  </a>
+                ) : null}
               </div>
               {shareUrl ? <p className="text-sm break-all">Link copied. {shareUrl}</p> : null}
-              {active?.demo ? <p className="text-xs text-muted-foreground">Watermarked demo preview. A real key removes the demo badge; free renders keep the CAR-MODz mark.</p> : null}
+              {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still carries the CAR-MODz mark.</p> : null}
               {active && !active.demo ? (
                 <p className="text-xs text-muted-foreground">
                   {active.model} · est. ${active.costUsd.toFixed(3)} · QA inside {active.qa.inside.toFixed(1)}
-                  {active.watermarked ? " · watermarked free render" : " · clean credit render"}
+                  {" · saved without a watermark. Shared links still carry the CAR-MODz mark."}
                 </p>
               ) : null}
             </motion.div>
@@ -458,14 +471,14 @@ export function StudioApp({
           {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
           <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
             <p className="text-sm text-muted-foreground" role="status">
-              {busy === "render" ? "Making two versions…" : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+              {busy === "render" ? making : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
             </p>
             <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
               {busy === "render" ? "Rendering…" : "Render this part"}
             </Button>
           </div>
           <p className="mt-3 text-sm text-muted-foreground lg:hidden" role="status">
-            {busy === "render" ? "Making two versions…" : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+            {busy === "render" ? making : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
           </p>
         </main>
         <aside className="hidden gap-4 px-4 lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
@@ -524,17 +537,19 @@ export function StudioApp({
           </div>
         </SheetContent>
       </Sheet>
-      <Dialog open={paywall} onOpenChange={setPaywall}>
+      <Dialog open={paywall !== null} onOpenChange={(open) => setPaywall(open ? paywall : null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Free renders are used</DialogTitle>
+            <DialogTitle>{paywall === "auth" ? "Sign in to render" : "Choose a plan"}</DialogTitle>
             <DialogDescription>
-              This device has used its 3 free renders. Packs are a one-time payment, not a weekly plan. Sign in to buy.
+              {paywall === "auth"
+                ? "The first five renders after sign-in include every feature. The saved file is not watermarked. A shared link still carries the CAR-MODz mark."
+                : "Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use. Annual is about two months free. A $4.99 top-up adds 25 renders."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
-            <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Sign in</Link>
-            <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See packs</Link>
+            <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Account</Link>
+            <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See plans</Link>
           </div>
         </DialogContent>
       </Dialog>
@@ -547,7 +562,7 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (!product && vehicle?.class === "motorcycle") return "motorcycle"
   if (product?.category === "interior") return "interior"
   if (product?.category === "tint") return "tint"
-  if (product?.category === "wrap" || product?.category === "bodykit") return "wrap"
+  if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
 

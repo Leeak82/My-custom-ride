@@ -65,7 +65,8 @@ export function ProductBrowser({
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
   const categories = catalog.categories.filter((item) => {
-    if ((item.audience ?? "car") !== audience) return false
+    const itemAudience = item.audience ?? "car"
+    if (itemAudience !== "any" && itemAudience !== audience) return false
     if (item.kind !== kind) return false
     if (!allowed?.length) return true
     return allowed.includes(item.id)
@@ -110,7 +111,7 @@ export function ProductBrowser({
       </p>
       {unlisted ? (
         <p className="shrink-0 text-sm text-muted-foreground">
-          This year, make, and model were typed in, not chosen from NHTSA. Fitment badges and parts sold for one model stay hidden. The render still uses your photo. One credit still makes two versions.
+          This year, make, and model were typed in, not chosen from NHTSA. Fitment badges and parts sold for one model stay hidden. The render still uses your photo.
         </p>
       ) : null}
       {audience === "motorcycle" && !categories.length ? (
@@ -202,7 +203,7 @@ export function ProductBrowser({
           )
         })}
       </div>
-      {product && (product.finishes?.length || product.sizes?.length || product.films?.length) ? (
+      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint") ? (
         <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
           {product.finishes?.length ? (
@@ -241,11 +242,53 @@ export function ProductBrowser({
               </select>
             </label>
           ) : null}
+          {product.category === "paint" && product.id === "paint-custom" ? (
+            <label className="grid gap-1 text-sm">
+              Screen color
+              <input
+                type="color"
+                aria-label="Screen color"
+                className="h-11 w-full rounded-lg border bg-background"
+                value={options.hex || product.hex || "#6B6E70"}
+                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+              />
+              <span className="text-xs text-muted-foreground">No OEM code. This is a screen color, not a formula.</span>
+            </label>
+          ) : null}
+          {product.category === "paint" && product.code ? (
+            <p className="text-xs text-muted-foreground">Code {product.code}. The swatch is a screen color, not the formula.</p>
+          ) : null}
+          {product.category === "decal" ? (
+            <>
+              <label className="grid gap-1 text-sm">
+                Decal color
+                <input
+                  type="color"
+                  aria-label="Decal color"
+                  className="h-11 w-full rounded-lg border bg-background"
+                  value={options.hex || product.hex || "#C8102E"}
+                  onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Text
+                <input
+                  maxLength={32}
+                  aria-label="Decal text"
+                  className="h-11 rounded-lg border bg-background px-3"
+                  value={options.text || ""}
+                  placeholder="Optional lettering"
+                  onChange={(event) => onOptions({ ...options, text: event.target.value })}
+                />
+              </label>
+            </>
+          ) : null}
         </fieldset>
       ) : null}
+      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
       {audience === "motorcycle" ? (
         <p className="shrink-0 text-xs text-muted-foreground">
-          Motorcycle edits use the same credit as a car: one credit, two versions. Bolt-pattern badges stay hidden.
+          Motorcycle edits use the same plan as a car. Bolt-pattern badges stay hidden.
         </p>
       ) : unlisted ? null : (
         <p className="shrink-0 text-xs text-muted-foreground">
@@ -285,6 +328,59 @@ export function PresetStrip({
         />
       ))}
     </div>
+  )
+}
+
+function FleetFields({
+  options,
+  onOptions,
+}: {
+  options: RenderOptions
+  onOptions: (options: RenderOptions) => void
+}) {
+  const [note, setNote] = useState("")
+  async function upload(file: File) {
+    setNote("")
+    const body = new FormData()
+    body.set("file", file)
+    const response = await fetch("/api/logo", { method: "POST", body })
+    const payload = await response.json()
+    if (!response.ok) {
+      setNote(payload.error?.message || "Logo upload failed")
+      return
+    }
+    onOptions({ ...options, logoId: payload.id })
+    setNote("Logo uploaded. It is stamped from the file, not redrawn.")
+  }
+  return (
+    <fieldset className="grid shrink-0 gap-3 border-t pt-3">
+      <legend className="text-sm">Fleet logo</legend>
+      <label className="grid gap-1 text-sm">
+        Logo PNG or SVG
+        <input
+          type="file"
+          accept="image/png,image/svg+xml,.png,.svg"
+          className="text-sm"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void upload(file)
+          }}
+        />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Company
+        <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Phone
+        <input className="h-11 rounded-lg border bg-background px-3" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Website
+        <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} />
+      </label>
+      {note ? <p className="text-xs text-muted-foreground" role="status">{note}</p> : null}
+    </fieldset>
   )
 }
 

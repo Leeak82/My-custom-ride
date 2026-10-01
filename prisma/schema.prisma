@@ -8,14 +8,19 @@ datasource db {
 }
 
 model User {
-  id        String        @id @default(cuid())
-  email     String        @unique
-  name      String?
-  googleSub String?       @unique
-  createdAt DateTime      @default(now())
-  devices   Device[]
-  renders   Render[]
-  ledger    CreditEntry[]
+  id               String        @id @default(cuid())
+  email            String        @unique
+  name             String?
+  googleSub        String?       @unique
+  introUsed        Int           @default(0)
+  topupRemaining   Int           @default(0)
+  stripeCustomerId String?
+  createdAt        DateTime      @default(now())
+  devices          Device[]
+  renders          Render[]
+  ledger           CreditEntry[]
+  subscription     Subscription?
+  logos            LogoAsset[]
 }
 
 model Device {
@@ -79,11 +84,49 @@ model Render {
   shopSlug       String?
   carLabel       String?
   photoKind      String
+  entitlement    String   @default("intro")
+  commercial     Boolean  @default(false)
   createdAt      DateTime @default(now())
   leads          Lead[]
 
   @@index([deviceId, createdAt])
   @@index([userId])
+}
+
+model Subscription {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id])
+  planId               String
+  interval             String
+  status               String
+  stripeSubscriptionId String?  @unique
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  rendersUsed          Int      @default(0)
+  cancelAtPeriodEnd    Boolean  @default(false)
+  demo                 Boolean  @default(false)
+  updatedAt            DateTime @updatedAt
+}
+
+model BillingEvent {
+  id            String   @id @default(cuid())
+  stripeEventId String   @unique
+  userId        String?
+  kind          String
+  createdAt     DateTime @default(now())
+}
+
+model LogoAsset {
+  id        String   @id @default(cuid())
+  deviceId  String
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  path      String
+  mime      String
+  width     Int
+  height    Int
+  createdAt DateTime @default(now())
 }
 
 model CreditEntry {

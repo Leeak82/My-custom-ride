@@ -2,7 +2,7 @@
 
 Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, or a lift/lower preset. Interior parts (seat covers, steering wheels, ambient light) are in the catalog and need a cabin photo.
 
-Three renders are free on a device, with no account and no card. After that, credit packs are $4.99 for 25 and $12.99 for 80. There is no weekly subscription.
+Sign in for five renders with every feature. The saved file is not watermarked; a shared link still carries the CAR-MODz mark. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
 Without image or Stripe keys the app still runs end to end in a clearly labeled demo mode. Demo edits are simulated (color, darkening, drawn wheels, a ride-height shift). They are not model output.
 
@@ -26,12 +26,12 @@ npm start
 
 ## What to try
 
-1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser downscales to 1600px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass.
+1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser keeps the long edge at 2560px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass. Driver renders use a 1600px long edge. Pro, Business, and the five intro renders keep 2560.
 2. Pick a wheel, wrap, tint, or stance preset and render. Drag the before/after slider.
 3. Stack another part on that result, or pin two or three looks and compare them.
 4. Open Get this look for affiliate search links and the shop quote form.
 5. On Account, request a magic link. In development the link comes back in the response and on the page.
-6. On Pricing, buy a pack. With no Stripe keys this grants demo credits (capped, labeled). With test keys it opens Stripe Checkout.
+6. On Pricing, start Driver, Pro, or Business, or buy the $4.99 top-up. With no Stripe keys this starts a labeled demo plan. With test keys it opens Stripe Checkout. Cancel and upgrade use the Customer Portal once Stripe has a customer.
 
 Shop page: http://127.0.0.1:43123/shop/northline  
 Embed: http://127.0.0.1:43123/embed/northline  
@@ -50,7 +50,7 @@ See `.env.example`. The important ones:
 | `OPENAI_API_KEY` | Image edits. Default model is `gpt-image-2.5-sunburst`. Set `OPENAI_IMAGE_MODEL` to override. |
 | `GEMINI_API_KEY` | `gemini-3.1-flash-image`. `GOOGLE_API_KEY` works too. |
 | `FAL_KEY` or `REPLICATE_API_TOKEN` | FLUX.1 Kontext Pro. |
-| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout. Leave blank for the demo grant. |
+| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout subscriptions. Leave blank for the labeled demo plan. |
 | `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
 | `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
@@ -62,7 +62,7 @@ See `.env.example`. The important ones:
 
 Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, calls the provider, then composites. Live providers use change-gated compositing: the model output is kept only where it actually differs from the original, holes inside that changed region are filled, and every other pixel is restored from the photo. Demo mode still composites with the detected mask so the preview stays local to the part. SegFormer masks are not sent to the model. Set `OPENAI_SEND_MASK=1` to opt back in. `COMPOSITE_MODE=changed` forces change-gated compositing; `COMPOSITE_MODE=mask` forces the mask path.
 
-Each click makes two versions and charges one credit. If the second call fails, the first is kept and the credit stays spent. A head-on photo warns before a wheel swap, because the face is barely visible.
+Pro, Business, and the five intro renders make two versions and spend one render. Driver makes one version. If the second call fails, the first is kept and the render stays spent. A head-on photo warns before a wheel swap, because the face is barely visible. Priority renders are served first inside this process; there is no remote queue.
 
 Part detection still runs locally (`Xenova/segformer-b0-finetuned-ade-512-512` via transformers.js) for QA drift, not for the model request. Set `SEGMENT_MODEL=0` to skip the download and use the color pass. A flat photo, or a failed model load, falls back to a geometric region. Fitment is not checked.
 
@@ -107,7 +107,7 @@ npm run eval:budget -- jobs.json evals/out/budget
 1. Put `sk_test_...` in `STRIPE_SECRET_KEY`.
 2. `stripe listen --forward-to localhost:43123/api/stripe/webhook`
 3. Put the CLI’s `whsec_...` in `STRIPE_WEBHOOK_SECRET`.
-4. Buy a pack. Checkout Sessions use an idempotency key. The webhook and the success page both grant credits, and a unique `stripeEventId` makes the second grant a no-op. The paid amount must match the pack.
+4. Subscribe or buy the top-up. Checkout Sessions use an idempotency key. The webhook and the success page both record the same `stripeEventId`, so the second write is a no-op. `invoice.paid` resets the monthly allowance when the period moves forward. `STRIPE_SHOP_PRICE_ID` is the separate shop price. Leave it blank; no shop price is invented.
 
 ## Shop mode
 
@@ -118,7 +118,7 @@ npm run eval:budget -- jobs.json evals/out/budget
 <script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="car-modz-shop"></script>
 ```
 
-Shop billing is not implemented.
+Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file does not list a shop price.
 
 ## Deploy on Render
 
@@ -128,7 +128,7 @@ Shop billing is not implemented.
 
 - [ ] Set `SESSION_SECRET`, `APP_URL`, and a Postgres `DATABASE_URL`.
 - [ ] Add `OPENAI_API_KEY` (or FLUX / Gemini) and run the A/B harness on a few real cars before turning demo off.
-- [ ] Stripe test purchase, then live keys. Confirm the webhook grants credits once.
+- [ ] Stripe test subscription, then live keys. Confirm the webhook records the plan once and `invoice.paid` resets the period.
 - [ ] Resend (or another sender) for magic links. Confirm Google redirect URIs if you enable Google.
 - [ ] Replace affiliate placeholder IDs.
 - [ ] Replace the seeded shop, set `SHOP_INBOX_KEY`, and decide who receives leads.
@@ -139,9 +139,9 @@ Shop billing is not implemented.
 
 The studio can start from a photo or from a year, make, and model. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stock photos exist for sedan, coupe, pickup, and two motorcycle stand-ins. The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Both are Wikimedia Commons files, and the screen says they are stand-ins.
 
-"My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same credit. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
+"My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same plan. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
 
-Motorcycle parts use the same credit as a car: one credit, two versions. The catalog is limited to products with a live price from the maker or a retailer: Akrapovič, Yoshimura, and Two Brothers exhausts (full systems are labeled as full systems; the Harley Comp-S is the slip-on), a Performance Machine touring wheel, a Factory Effex graphics kit, Custom Dynamics LED inserts, Saddlemen and Corbin seats, Renthal bars, Rox risers, an ASV lever, a Puig windscreen, a Hotbodies R6 undertail, and a TechSpec tank pad. Each row stores the page the price came from. A full replacement fairing was not added. Bolt-pattern badges stay off for motorcycles. Live edits still use change-gated compositing; demo mode tints only the part band and is labeled a preview.
+Motorcycle parts use the same plan as a car, with no extra fee. The catalog is limited to products with a live price from the maker or a retailer: Akrapovič, Yoshimura, and Two Brothers exhausts (full systems are labeled as full systems; the Harley Comp-S is the slip-on), a Performance Machine touring wheel, a Factory Effex graphics kit, Custom Dynamics LED inserts, Saddlemen and Corbin seats, Renthal bars, Rox risers, an ASV lever, a Puig windscreen, a Hotbodies R6 undertail, and a TechSpec tank pad. Each row stores the page the price came from. A full replacement fairing was not added. Bolt-pattern badges stay off for motorcycles. Live edits still use change-gated compositing; demo mode tints only the part band and is labeled a preview.
 
 An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_VISION_MODEL` overrides it). That call can mark the photo as a car or a motorcycle. Without a key, or if that call fails, a local guess covers interior versus exterior and the angle only. It does not guess that a photo is a motorcycle. Make, model, and year stay blank until you type them. Confirming the vehicle filters model-specific parts. A head-on photo still warns before a wheel swap.
 
@@ -155,10 +155,11 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 
 - Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.
 - SegFormer masks on real cars were wrong often enough (wheels missed, glass on walls, people inside a wrap) that they are not sent to the model. Change-gated compositing keeps a pixel from the model only where the photo actually changed.
-- Two versions of the same edit can still disagree. The studio shows both so you can keep the better one.
+- Two versions of the same edit can still disagree. Pro, Business, and the intro renders show both so you can keep the better one. Driver shows one.
 - No bolt-pattern, offset, or brake-clearance check.
 - Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
 - Prices in the catalog are approximate notes, not quotes.
 - Interior is catalogued and rendered from a cabin photo. It is marked phase 2 in the catalog file.
 - Google sign-in and real email delivery stay off until their keys exist.
-- Shop billing is off. The inbox is a simple table, not a CRM.
+- Shop Checkout stays off until `STRIPE_SHOP_PRICE_ID` is set. The inbox is a simple table, not a CRM.
+- Paint codes in the catalog are the ones body shops publish for Nardo Grey (LY7C), Porsche Chalk (M9A / 3H), Renault Liquid Yellow (TEJ37), and Honda Championship White (NH-0). Swatches are screen colors, not formulas. Decals and fleet marks are previews, not retail products.

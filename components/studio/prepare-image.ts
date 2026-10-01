@@ -1,7 +1,7 @@
 import { MAX_UPLOAD_BYTES, validateUploadMeta } from "@/lib/uploads"
 import { readJpegOrientation } from "@/lib/exif"
 
-const MAX_EDGE = 1600
+const MAX_EDGE = 2560
 
 export async function prepareUpload(file: File) {
   const mime = file.type || mimeFromName(file.name)

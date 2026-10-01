@@ -19,6 +19,8 @@ import { hitRateLimit } from "@/lib/rate-limit"
 import { normalizePhoto } from "@/lib/images"
 import { looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
+import { HD_EDGE } from "@/lib/plans"
+import { withRenderSlot } from "@/lib/render-slot"
 
 export class JobError extends Error {
   constructor(
@@ -45,7 +47,7 @@ export async function saveUpload(input: {
   }
   let normalized
   try {
-    normalized = await normalizePhoto(input.bytes)
+    normalized = await normalizePhoto(input.bytes, HD_EDGE)
   } catch (error) {
     throw new JobError(400, "bad_upload", error instanceof Error ? error.message : "Could not read that photo.")
   }
@@ -126,6 +128,25 @@ export async function createRender(input: {
   if (!choice.ready) {
     throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
   }
+  if (!input.userId) {
+    throw new JobError(
+      401,
+      "auth_required",
+      "Sign in to render. The first five renders include every feature, and the saved file is not watermarked.",
+    )
+  }
+
+  const options = normalizeOptions(product, input.options)
+  if (product.category === "fleet") {
+    const snap = await creditSnapshot(input.deviceId, input.userId)
+    if (!snap.logo) {
+      throw new JobError(
+        403,
+        "plan_required",
+        "Logo and fleet wraps are included with Business and with the five renders after sign-in.",
+      )
+    }
+  }
 
   const charge = await chargeForRender({
     deviceId: input.deviceId,
@@ -134,22 +155,49 @@ export async function createRender(input: {
   })
   if (charge.source === "none") {
     throw new JobError(
-      charge.code === "free_paused" ? 429 : 402,
+      charge.code === "auth_required" ? 401 : 402,
       charge.code,
-      charge.code === "free_paused"
-        ? "Free renders are paused for the day so this stays affordable. Packs still work."
-        : "The 3 free renders on this device are used. A pack keeps going, with no weekly plan.",
+      charge.code === "auth_required"
+        ? "Sign in to render. The first five renders include every feature, and the saved file is not watermarked."
+        : "Those five renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
+    )
+  }
+  const entitled = charge
+  if (product.category === "fleet" && !entitled.logo) {
+    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+    throw new JobError(
+      403,
+      "plan_required",
+      "Logo and fleet wraps are included with Business and with the five renders after sign-in.",
     )
   }
 
-  const options = normalizeOptions(product, input.options)
+  let logo: { png: Buffer; placement: string; lines: string[] } | undefined
+  if (product.category === "fleet") {
+    if (!options.logoId) {
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+      throw new JobError(400, "missing_logo", "Upload a PNG or SVG logo first.")
+    }
+    const asset = await prisma.logoAsset.findFirst({
+      where: { id: options.logoId, deviceId: input.deviceId },
+    })
+    if (!asset || !fs.existsSync(asset.path)) {
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+      throw new JobError(404, "missing_logo", "Upload the logo again.")
+    }
+    logo = {
+      png: fs.readFileSync(asset.path),
+      placement: options.placement || "doors",
+      lines: [options.company, options.phone, options.website].filter((line): line is string => Boolean(line)),
+    }
+  }
   const prior = parent ? await chainLabels(parent.id) : []
   const photo = upload
   const part = product
-  const watermark = charge.watermark
+  const watermark = entitled.watermark
   const source = fs.readFileSync(parent ? parent.imagePath : photo.path)
   const started = Date.now()
-  const variantCount = 2
+  const variantCount = entitled.variants
 
   async function persistOne() {
     const result = await runEditPipeline({
@@ -158,6 +206,8 @@ export async function createRender(input: {
       options,
       priorLabels: prior,
       watermark,
+      maxEdge: entitled.hd ? HD_EDGE : undefined,
+      logo,
     })
     const row = await prisma.render.create({
       data: {
@@ -180,6 +230,8 @@ export async function createRender(input: {
         watermarked: watermark,
         imagePath: "pending",
         displayPath: "pending",
+        entitlement: entitled.source,
+        commercial: entitled.commercial,
         shopSlug: input.shopSlug,
         carLabel: input.carLabel?.slice(0, 80) || null,
         photoKind: photo.kind,
@@ -210,22 +262,25 @@ export async function createRender(input: {
   }
 
   try {
-    const first = await persistOne()
-    const saved = [first]
-    for (let i = 1; i < variantCount; i++) {
-      try {
-        saved.push(await persistOne())
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            event: "variant_failed",
-            kept: first.id,
-            message: error instanceof Error ? error.message : String(error),
-          }),
-        )
-        break
+    const saved = await withRenderSlot(charge.priority, async () => {
+      const first = await persistOne()
+      const rows = [first]
+      for (let i = 1; i < variantCount; i++) {
+        try {
+          rows.push(await persistOne())
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: "variant_failed",
+              kept: first.id,
+              message: error instanceof Error ? error.message : String(error),
+            }),
+          )
+          break
+        }
       }
-    }
+      return rows
+    })
     const credits = await creditSnapshot(input.deviceId, input.userId)
     const variants = saved.map((row) => toDto(row))
     return { render: variants[0], variants, credits }
@@ -233,7 +288,7 @@ export async function createRender(input: {
     await refundCharge({ source: charge.source, deviceId: input.deviceId, userId: input.userId })
     if (error instanceof JobError) throw error
     console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
-    throw new JobError(502, "render_failed", "The edit failed and the credit was returned. Try once more.")
+    throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
   }
 }
 

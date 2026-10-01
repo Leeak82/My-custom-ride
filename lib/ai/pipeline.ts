@@ -6,6 +6,8 @@ import { detectEditMask } from "@/lib/segment"
 import { wheelReferenceJpeg } from "@/lib/wheel-reference"
 import { assessQa, LEAK_OUTSIDE, measureDrift } from "@/lib/qa"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
+import { stampLogo } from "@/lib/logo-stamp"
+import { STANDARD_EDGE } from "@/lib/plans"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
 import { editWithGemini } from "@/lib/ai/gemini"
@@ -39,11 +41,13 @@ export async function runEditPipeline(input: {
   options: RenderOptions
   priorLabels?: string[]
   watermark: boolean
+  maxEdge?: number
+  logo?: { png: Buffer; placement: string; lines: string[] }
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
 }): Promise<PipelineResult> {
-  const normalized = await normalizePhoto(input.image)
+  const normalized = await normalizePhoto(input.image, input.maxEdge ?? STANDARD_EDGE)
   const regionKey = input.product.region || input.product.category
   const mask = await detectEditMask(normalized.jpeg, normalized.width, normalized.height, regionKey)
   const referenceImage =
@@ -77,13 +81,15 @@ export async function runEditPipeline(input: {
       leak,
       masked: Boolean(maskPng),
       reference: Boolean(referenceImage),
+      logoReference: Boolean(input.logo),
     })
+    const references = [referenceImage, input.logo?.png].filter((item): item is Buffer => Boolean(item))
     const request = {
       image: normalized.jpeg,
       width: normalized.width,
       height: normalized.height,
       prompt: lastPrompt,
-      references: referenceImage ? [referenceImage] : undefined,
+      references: references.length ? references : undefined,
     }
     const edited =
       choice.id === "openai"
@@ -112,9 +118,16 @@ export async function runEditPipeline(input: {
   const changedMode = process.env.COMPOSITE_MODE
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
-  const clean = changedMode
+  let clean = changedMode
     ? (await compositeChanged(normalized.jpeg, lastImage)).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
+  if (input.logo) {
+    clean = await stampLogo(clean, {
+      logo: input.logo.png,
+      placement: input.logo.placement,
+      lines: input.logo.lines,
+    })
+  }
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
   const passed = assessQa(lastDrift).ok || demo
   return {

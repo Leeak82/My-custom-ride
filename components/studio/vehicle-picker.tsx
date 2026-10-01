@@ -233,7 +233,7 @@ export function VehiclePicker({
             }}
           >
             <p className="text-sm text-muted-foreground">
-              Type the year, make, and model, then add a photo. The render still uses that photo and the same credit. Fitment badges and parts sold for one model stay hidden, because this vehicle was not chosen from NHTSA.
+              Type the year, make, and model, then add a photo. The render still uses that photo and the same plan. Fitment badges and parts sold for one model stay hidden, because this vehicle was not chosen from NHTSA.
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               <label className="grid gap-1 text-sm">

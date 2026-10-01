@@ -21,6 +21,9 @@ export async function demoEdit(
   width: number,
   height: number,
 ) {
+  if (product.category === "paint") return colorize(image, options.hex || product.hex || "#6B6E70", 0.4)
+  if (product.category === "decal") return drawDecal(image, product, options, width, height)
+  if (product.category === "fleet") return colorizeBand(image, "#d9d4c8", 0.3, 0.4, 0.12)
   if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
   if (product.category === "tint") return darken(image, brightnessForVlt(product.vlt ?? 35))
   if (product.category === "wheels" || product.category === "mwheels") {
@@ -185,6 +188,30 @@ function finishColor(finish: string) {
     Asteroid: "#6B6258",
   }
   return map[finish] || "#C8CCD2"
+}
+
+async function drawDecal(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
+  const hex = options.hex || product.hex || "#C8102E"
+  const text = escapeXml(options.text || "")
+  const font = Math.max(18, Math.round(height * 0.06))
+  let shapes = ""
+  if (product.region === "stripes") {
+    shapes = `<rect x="${(width * 0.44).toFixed(1)}" y="${(height * 0.08).toFixed(1)}" width="${(width * 0.045).toFixed(1)}" height="${(height * 0.7).toFixed(1)}" fill="${hex}" />
+      <rect x="${(width * 0.52).toFixed(1)}" y="${(height * 0.08).toFixed(1)}" width="${(width * 0.045).toFixed(1)}" height="${(height * 0.7).toFixed(1)}" fill="${hex}" />`
+  } else if (product.region === "hood") {
+    shapes = `<path d="M ${width * 0.32} ${height * 0.16} L ${width * 0.68} ${height * 0.16} L ${width * 0.6} ${height * 0.34} L ${width * 0.4} ${height * 0.34} Z" fill="${hex}" opacity="0.9" />`
+  } else if (product.region === "quarter") {
+    shapes = `<rect x="${(width * 0.62).toFixed(1)}" y="${(height * 0.36).toFixed(1)}" width="${(width * 0.08).toFixed(1)}" height="${(height * 0.08).toFixed(1)}" fill="${hex}" />
+      <rect x="${(width * 0.72).toFixed(1)}" y="${(height * 0.4).toFixed(1)}" width="${(width * 0.06).toFixed(1)}" height="${(height * 0.05).toFixed(1)}" fill="${hex}" />`
+  } else {
+    shapes = `<text x="${(width * 0.22).toFixed(1)}" y="${(height * 0.5).toFixed(1)}" fill="${hex}" font-family="Arial, Helvetica, sans-serif" font-size="${font}" font-weight="700">${text || "CAR"}</text>`
+  }
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`
+  return sharp(image).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).jpeg({ quality: 88 }).toBuffer()
+}
+
+function escapeXml(value: string) {
+  return value.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char] ?? char)
 }
 
 function hexToRgb(hex: string) {
