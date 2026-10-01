@@ -1,8 +1,15 @@
 import Link from "next/link"
-import Image from "next/image"
 import { Reveal } from "@/components/marketing/reveal"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 import { productsIn } from "@/lib/catalog"
+
+const EXAMPLE_TODOS = [
+  "Enkei RPF1, finish Gold, size 18x9.5, on the photo the caption names.",
+  "3M 2080-G12 gloss black wrap, on the photo the caption names.",
+  "20% VLT tint with 3M Ceramic IR film, on the glass in the photo the caption names.",
+  "RAYS Volk Racing TE37, finish Bronze, size 18x9.5, on the photo the caption names.",
+  "Coverking black seat covers, on the cabin photo the caption names.",
+]
 
 export default function HomePage() {
   const wheels = productsIn("wheels").slice(0, 4)
@@ -27,22 +34,18 @@ export default function HomePage() {
               </Link>
             </div>
           </Reveal>
-          <figure className="spray relative">
-            <div className="rounded-[1.7rem] border border-[var(--line)] bg-card p-2 shadow-[0_0_0_1px_rgb(34_230_255_/_25%),0_30px_70px_-36px_rgb(198_255_0_/_35%)]">
-            <Image
-              src="/samples/sedan.jpg"
-              alt="Sample photo of a silver car in a driveway, used to try the studio"
-              width={1600}
-              height={1067}
-              priority
-              className="aspect-[4/3] w-full rounded-[1.25rem] object-cover"
-              sizes="(min-width: 1024px) 40vw, 100vw"
-            />
-            </div>
-            <figcaption className="mt-2 text-sm text-[var(--muted-ink)]">
-              A sample exterior. Your render uses the photo you upload.
-            </figcaption>
-          </figure>
+          <aside className="spray relative rounded-[1.7rem] border border-dashed border-[#C6FF00]/50 bg-card p-6">
+            <p className="sticker">TODO</p>
+            <h2 className="mt-4 text-3xl">No example render on this page</h2>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted-ink)]">
+              A before/after here has to be a live-provider render, and the caption has to name the exact part in that photo. The saved eval run had no image key, so those frames stay off this page.
+            </p>
+            <ul className="mt-4 grid gap-2 text-sm text-[var(--muted-ink)]">
+              {EXAMPLE_TODOS.map((item) => (
+                <li key={item} className="rounded-xl border border-[var(--line)] px-3 py-2">TODO: {item}</li>
+              ))}
+            </ul>
+          </aside>
         </section>
         <section className="border-y border-[var(--line)]">
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-3">
@@ -82,7 +85,7 @@ export default function HomePage() {
               </p>
             </div>
             <Link href="/shops" className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-primary-foreground">
-              Shop foundation
+              For shops
             </Link>
           </div>
         </section>

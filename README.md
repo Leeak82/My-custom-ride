@@ -94,7 +94,7 @@ Providers without a key are skipped and listed in the report.
 
 ### Real-render eval
 
-`evals/jobs.json` is the fixed set used to judge a live provider: Ram side (RPF1 Gold, 3M G12, 20% tint), Ram cabin (Coverking), and the sedan (TE37). The script writes the raw model image, the composited clean image, and a report. With no key it still runs, in demo mode, and the report says so.
+`evals/jobs.json` is the fixed set used to judge a live provider: the catalog pickup file `ram-side.jpg` (RPF1 Gold, 3M G12, 20% tint), the cabin file `ram-cabin.jpg` (Coverking), and `sedan.jpg` (TE37). Those filenames are not a make or model. The script writes the raw model image, the composited clean image, and a report. With no key it still runs, in demo mode, and the report says so. The copy under `evals/out/real` from the last run is that demo, so the site does not show it as a before/after.
 
 ```bash
 npm run eval:real
@@ -133,7 +133,7 @@ Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file
 
 Render, upload, detect, assistant, and logo routes are rate limited per device or IP. The windows are listed at the bottom of `.env.example`. Request bodies on render, detect, and the assistant are validated before any work starts.
 
-The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), and cyan (`#22E6FF`) accents, Anton for headlines, and Geist for interface text. Primary actions and navigation links are at least 44px tall.
+The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), and cyan (`#22E6FF`) accents, Anton for headlines, and the system UI font for interface text. Primary actions and navigation links are at least 44px tall.
 
 ## Launch checklist
 
@@ -148,7 +148,7 @@ The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), 
 
 ## Vehicle, fitment, and shops
 
-The studio can start from a photo or from a year, make, and model. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stock photos exist for sedan, coupe, pickup, and two motorcycle stand-ins. The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Both are Wikimedia Commons files, and the screen says they are stand-ins.
+The studio can start from a photo or from a year, make, and model. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stand-in photos exist for two unidentified exteriors, a catalog pickup, a cabin, a Golf cabin, and two motorcycles. The pickup and cabin files do not show a readable make. The Golf cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy (CC BY-SA 4.0). The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Those three are Wikimedia Commons files, and the screen says the tiles are stand-ins.
 
 "My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same plan. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
 

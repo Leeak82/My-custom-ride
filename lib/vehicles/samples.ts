@@ -23,22 +23,22 @@ const SAMPLES: BodySample[] = [
     body: "sedan",
     kind: "exterior",
     src: "/samples/sedan.jpg",
-    label: "Sample sedan",
-    note: "A stand-in photo for a sedan body. It is not a photo of the car you picked.",
+    label: "Exterior stand-in",
+    note: "A stand-in offered for a sedan body. The pictured car is not identified, and it is not the car you picked.",
   },
   {
     body: "coupe",
     kind: "exterior",
     src: "/samples/porsche.jpg",
-    label: "Sample coupe",
-    note: "A stand-in photo for a coupe body. It is not a photo of the car you picked.",
+    label: "Another exterior stand-in",
+    note: "A stand-in offered for a coupe body. The pictured car is not identified, and it is not the car you picked.",
   },
   {
     body: "truck",
     kind: "exterior",
     src: "/samples/ram-side.jpg",
-    label: "Sample pickup",
-    note: "A catalog photo of a Ram. It is not a photo of the truck you picked unless that is this Ram.",
+    label: "Catalog stand-in",
+    note: "A light catalog photo on a white background, offered for a pickup. The make is not readable. It is not a photo of the truck you picked.",
   },
   { body: "sedan", ...CABIN },
   { body: "coupe", ...CABIN },
@@ -51,8 +51,8 @@ const SAMPLES: BodySample[] = [
     body: "truck",
     kind: "interior",
     src: "/samples/ram-cabin.jpg",
-    label: "Sample truck cabin",
-    note: "A photo of a Ram cabin. It is not the interior of the truck you picked unless that is this Ram.",
+    label: "Cabin stand-in",
+    note: "A dark cabin photo offered for a pickup interior. The make is not readable. It is not the interior of the truck you picked.",
   },
   {
     body: "motorcycle",
@@ -108,7 +108,7 @@ export function sampleFor(body: BodyStyle, kind: "exterior" | "interior", model?
     return {
       ...coupe,
       body: "convertible",
-      note: "A coupe stand-in for a convertible. It is not a photo of the car you picked.",
+      note: "An unidentified exterior stand-in for a convertible. It is not a photo of the car you picked.",
     }
   }
   return SAMPLES.find((sample) => sample.body === body && sample.kind === kind) ?? null

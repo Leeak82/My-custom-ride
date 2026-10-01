@@ -689,11 +689,11 @@ function Dropzone({
         />
       </label>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <SampleButton label="Dodge Ram, side" src="/samples/ram-side.jpg" onClick={() => onSample("/samples/ram-side.jpg", "exterior", "Dodge Ram")} />
-        <SampleButton label="Ram cabin" src="/samples/ram-cabin.jpg" onClick={() => onSample("/samples/ram-cabin.jpg", "interior", "Dodge Ram")} />
-        <SampleButton label="Sample exterior" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
-        <SampleButton label="Second exterior" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
-        <SampleButton label="Golf GTI cabin" src="/samples/golf-gti-interior.jpg" onClick={() => onSample("/samples/golf-gti-interior.jpg", "interior")} />
+        <SampleButton label="Catalog stand-in" src="/samples/ram-side.jpg" onClick={() => onSample("/samples/ram-side.jpg", "exterior")} />
+        <SampleButton label="Cabin stand-in" src="/samples/ram-cabin.jpg" onClick={() => onSample("/samples/ram-cabin.jpg", "interior")} />
+        <SampleButton label="Exterior stand-in" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
+        <SampleButton label="Another exterior stand-in" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
+        <SampleButton label="Golf GTI cabin" src="/samples/golf-gti-interior.jpg" onClick={() => onSample("/samples/golf-gti-interior.jpg", "interior", "Volkswagen Golf V GTI")} />
         <SampleButton
           label="Yamaha MT-07 stand-in"
           src="/samples/motorcycle-mt07.jpg"
@@ -706,7 +706,7 @@ function Dropzone({
         />
       </div>
             <p className="text-xs text-muted-foreground">
-            The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The sedan and coupe exteriors are Unsplash stand-ins, not that truck. The Golf GTI cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons, recompressed for this app. The motorcycle photos are Wikimedia Commons stand-ins: MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
+            These tiles are stand-in photos, not renders of a part. The catalog shot and the cabin do not show a readable make. The two exterior stand-ins are not identified as a model. The Golf GTI cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons, recompressed for this app. The motorcycle photos match Wikimedia Commons files: a yellow Yamaha MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
       </p>
     </div>
   )
