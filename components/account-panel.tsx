@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,6 +41,7 @@ export function AccountPanel() {
     }
     if (params.get("error") === "link") setMessage("That sign-in link expired. Request another.")
     if (params.get("error") === "google") setMessage("Google sign-in is not configured, or the attempt was rejected.")
+    if (params.get("error") === "ref") setMessage("That invite link is not valid.")
   }, [params])
 
   async function sendLink(event: React.FormEvent) {
@@ -73,6 +75,9 @@ export function AccountPanel() {
             <Button type="button" variant="outline" className="h-11" onClick={() => void openPortal(setMessage, refresh)}>
               Manage billing
             </Button>
+            <Link href="/referrals" className="inline-flex h-11 items-center justify-center rounded-lg border px-4">
+              Referrals
+            </Link>
             <Button
               type="button"
               variant="outline"
@@ -119,6 +124,7 @@ function AccountUsage({ credits }: { credits?: CreditSnapshot }) {
     <div className="mt-2 grid gap-1 text-sm text-[var(--muted-ink)]">
       <p>{credits.introRemaining} of {credits.introAllowance} intro renders left. Those include every feature.</p>
       <p>{plan}</p>
+      <p>{credits.bonusRemaining} bonus renders from referrals. They are used after the plan allowance.</p>
       <p>{credits.topupRemaining} top-up renders. They do not renew.</p>
       {credits.cancelAtPeriodEnd ? <p>This plan is set to cancel.</p> : null}
       {credits.demoBilling ? <p>Billing on this server is a labeled demo until Stripe keys are set.</p> : null}

@@ -14,13 +14,24 @@ model User {
   googleSub        String?       @unique
   introUsed        Int           @default(0)
   topupRemaining   Int           @default(0)
+  bonusRemaining   Int           @default(0)
   stripeCustomerId String?
+  phone            String?       @unique
+  phoneVerifiedAt  DateTime?
+  referralCode     String?       @unique
+  referredByUserId String?
+  referredBy       User?         @relation("ReferredBy", fields: [referredByUserId], references: [id])
+  referredUsers    User[]        @relation("ReferredBy")
+  shopReferralSlug String?
   createdAt        DateTime      @default(now())
   devices          Device[]
   renders          Render[]
   ledger           CreditEntry[]
   subscription     Subscription?
   logos            LogoAsset[]
+  referralsMade    Referral[]    @relation("Referrer")
+  referralReceived Referral?     @relation("Invitee")
+  phoneCodes       PhoneCode[]
 }
 
 model Device {
@@ -167,8 +178,68 @@ model Shop {
   accent      String
   tagline     String
   categories  String
-  notifyEmail String
-  active      Boolean @default(true)
+  notifyEmail          String
+  active               Boolean      @default(true)
+  businessMonthsEarned Int          @default(0)
+  rewards              ShopReward[]
+}
+
+model Referral {
+  id          String    @id @default(cuid())
+  referrerId  String
+  referrer    User      @relation("Referrer", fields: [referrerId], references: [id])
+  inviteeId   String?   @unique
+  invitee     User?     @relation("Invitee", fields: [inviteeId], references: [id])
+  status      String
+  blockReason String?
+  phone       String?
+  deviceId    String?
+  createdAt   DateTime  @default(now())
+  rewardedAt  DateTime?
+
+  @@index([referrerId, status])
+}
+
+model ReferralVisit {
+  id        String   @id @default(cuid())
+  code      String
+  deviceId  String
+  kind      String
+  createdAt DateTime @default(now())
+
+  @@unique([code, deviceId])
+}
+
+model ReferralClaim {
+  id         String   @id @default(cuid())
+  phone      String   @unique
+  deviceId   String   @unique
+  referralId String   @unique
+  referrerId String
+  createdAt  DateTime @default(now())
+}
+
+model PhoneCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, phone])
+}
+
+model ShopReward {
+  id             String   @id @default(cuid())
+  shopSlug       String
+  shop           Shop     @relation(fields: [shopSlug], references: [slug])
+  customerUserId String   @unique
+  applied        Boolean  @default(false)
+  pending        Boolean  @default(false)
+  createdAt      DateTime @default(now())
 }
 
 model RateBucket {

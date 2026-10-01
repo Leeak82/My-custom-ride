@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
+import { attributeSignup } from "@/lib/referrals"
 import { signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -32,17 +33,24 @@ export async function GET(request: Request) {
   })
   const profile = (await profileRes.json()) as { email?: string; name?: string; id?: string }
   if (!profile.email || !profile.id) return NextResponse.redirect(`${appUrl()}/account?error=google`)
+  const email = profile.email.trim().toLowerCase()
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ googleSub: profile.id }, { email: profile.email }] },
+    where: { OR: [{ googleSub: profile.id }, { email }, { email: profile.email }] },
   })
   const user = existing
     ? await prisma.user.update({
         where: { id: existing.id },
-        data: { googleSub: profile.id, name: profile.name, email: profile.email },
+        data: { googleSub: profile.id, name: profile.name, email: existing.email },
       })
     : await prisma.user.create({
-        data: { email: profile.email, name: profile.name, googleSub: profile.id },
+        data: { email, name: profile.name, googleSub: profile.id },
       })
+  await attributeSignup({
+    userId: user.id,
+    email: user.email,
+    created: !existing,
+    cookieHeader: request.headers.get("cookie"),
+  })
   const jwt = await signUser({ uid: user.id, email: user.email })
   const response = NextResponse.redirect(`${appUrl()}/account`)
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 60 * 24 * 30 })

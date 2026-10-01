@@ -13,6 +13,7 @@ import { affiliateLinks } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
 import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
+import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
@@ -284,6 +285,18 @@ export async function createRender(input: {
       }
       return rows
     })
+    if (input.userId) {
+      try {
+        await settleUserReferral(input.userId, input.deviceId)
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "referral_settle_failed",
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        )
+      }
+    }
     const credits = await creditSnapshot(input.deviceId, input.userId)
     const variants = saved.map((row) => toDto(row))
     return { render: variants[0], variants, credits }

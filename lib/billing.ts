@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db"
+import { notePayingSubscriber } from "@/lib/referrals"
 import {
   getPlan,
   INTRO_RENDERS,
@@ -10,7 +11,7 @@ import {
 
 export type Charge =
   | {
-      source: "intro" | "plan" | "topup"
+      source: "intro" | "plan" | "bonus" | "topup"
       watermark: false
       variants: 1 | 2
       hd: boolean
@@ -54,7 +55,8 @@ export async function creditSnapshot(deviceId: string, userId: string | null) {
     planAllowance: plan?.rendersPerMonth ?? 0,
     planRemaining,
     topupRemaining: user.topupRemaining,
-    rendersRemaining: introRemaining + planRemaining + user.topupRemaining,
+    bonusRemaining: user.bonusRemaining,
+    rendersRemaining: introRemaining + planRemaining + user.bonusRemaining + user.topupRemaining,
     variants: features.variants,
     hd: features.hd,
     priority: features.priority,
@@ -79,6 +81,7 @@ function emptySnapshot(signedIn: boolean, deviceId = "") {
     planAllowance: 0,
     planRemaining: 0,
     topupRemaining: 0,
+    bonusRemaining: 0,
     rendersRemaining: 0,
     variants: 1 as const,
     hd: false,
@@ -142,6 +145,16 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
         return { source: "plan" as const, watermark: false as const, planId: plan.id, ...featuresOf(plan) }
       }
     }
+    if (user.bonusRemaining > 0) {
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, bonusRemaining: { gt: 0 } },
+        data: { bonusRemaining: { decrement: 1 } },
+      })
+      if (updated.count === 1) {
+        const features = plan ? featuresOf(plan) : driverFloor()
+        return { source: "bonus" as const, watermark: false as const, planId: plan?.id ?? null, ...features }
+      }
+    }
     if (user.topupRemaining > 0) {
       const updated = await tx.user.updateMany({
         where: { id: user.id, topupRemaining: { gt: 0 } },
@@ -157,7 +170,7 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
 }
 
 export async function refundCharge(input: {
-  source: "intro" | "plan" | "topup"
+  source: "intro" | "plan" | "bonus" | "topup"
   deviceId: string
   userId: string | null
 }) {
@@ -173,6 +186,13 @@ export async function refundCharge(input: {
     await prisma.subscription.updateMany({
       where: { userId: input.userId, rendersUsed: { gt: 0 } },
       data: { rendersUsed: { decrement: 1 } },
+    })
+    return
+  }
+  if (input.source === "bonus") {
+    await prisma.user.update({
+      where: { id: input.userId },
+      data: { bonusRemaining: { increment: 1 } },
     })
     return
   }
@@ -288,6 +308,7 @@ export async function activateSubscription(input: {
       ...(seen ? { rendersUsed: 0 } : {}),
     },
   })
+  if (status === "active") await notePayingSubscriber(input.userId)
   return { ok: true as const, granted: seen, planId: plan.id }
 }
 

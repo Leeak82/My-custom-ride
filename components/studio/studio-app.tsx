@@ -280,9 +280,11 @@ export function StudioApp({
       ? "Sign in"
       : credits.introRemaining > 0
         ? `${credits.introRemaining} of ${credits.introAllowance} intro`
-        : credits.planName
-          ? `${credits.planName} · ${credits.planRemaining + credits.topupRemaining} left`
-          : credits.topupRemaining > 0
+          : credits.planName
+          ? `${credits.planName} · ${credits.planRemaining + credits.bonusRemaining + credits.topupRemaining} left`
+          : credits.bonusRemaining > 0
+            ? `${credits.bonusRemaining} bonus`
+            : credits.topupRemaining > 0
             ? `${credits.topupRemaining} top-up`
             : "Subscribe"
     : "…"
@@ -299,8 +301,9 @@ export function StudioApp({
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
         </div>
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
           <span className="rounded-full border px-3 py-1">{creditLabel}</span>
+          {embed ? null : <Link href="/referrals" className="underline-offset-4 hover:underline">Referrals</Link>}
           {embed ? null : <Link href="/account" className="underline-offset-4 hover:underline">Account</Link>}
         </div>
       </header>
@@ -564,6 +567,7 @@ export function StudioApp({
           </DialogHeader>
           <div className="flex gap-2">
             <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Account</Link>
+            <Link href="/referrals" className="inline-flex h-11 items-center rounded-lg border px-4">Referrals</Link>
             <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See plans</Link>
           </div>
         </DialogContent>

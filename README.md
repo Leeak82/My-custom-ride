@@ -4,6 +4,8 @@ Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2
 
 Sign in for five renders with every feature. The saved file is not watermarked; a shared link still carries the CAR-MODz mark. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
+Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. A shop invite is separate: a customer who becomes a paying subscriber earns that shop one free month of Business. Demo plans do not count. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
+
 Without image or Stripe keys the app still runs end to end in a clearly labeled demo mode. Demo edits are simulated (color, darkening, drawn wheels, a ride-height shift). They are not model output.
 
 ## Run locally
@@ -52,6 +54,7 @@ See `.env.example`. The important ones:
 | `FAL_KEY` or `REPLICATE_API_TOKEN` | FLUX.1 Kontext Pro. |
 | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout subscriptions. Leave blank for the labeled demo plan. |
 | `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `VERIFY_SERVICE_SID` | Twilio Verify for referral phone checks. Without them, development returns a labeled code. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
 | `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |

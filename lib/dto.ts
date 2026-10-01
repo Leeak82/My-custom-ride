@@ -11,6 +11,7 @@ export type CreditSnapshot = {
   planAllowance: number
   planRemaining: number
   topupRemaining: number
+  bonusRemaining: number
   rendersRemaining: number
   variants: 1 | 2
   hd: boolean

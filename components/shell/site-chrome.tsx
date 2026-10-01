@@ -60,6 +60,7 @@ export function SiteFooter() {
           <p className="mt-1 max-w-md">Previews parts on your photo. It does not check fitment, and it does not replace the car.</p>
         </div>
         <div className="flex gap-4">
+          <Link href="/referrals" className="underline-offset-4 hover:text-[var(--ink)] hover:underline">Referrals</Link>
           <Link href="/privacy" className="underline-offset-4 hover:text-[var(--ink)] hover:underline">Privacy</Link>
           <Link href="/terms" className="underline-offset-4 hover:text-[var(--ink)] hover:underline">Terms</Link>
           <Link href="/shops" className="underline-offset-4 hover:text-[var(--ink)] hover:underline">For shops</Link>

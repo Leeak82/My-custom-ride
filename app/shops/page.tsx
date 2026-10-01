@@ -16,7 +16,7 @@ export default function ShopsPage() {
       <main id="content" className="mx-auto max-w-6xl px-4 py-12">
         <h1 className="max-w-3xl text-5xl leading-none">A visualizer your shop can put on its site.</h1>
         <p className="mt-4 max-w-2xl text-lg text-[var(--muted-ink)]">
-          Wrap, tint, and wheel shops already pay for quote leads. CAR-MODz stores the name, contact, ZIP, car, selected parts, and the render. Shop mode is its own B2B plan, separate from Driver, Pro, and Business. Checkout opens when STRIPE_SHOP_PRICE_ID is set. No price is listed here.
+          Wrap, tint, and wheel shops already pay for quote leads. CAR-MODz stores the name, contact, ZIP, car, selected parts, and the render. Shop mode is its own B2B plan, separate from Driver, Pro, and Business. Checkout opens when STRIPE_SHOP_PRICE_ID is set. No price is listed here. A customer who joins from a shop invite and becomes a paying subscriber earns that shop one free month of the Business plan: 1,000 renders, logo, and commercial use. Demo plans do not count. Northline&apos;s invite link is {origin}/invite/shop/northline.
         </p>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           <a href="/shop/northline" className="rounded-3xl border border-[var(--line)] bg-white p-6">
