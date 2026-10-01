@@ -1,0 +1,13 @@
+{
+  "Product": {
+    "PartNumber": "RPF1-178",
+    "PartName": "Enkei RPF1",
+    "BrandName": "Enkei",
+    "Category": "Wheels",
+    "Descriptions": [{ "Description": "Split-spoke track wheel." }],
+    "Prices": [{ "PriceType": "RET", "Price": 289, "Currency": "USD" }],
+    "DigitalAssets": [{ "URI": "https://cdn.example/sema-rpf1.jpg" }],
+    "Vehicles": [{ "Year": 2018, "YearEnd": 2024, "MakeName": "Honda", "ModelName": "Civic" }],
+    "BuyUrl": "https://shop.example/enkei-rpf1"
+  }
+}

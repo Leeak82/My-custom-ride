@@ -62,6 +62,10 @@ See `.env.example`. The important ones:
 | `IMPACT_CARID_BASE`, `IMPACT_REALTRUCK_BASE`, `IMPACT_REVZILLA_BASE` | Impact tracking bases. The retailer URL is the `u` parameter. |
 | `CJ_PUBLISHER_ID`, `CJ_TIRERACK_AID`, `CJ_AUTOANYTHING_AID`, `CJ_DISCOUNTTIRE_AID` | Commission Junction deep links. |
 | `AMAZON_ASSOC_TAG`, `EBAY_CAMPID` | Amazon Associates tag and eBay Partner Network campaign id. Those two are not Sovrn-wrapped. |
+| `IMPACT_ACCOUNT_SID`, `IMPACT_AUTH_TOKEN` | Impact Catalogs API. Both are required before product images and prices are fetched. |
+| `CJ_PERSONAL_TOKEN`, `CJ_COMPANY_ID` | CJ Product Feed GraphQL search. Both are required. |
+| `SOVRN_API_KEY` | Sovrn Commerce product API secret. Separate from the link-wrap key above. |
+| `SEMA_DATA_KEY` | SEMA Data v2 token. Stub adapter for a single part lookup. It does not crawl brands. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
 | `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in SQLite. |
 | `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. Empty uses mycustomrideapp@gmail.com. |

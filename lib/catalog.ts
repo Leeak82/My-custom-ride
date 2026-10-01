@@ -83,6 +83,16 @@ export type Product = {
    * When this is an http(s) URL, the catalog shows it instead of the illustration.
    */
   imageUrl?: string
+  /** Retailer credit for a licensed photo, such as "Image: Tire Rack". */
+  imageCredit?: string
+  /** Exact price from a licensed feed. The catalog price note stays the fallback. */
+  feedPrice?: string
+  /** Retailer that supplied the feed row. */
+  feedRetailer?: string
+  /** Affiliate or product link from the feed. */
+  affiliateUrl?: string
+  /** Fitment text from the feed, when the row included it. */
+  feedFitment?: string
 }
 
 export type Category = {

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "sovrn-tint",
+    "name": "3M Ceramic IR 20% window tint",
+    "brand": "3M",
+    "merchant": "CARiD",
+    "category": "Window tint",
+    "description": "Dark tint film.",
+    "image": "https://cdn.example/tint-20.jpg",
+    "thumbnail": "https://cdn.example/tint-20-thumb.jpg",
+    "salePrice": 64.5,
+    "retailPrice": 79,
+    "currency": "USD",
+    "deeplink": "https://redirect.viglink.com/?key=site&u=https%3A%2F%2Fwww.carid.com%2Ftint"
+  }
+]

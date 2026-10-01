@@ -1,0 +1,24 @@
+{
+  "Items": [
+    {
+      "Id": "product_100_rpf1",
+      "Name": "Enkei RPF1 17x8 Matte Black",
+      "Manufacturer": "Enkei",
+      "CampaignName": "CARiD",
+      "Category": "Wheels",
+      "Description": "Fits 2018-2024 Honda Civic. Six split spokes.",
+      "ImageUrl": "https://cdn.example/enkei-rpf1.jpg",
+      "Url": "https://carid.example/c/1?u=https%3A%2F%2Fwww.carid.com%2Fenkei-rpf1",
+      "CurrentPrice": "289.00",
+      "Currency": "USD"
+    },
+    {
+      "Id": "skip-me",
+      "Name": "Plain rotor",
+      "Manufacturer": "Generic",
+      "Category": "Brakes",
+      "ImageUrl": "javascript:alert(1)",
+      "CurrentPrice": "not-a-price"
+    }
+  ]
+}

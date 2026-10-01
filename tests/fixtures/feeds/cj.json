@@ -1,0 +1,21 @@
+{
+  "data": {
+    "shoppingProducts": {
+      "resultList": [
+        {
+          "id": "cj-te37",
+          "title": "RAYS Volk Racing TE37 Bronze",
+          "description": "Six thin spokes for track use.",
+          "brand": "RAYS",
+          "advertiserName": "Tire Rack",
+          "imageLink": "https://cdn.example/te37.jpg",
+          "link": "https://www.tirerack.com/te37",
+          "productType": "Wheels",
+          "price": { "amount": "512.40", "currency": "USD" },
+          "salePrice": { "amount": "499.00", "currency": "USD" },
+          "linkCode": { "clickUrl": "https://www.anrdoezrs.net/click-1-2?url=https%3A%2F%2Fwww.tirerack.com%2Fte37" }
+        }
+      ]
+    }
+  }
+}

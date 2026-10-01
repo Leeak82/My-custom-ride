@@ -84,6 +84,18 @@ services:
         sync: false
       - key: EBAY_CAMPID
         sync: false
+      - key: IMPACT_ACCOUNT_SID
+        sync: false
+      - key: IMPACT_AUTH_TOKEN
+        sync: false
+      - key: CJ_PERSONAL_TOKEN
+        sync: false
+      - key: CJ_COMPANY_ID
+        sync: false
+      - key: SOVRN_API_KEY
+        sync: false
+      - key: SEMA_DATA_KEY
+        sync: false
       - key: FREE_RENDER_DAILY_CAP
         value: "250"
       - key: SHOP_INBOX_KEY
@@ -174,6 +186,18 @@ services:
       - key: AMAZON_ASSOC_TAG
         sync: false
       - key: EBAY_CAMPID
+        sync: false
+      - key: IMPACT_ACCOUNT_SID
+        sync: false
+      - key: IMPACT_AUTH_TOKEN
+        sync: false
+      - key: CJ_PERSONAL_TOKEN
+        sync: false
+      - key: CJ_COMPANY_ID
+        sync: false
+      - key: SOVRN_API_KEY
+        sync: false
+      - key: SEMA_DATA_KEY
         sync: false
       - key: FREE_RENDER_DAILY_CAP
         value: "250"

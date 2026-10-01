@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Check } from "lucide-react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
@@ -10,6 +10,8 @@ import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
+import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
+import type { FeedOffer } from "@/lib/feeds/types"
 import { cn } from "@/lib/utils"
 
 const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
@@ -113,6 +115,21 @@ export function ProductBrowser({
         return rank(a) - rank(b)
       })
     : branded
+  const [feedOffers, setFeedOffers] = useState<FeedOffer[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`/api/feeds?category=${encodeURIComponent(category)}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return
+        const body = (await response.json()) as { offers?: FeedOffer[] }
+        if (Array.isArray(body.offers)) setFeedOffers(body.offers)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [category])
+  const listed = applyOffers(products, feedOffers)
+  const presets = applyOffers(sectioned.slice(0, 14), feedOffers)
+  const chosen = product ? applyOffer(product, matchOffer(product, feedOffers)) : null
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -179,7 +196,7 @@ export function ProductBrowser({
       ) : null}
       {showCarousel ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Preset carousel">
-          {sectioned.slice(0, 14).map((item) => (
+          {presets.map((item) => (
             <PresetThumb
               key={item.id}
               item={item}
@@ -194,7 +211,7 @@ export function ProductBrowser({
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
-        {products.map((item) => {
+        {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
           const flag = compatibilityFlag(item, vehicle)
@@ -224,7 +241,9 @@ export function ProductBrowser({
                       Selected
                     </p>
                   ) : null}
-                  {item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
+                  {item.feedPrice ? <p className="mt-1 text-xs text-muted-foreground">{item.feedPrice}</p> : item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
+                  {item.imageCredit ? <p className="mt-1 text-[10px] text-muted-foreground">{item.imageCredit}</p> : null}
+                  {item.feedFitment ? <p className="mt-1 text-[10px] text-muted-foreground">{item.feedFitment}</p> : null}
                   {badge ? (
                     <p className={`mt-1 text-xs ${badgeClass(badge.status)}`} title={badge.detail}>
                       {badge.label}
@@ -243,6 +262,11 @@ export function ProductBrowser({
           )
         })}
       </div>
+      {chosen?.affiliateUrl ? (
+        <a className="shrink-0 text-sm underline" href={chosen.affiliateUrl} target="_blank" rel="noreferrer">
+          View at {chosen.feedRetailer || "retailer"}
+        </a>
+      ) : null}
       {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.category === "calipers" || product.category === "underglow" || product.category === "audio" || product.category === "upholstery" || product.stitch) ? (
         <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
