@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { bodyStyleFor, sampleFor, type BodyStyle } from "@/lib/vehicles/samples"
 import type { PhotoKind, VehicleClass } from "@/lib/catalog"
+import { vehicleAnalyticsType } from "@/lib/analytics-events"
+import { trackClient } from "@/lib/track-client"
 
 type Make = { id: number; name: string }
 type Model = { name: string; vehicleType: string; body: BodyStyle; sample: { src: string; label: string; note: string } | null }
@@ -123,8 +125,19 @@ export function VehiclePicker({
   const sample = sampleFor(body, kind, model) ?? selected?.sample
   const car = [year, make, model, trim].filter(Boolean).join(" ")
 
+  function trackVehicle(next: { year: number | null; make: string; model: string }) {
+    trackClient("vehicle_selected", {
+      make: next.make,
+      model: next.model,
+      ...(next.year ? { year: next.year } : {}),
+      type: vehicleAnalyticsType({ className: vehicleClass, body }),
+    })
+  }
+
   function pickListed() {
-    onPicked?.({ year: Number(year), make, model, class: vehicleClass, listed: true })
+    const next = { year: Number(year), make, model, class: vehicleClass, listed: true }
+    trackVehicle(next)
+    onPicked?.(next)
     if (sample) onUseSample(sample.src, kind === "interior" && vehicleClass === "motorcycle" ? "exterior" : kind, car)
   }
 
@@ -219,17 +232,16 @@ export function VehiclePicker({
                 return
               }
               const parsedYear = Number(freeYear)
+              const next = {
+                year: Number.isFinite(parsedYear) && parsedYear > 1900 ? parsedYear : null,
+                make: freeMake.trim(),
+                model: freeModel.trim(),
+                class: vehicleClass,
+                listed: false,
+              }
               setFreeError("")
-              onUnlisted?.(
-                {
-                  year: Number.isFinite(parsedYear) && parsedYear > 1900 ? parsedYear : null,
-                  make: freeMake.trim(),
-                  model: freeModel.trim(),
-                  class: vehicleClass,
-                  listed: false,
-                },
-                freeFile,
-              )
+              trackVehicle(next)
+              onUnlisted?.(next, freeFile)
             }}
           >
             <p className="text-sm text-muted-foreground">

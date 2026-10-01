@@ -1,3 +1,4 @@
+import { trackOptedInUser } from "@/lib/analytics"
 import { prisma } from "@/lib/db"
 import {
   getPlan,
@@ -251,14 +252,19 @@ export async function grantDemoPlan(input: { userId: string; planId: string; int
       demo: true,
     },
   })
+  await trackOptedInUser(input.userId, "plan_purchased", { plan: plan.id, interval: input.interval })
   return { ok: true as const, planId: plan.id, interval: input.interval, demo: true }
 }
 
 export async function cancelDemoPlan(userId: string) {
+  const current = await prisma.subscription.findUnique({ where: { userId } })
   await prisma.subscription.updateMany({
     where: { userId, demo: true, status: "active" },
     data: { cancelAtPeriodEnd: true, status: "canceled" },
   })
+  if (current?.demo && current.status === "active") {
+    await trackOptedInUser(userId, "churn", { plan: current.planId, stage: "canceled" })
+  }
   return { ok: true as const }
 }
 
@@ -307,6 +313,9 @@ export async function activateSubscription(input: {
       ...(seen ? { rendersUsed: 0 } : {}),
     },
   })
+  if (status === "active" && seen) {
+    await trackOptedInUser(input.userId, "plan_purchased", { plan: plan.id, interval: input.interval })
+  }
   return { ok: true as const, granted: seen, planId: plan.id }
 }
 
@@ -371,6 +380,8 @@ export async function syncSubscription(input: {
   const plan = getPlan(input.planId)
   if (!plan) return { ok: false as const, message: "Unknown plan" }
   const existing = await prisma.subscription.findUnique({ where: { userId: input.userId } })
+  const wasCanceled = existing?.status === "canceled"
+  const wasScheduled = Boolean(existing?.cancelAtPeriodEnd)
   const start = input.periodStart ?? existing?.currentPeriodStart ?? new Date()
   const end = input.periodEnd ?? existing?.currentPeriodEnd ?? addInterval(start, input.interval)
   const status = input.status === "canceled" ? "canceled" : input.status === "past_due" ? "past_due" : "active"
@@ -402,6 +413,11 @@ export async function syncSubscription(input: {
       demo: false,
     },
   })
+  if (status === "canceled" && !wasCanceled) {
+    await trackOptedInUser(input.userId, "churn", { plan: plan.id, stage: "canceled" })
+  } else if (input.cancelAtPeriodEnd && !wasScheduled && status !== "canceled") {
+    await trackOptedInUser(input.userId, "churn", { plan: plan.id, stage: "scheduled" })
+  }
   return { ok: true as const, planId: plan.id }
 }
 
@@ -411,6 +427,7 @@ export async function markSubscriptionStatus(input: {
   cancelAtPeriodEnd?: boolean
 }) {
   const status = input.status === "canceled" ? "canceled" : input.status === "past_due" ? "past_due" : "active"
+  const existing = await prisma.subscription.findUnique({ where: { stripeSubscriptionId: input.stripeSubscriptionId } })
   await prisma.subscription.updateMany({
     where: { stripeSubscriptionId: input.stripeSubscriptionId },
     data: {
@@ -418,6 +435,12 @@ export async function markSubscriptionStatus(input: {
       cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? status === "canceled",
     },
   })
+  if (!existing) return
+  if (status === "canceled" && existing.status !== "canceled") {
+    await trackOptedInUser(existing.userId, "churn", { plan: existing.planId, stage: "canceled" })
+  } else if ((input.cancelAtPeriodEnd ?? status === "canceled") && !existing.cancelAtPeriodEnd && status !== "canceled") {
+    await trackOptedInUser(existing.userId, "churn", { plan: existing.planId, stage: "scheduled" })
+  }
 }
 
 export function addInterval(start: Date, interval: string) {

@@ -15,6 +15,7 @@ model User {
   introUsed        Int           @default(0)
   topupRemaining   Int           @default(0)
   bonusRemaining   Int           @default(0)
+  analyticsOptIn   Boolean       @default(false)
   stripeCustomerId String?
   phone            String?       @unique
   phoneVerifiedAt  DateTime?
@@ -37,8 +38,9 @@ model Device {
   id        String   @id
   userId    String?
   user      User?    @relation(fields: [userId], references: [id])
-  freeUsed  Int      @default(0)
-  createdAt DateTime @default(now())
+  freeUsed       Int      @default(0)
+  analyticsOptIn Boolean  @default(false)
+  createdAt      DateTime @default(now())
   uploads   Upload[]
   renders   Render[]
 }
@@ -227,6 +229,16 @@ model PhoneCode {
   createdAt DateTime  @default(now())
 
   @@index([userId, phone])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  name      String
+  subject   String
+  propsJson String
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
 }
 
 model RateBucket {

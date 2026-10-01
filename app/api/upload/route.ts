@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getActor, clientIp } from "@/lib/actor"
+import { trackRequest } from "@/lib/analytics"
 import { saveUpload } from "@/lib/render-job"
 import { fail, withDevice } from "@/lib/respond"
 import type { PhotoKind } from "@/lib/catalog"
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
       )
     }
     const bytes = Buffer.from(await file.arrayBuffer())
+    await trackRequest(request, "upload", { area: kind }, actor.deviceId)
     const upload = await saveUpload({
       deviceId: actor.deviceId,
       userId: actor.user?.id ?? null,

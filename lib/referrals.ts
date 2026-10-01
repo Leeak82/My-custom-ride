@@ -1,4 +1,5 @@
 import { randomInt } from "crypto"
+import { trackOptedInUser } from "@/lib/analytics"
 import { appUrl } from "@/lib/config"
 import { prisma } from "@/lib/db"
 import {
@@ -215,6 +216,7 @@ export async function settleUserReferral(userId: string, deviceId: string) {
     }
     throw error
   }
+  await trackOptedInUser(user.id, "referral_redeemed", {})
   return { status: "rewarded" as const }
 }
 

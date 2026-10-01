@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
-import { attributeSignup } from "@/lib/referrals"
+import { syncConsentToUser, trackRequest } from "@/lib/analytics"
+import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
 import { hashToken, signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -15,12 +16,16 @@ export async function GET(request: Request) {
   await prisma.magicLink.update({ where: { id: row.id }, data: { usedAt: new Date() } })
   const existing = await prisma.user.findUnique({ where: { email: row.email } })
   const user = existing ?? (await prisma.user.create({ data: { email: row.email } }))
+  const cookieHeader = request.headers.get("cookie")
+  const deviceId = readDeviceCookie(cookieHeader)
   await attributeSignup({
     userId: user.id,
     email: user.email,
     created: !existing,
-    cookieHeader: request.headers.get("cookie"),
+    cookieHeader,
   })
+  await syncConsentToUser(cookieHeader, user.id, deviceId)
+  if (!existing && deviceId) await trackRequest(request, "sign_up", { method: "magic" }, deviceId)
   const jwt = await signUser({ uid: user.id, email: user.email })
   const response = NextResponse.redirect(`${appUrl()}/account`)
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 60 * 24 * 30 })

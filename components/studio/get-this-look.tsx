@@ -5,17 +5,20 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { RenderDTO } from "@/lib/dto"
+import { trackClient } from "@/lib/track-client"
 
 export function GetThisLook({
   render,
   mods,
   shopName,
   carLabel,
+  city,
 }: {
   render: RenderDTO | null
   mods: Array<{ productId: string; label: string; option?: string }>
   shopName?: string
   carLabel: string
+  city?: string
 }) {
   const formId = useId()
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
@@ -35,6 +38,7 @@ export function GetThisLook({
         car: formData.get("car") || carLabel,
         renderId: render.id,
         shopSlug: render.shopSlug || undefined,
+        city: city || undefined,
         mods,
       }),
     })
@@ -89,6 +93,7 @@ export function GetThisLook({
               target="_blank"
               rel="noreferrer sponsored"
               className="inline-flex min-h-11 items-center justify-between rounded-lg border px-3 text-sm"
+              onClick={() => trackClient("buy_link_clicked", { part: render.productId, retailer: link.retailer })}
             >
               <span>Search on {link.retailer}</span>
               {link.placeholder ? <span className="text-xs text-muted-foreground">Placeholder ID</span> : null}

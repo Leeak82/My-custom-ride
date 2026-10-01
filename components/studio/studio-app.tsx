@@ -17,6 +17,7 @@ import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { DetectCard } from "@/components/studio/detect-card"
 import { AssistantPanel } from "@/components/studio/assistant-panel"
+import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import type { FitmentSpec } from "@/lib/fitment/types"
@@ -67,6 +68,7 @@ export function StudioApp({
   const [compare, setCompare] = useState<string[]>([])
   const [shareUrl, setShareUrl] = useState("")
   const [vehicle, setVehicle] = useState<VehicleQuery | null>(null)
+  const [quoteCity, setQuoteCity] = useState("")
   const [detection, setDetection] = useState<PhotoDetection | null>(null)
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
@@ -243,16 +245,26 @@ export function StudioApp({
     setProduct(null)
   }
 
+  function chooseProduct(item: Product) {
+    setProduct(item)
+    trackClient("part_chosen", { category: item.category, part: item.id })
+  }
+
   function applyProduct(id: string) {
     const item = catalog.products.find((product) => product.id === id)
     if (!item) return
-    setProduct(item)
+    chooseProduct(item)
     setOptions(normalizeOptions(item))
     setCategory(item.category)
     setKind(kindOf(item.category))
   }
 
   function pickVariant(item: RenderDTO) {
+    trackClient("variant_picked", {
+      category: item.category,
+      part: item.productId,
+      index: Math.max(1, variants.findIndex((variant) => variant.id === item.id) + 1),
+    })
     setActive(item)
     const ids = new Set(variants.map((variant) => variant.id))
     setStack((current) => [...current.filter((row) => !ids.has(row.id)), item])
@@ -274,6 +286,10 @@ export function StudioApp({
     if (!active) return
     setCompare((current) => (current.includes(active.id) ? current : [...current, active.id].slice(-3)))
   }
+
+  useEffect(() => {
+    if (paywall) trackClient("paywall_viewed", { gate: paywall === "auth" ? "auth" : "plan" })
+  }, [paywall])
 
   const creditLabel = credits
     ? !credits.signedIn
@@ -321,7 +337,7 @@ export function StudioApp({
               setProduct(null)
             }}
             product={product}
-            onProduct={setProduct}
+            onProduct={chooseProduct}
             options={options}
             onOptions={setOptions}
             kind={kind}
@@ -434,7 +450,7 @@ export function StudioApp({
               <PresetStrip
                 category={category}
                 product={product}
-                onProduct={setProduct}
+                onProduct={chooseProduct}
                 onOptions={setOptions}
                 vehicle={vehicle}
               />
@@ -501,8 +517,8 @@ export function StudioApp({
         </main>
         <aside className="hidden gap-4 px-4 lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
           <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
-          <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product, vehicle)} />
-          <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
+          <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(product, vehicle)} />
+          <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
         </aside>
       </div>
       <div className="sticky bottom-0 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
@@ -530,7 +546,7 @@ export function StudioApp({
               }}
               product={product}
               onProduct={(item) => {
-                setProduct(item)
+                chooseProduct(item)
                 setPartsOpen(false)
               }}
               options={options}
@@ -550,8 +566,8 @@ export function StudioApp({
           </SheetHeader>
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-8">
             <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
-            <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product, vehicle)} />
-            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(product, vehicle)} />
+            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
           </div>
         </SheetContent>
       </Sheet>

@@ -6,6 +6,8 @@ Sign in for five renders with every feature. The saved file is not watermarked; 
 
 Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. Shops do not earn renders, months, or other perks from referrals. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
 
+Product analytics use PostHog when `POSTHOG_KEY` is set, and the app still runs without it. A consent banner gates tracking. Events are vehicle, part, render, buy-click, quote, and plan counts. Photos and exact locations are not included, personal data is not sold, and `/admin/insights` shows aggregates for emails in `ADMIN_EMAILS`.
+
 Without image or Stripe keys the app still runs end to end in a clearly labeled demo mode. Demo edits are simulated (color, darkening, drawn wheels, a ride-height shift). They are not model output.
 
 ## Run locally
@@ -58,6 +60,8 @@ See `.env.example`. The important ones:
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
 | `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
+| `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in SQLite. |
+| `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. |
 
 `auto` picks the first ready provider in this order: OpenAI, FLUX, Gemini. If none are configured, Studio uses demo mode. Forcing a provider that has no key returns a 503 instead of silently faking a result.
 

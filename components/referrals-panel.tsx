@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { trackClient } from "@/lib/track-client"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
@@ -57,6 +58,7 @@ export function ReferralsPanel() {
     if (typeof navigator.share === "function") {
       try {
         await navigator.share(payload)
+        trackClient("referral_sent", { channel: "share" })
         setNote("Share sheet opened.")
         return
       } catch (error) {
@@ -64,12 +66,14 @@ export function ReferralsPanel() {
       }
     }
     await navigator.clipboard.writeText(summary.link)
+    trackClient("referral_sent", { channel: "share" })
     setNote("This browser has no share sheet. The link is copied.")
   }
 
   async function copyLink() {
     if (!summary?.link) return
     await navigator.clipboard.writeText(summary.link)
+    trackClient("referral_sent", { channel: "copy" })
     setNote("Link copied.")
   }
 
@@ -143,7 +147,7 @@ export function ReferralsPanel() {
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <Button type="button" className="h-11" onClick={() => void share()}>Share</Button>
           <Button type="button" variant="outline" className="h-11" onClick={() => void copyLink()}>Copy link</Button>
-          <a href={smsHref} className="inline-flex h-11 items-center justify-center rounded-lg border px-4">Text the link</a>
+          <a href={smsHref} className="inline-flex h-11 items-center justify-center rounded-lg border px-4" onClick={() => trackClient("referral_sent", { channel: "sms" })}>Text the link</a>
         </div>
       </div>
       <div className="rounded-2xl border bg-white p-4">

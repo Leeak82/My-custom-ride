@@ -7,10 +7,12 @@ import type { ShopHit } from "@/lib/shops"
 export function ShopPanel({
   zip,
   onZip,
+  onCity,
   kind,
 }: {
   zip: string
   onZip: (zip: string) => void
+  onCity?: (city: string) => void
   kind: string
 }) {
   const [shops, setShops] = useState<ShopHit[] | null>(null)
@@ -29,6 +31,8 @@ export function ShopPanel({
       if (!response.ok) throw new Error(body.error?.message || "Shop search failed")
       setShops(body.shops)
       setNote(body.note)
+      const city = (body.shops as ShopHit[]).find((shop) => shop.city && !/\d/.test(shop.city))?.city
+      if (city) onCity?.(city)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Shop search failed")
     } finally {

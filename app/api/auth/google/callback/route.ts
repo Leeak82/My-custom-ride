@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { appUrl, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
-import { attributeSignup } from "@/lib/referrals"
+import { syncConsentToUser, trackRequest } from "@/lib/analytics"
+import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
 import { signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -45,12 +46,15 @@ export async function GET(request: Request) {
     : await prisma.user.create({
         data: { email, name: profile.name, googleSub: profile.id },
       })
+  const deviceId = readDeviceCookie(request.headers.get("cookie"))
   await attributeSignup({
     userId: user.id,
     email: user.email,
     created: !existing,
     cookieHeader: request.headers.get("cookie"),
   })
+  await syncConsentToUser(request.headers.get("cookie"), user.id, deviceId)
+  if (!existing && deviceId) await trackRequest(request, "sign_up", { method: "google" }, deviceId)
   const jwt = await signUser({ uid: user.id, email: user.email })
   const response = NextResponse.redirect(`${appUrl()}/account`)
   response.cookies.set("sf_user", jwt, { ...cookieBase(), maxAge: 60 * 60 * 24 * 30 })

@@ -1,6 +1,7 @@
 import fs from "fs"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
+import { trackRequest } from "@/lib/analytics"
 import { prisma } from "@/lib/db"
 import { fail, withDevice } from "@/lib/respond"
 import { detectPhoto } from "@/lib/vision/detect"
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
       )
     }
     const detection = await detectPhoto(fs.readFileSync(upload.path))
+    await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
     return withDevice(NextResponse.json({ detection }), actor.deviceId, actor.needsDeviceCookie)
   } catch (error) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
