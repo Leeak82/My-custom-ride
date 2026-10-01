@@ -353,7 +353,7 @@ export function StudioApp({
           {embed ? (
             <div className="font-heading text-lg" style={{ color: shop?.accent }}>{shop?.name}</div>
           ) : (
-            <Link href="/" className="inline-flex min-h-11 items-center" aria-label="CAR-MODz home"><Wordmark size="sm" /></Link>
+            <Link href="/" className="inline-flex min-h-11 items-center" aria-label="My Custom Ride home"><Wordmark size="sm" /></Link>
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
         </div>
@@ -544,11 +544,11 @@ export function StudioApp({
                 ) : null}
               </div>
               {shareUrl ? <p className="text-sm break-all">Link copied. {shareUrl}</p> : null}
-              {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still carries the CAR-MODz mark.</p> : null}
+              {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still says Made with My Custom Ride.</p> : null}
               {active && !active.demo ? (
                 <p className="text-xs text-muted-foreground">
                   {active.model} · est. ${active.costUsd.toFixed(3)} · QA inside {active.qa.inside.toFixed(1)}
-                  {" · saved without a watermark. Shared links still carry the CAR-MODz mark."}
+                  {" · saved without a watermark. Shared links still say Made with My Custom Ride."}
                 </p>
               ) : null}
             </motion.div>
@@ -629,7 +629,7 @@ export function StudioApp({
             <DialogTitle>{paywall === "auth" ? "Sign in to render" : "Choose a plan"}</DialogTitle>
             <DialogDescription>
               {paywall === "auth"
-                ? "The first five renders after sign-in include every feature. The saved file is not watermarked. A shared link still carries the CAR-MODz mark."
+                ? "The first five renders after sign-in include every feature. The saved file is not watermarked. A shared link still says Made with My Custom Ride."
                 : "Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use. Annual is about two months free. A $4.99 top-up adds 25 renders."}
             </DialogDescription>
           </DialogHeader>

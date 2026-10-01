@@ -243,7 +243,7 @@ export async function referralSummary(userId: string) {
     bonusRemaining: user?.bonusRemaining ?? 0,
     phone: user?.phone ?? null,
     phoneVerified: Boolean(user?.phoneVerifiedAt),
-    smsBody: code ? `Preview a part on your car with CAR-MODz. ${referralLink(code)}` : "",
+    smsBody: code ? `Preview a part on your car with My Custom Ride. ${referralLink(code)}` : "",
   }
 }
 

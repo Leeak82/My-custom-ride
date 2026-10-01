@@ -15,7 +15,7 @@ const TOOLS = [
     type: "function",
     function: {
       name: "search_catalog",
-      description: "Search the real CAR-MODz catalog. Only recommend products this returns.",
+      description: "Search the real My Custom Ride catalog. Only recommend products this returns.",
       parameters: {
         type: "object",
         properties: {
@@ -155,7 +155,7 @@ async function* openaiAssistant(
   const model = process.env.OPENAI_ASSISTANT_MODEL || "gpt-4.1-mini"
   yield { type: "meta", source: "openai", model }
   const system = [
-    "You are the CAR-MODz build assistant. Use the tools for catalog parts, fitment, and shops.",
+    "You are the My Custom Ride build assistant. Use the tools for catalog parts, fitment, and shops.",
     "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
     "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
     "Do not invent caliper or underglow prices. G2's standard Gold is not Brembo gold. A screen hex is not a G2 custom kit. Underglow laws vary by state.",

@@ -54,7 +54,7 @@ export function ReferralsPanel() {
 
   async function share() {
     if (!summary?.link) return
-    const payload = { title: "CAR-MODz", text: summary.smsBody, url: summary.link }
+    const payload = { title: "My Custom Ride", text: summary.smsBody, url: summary.link }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share(payload)

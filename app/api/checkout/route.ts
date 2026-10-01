@@ -40,7 +40,7 @@ export async function POST(request: Request) {
               price_data: {
                 currency: "usd",
                 unit_amount: TOPUP.amountCents,
-                product_data: { name: `CAR-MODz ${TOPUP.name}`, description: TOPUP.detail },
+                product_data: { name: `My Custom Ride ${TOPUP.name}`, description: TOPUP.detail },
               },
             },
           ],
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
               currency: "usd",
               unit_amount: planAmount(plan, interval),
               recurring: { interval },
-              product_data: { name: `CAR-MODz ${plan.name}`, description: plan.detail },
+              product_data: { name: `My Custom Ride ${plan.name}`, description: plan.detail },
             },
           },
         ],

@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next"
+import { appUrl } from "@/lib/config"
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: "*", allow: "/", disallow: ["/account", "/studio", "/compare", "/shops/inbox", "/api/"] },
-    sitemap: `${process.env.APP_URL || "http://127.0.0.1:43123"}/sitemap.xml`,
+    sitemap: `${appUrl()}/sitemap.xml`,
   }
 }

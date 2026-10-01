@@ -39,7 +39,7 @@ export async function GET(
     "Cache-Control": "private, max-age=3600",
   })
   if (download) {
-    headers.set("Content-Disposition", `attachment; filename="car-modz-${row.id}.jpg"`)
+    headers.set("Content-Disposition", `attachment; filename="my-custom-ride-${row.id}.jpg"`)
     if (actor) await trackRequest(request, "before_after_downloaded", { category: row.category, part: row.productId }, actor.deviceId)
   }
   return new NextResponse(new Uint8Array(file), { headers })

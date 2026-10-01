@@ -146,8 +146,9 @@ export async function compositeChanged(
 }
 
 function wordmark(width: number) {
-  const height = Math.round(width * 0.18)
+  const height = Math.round(width * 0.22)
+  const font = Math.round(height * 0.42)
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <text x="96%" y="70%" text-anchor="end" fill="#f7f3ea" fill-opacity="0.72" font-family="Georgia, serif" font-size="${Math.round(height * 0.62)}" letter-spacing="1">CAR-MODz</text>
+    <text x="98%" y="68%" text-anchor="end" fill="#f4f7f8" fill-opacity="0.88" font-family="Arial, Helvetica, sans-serif" font-size="${font}" letter-spacing="0.4">Made with My Custom Ride</text>
   </svg>`
 }

@@ -11,18 +11,30 @@ export default function AppleIcon() {
           width: 180,
           height: 180,
           display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "flex-start",
+          flexDirection: "column",
           background: "#0c0d0f",
-          color: "#f4f7f8",
-          fontSize: 64,
-          fontWeight: 700,
-          letterSpacing: -2,
-          padding: 18,
-          textShadow: "4px 4px 0 #C6FF00, 8px 8px 0 #22E6FF",
+          padding: 22,
         }}
       >
-        CM
+        <div
+          style={{
+            display: "flex",
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 72,
+            fontWeight: 800,
+            letterSpacing: -3,
+            lineHeight: 1,
+          }}
+        >
+          <span style={{ color: "#e8eef3" }}>MC</span>
+          <span style={{ color: "#C6FF00" }}>R</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ width: 108, height: 10, background: "#C6FF00" }} />
+          <div style={{ width: 108, height: 10, background: "#FF2BD6", marginLeft: 28 }} />
+        </div>
       </div>
     ),
     { ...size },

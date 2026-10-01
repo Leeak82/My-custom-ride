@@ -1,5 +1,7 @@
 # Image and copy audit
 
+The product name is now My Custom Ride. The Open Graph card in the table below was the previous CAR-MODz typeset mark; it now uses the My Custom Ride lockup.
+
 Date: 2026-10-01. Method: every `<img>`, `next/image`, and generated icon on a page was listed, then each file was checked against its caption. Identity uses pixel comparison (mean absolute difference after resize), EXIF, OCR, and color counts. A vision description was not treated as proof after it called the same catalog photo both a red Dodge Ram and a white GMC.
 
 `evals/out/real/report.json` (2026-10-01T00:23:22Z) marks every job `demo: true` with note `demo — no live image key in this run`. Those frames are not live-provider renders, so none of them are shown as a before/after.
@@ -18,7 +20,7 @@ Date: 2026-10-01. Method: every `<img>`, `next/image`, and generated icon on a p
 | `evals/photos/cabin.jpg` | Not referenced by any page. Tests forbid it as the public cabin sample. | None on a page | Older cabin JPEG, different file from the Golf photo (sha256 differs). | n/a | Left off the site. |
 | `evals/out/real/*/display.jpg`, `clean.jpg`, `raw.jpg` | Not referenced by any page. Jobs: Enkei RPF1 Gold 18×9.5, 3M 2080-G12, tint 20% 3M Ceramic IR, Coverking black, TE37 Bronze 18×9.5. | None on a page | Report says provider `demo`, model `stillframe-demo`. | Would not match a “real render” caption | Not published. Landing lists a TODO for each of those five parts. |
 | `evals/out/demo/*.jpg` | Not on a page. `evals/out/report.json` is a demo A/B from 2026-09-30. | None | Demo provider. | n/a | Not published. |
-| `app/opengraph-image.tsx` (also `app/twitter-image.tsx`) | Open Graph and Twitter card, 1200×630 | Alt: “CAR-MODz — real parts on your car”. Card text: “CAR-MODz”, “See real parts on your car.”, “Five renders after sign-in.” | Typeset card. Asphalt `#0c0d0f`, lime and cyan shadow. No photo. | Yes | Unchanged. |
+| `app/opengraph-image.tsx` (also `app/twitter-image.tsx`) | Open Graph and Twitter card, 1200×630 | Was “CAR-MODz”. Now the My Custom Ride lockup: chrome MC, lime R, and MY CUSTOM RIDE between magenta and cyan bars. | Typeset card. No photo. | Yes | Rebranded with the product. |
 | `app/icon.tsx` | Favicon | Letter C | Lime `#C6FF00` on asphalt `#0c0d0f`. No photo. | Yes | Unchanged. |
 | `app/apple-icon.tsx` | Apple touch icon | Letters CM | Same asphalt and lime. No photo. | Yes | Unchanged. |
 | `app/icon.svg` | Extra icon file Next can serve | No caption. Old fills `#171512` and orange `#e4572e`. | Geometric mark, not a photo. Colors were the previous brand. | No, against the current mark | Fills are now `#0c0d0f` and `#C6FF00`. |

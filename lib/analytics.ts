@@ -1,4 +1,5 @@
 import { createHash } from "crypto"
+import { BRAND_NAME } from "@/lib/brand"
 import { sessionSecret } from "@/lib/config"
 import { prisma } from "@/lib/db"
 import {
@@ -166,7 +167,7 @@ async function forwardPostHog(distinctId: string, name: string, props: Record<st
       api_key: key,
       event: name,
       distinct_id: distinctId,
-      properties: { ...props, $process_person_profile: false },
+      properties: { ...props, app: BRAND_NAME, $process_person_profile: false },
     }),
   })
   if (!response.ok) {

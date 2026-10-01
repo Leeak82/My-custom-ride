@@ -3,31 +3,33 @@ import type { ReactNode } from "react"
 import Script from "next/script"
 import { ConsentNotice } from "@/components/consent-notice"
 import { Providers } from "@/components/providers"
+import { BRAND_NAME } from "@/lib/brand"
+import { appUrl } from "@/lib/config"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL || "http://127.0.0.1:43123"),
+  metadataBase: new URL(appUrl()),
   title: {
-    default: "CAR-MODz — real parts on your car",
-    template: "%s · CAR-MODz",
+    default: `${BRAND_NAME} — real parts on your car`,
+    template: `%s · ${BRAND_NAME}`,
   },
   description:
     "Upload a photo of your car and preview real wheels, wraps, paint, decals, and fleet logos. Five renders after sign-in.",
-  applicationName: "CAR-MODz",
+  applicationName: BRAND_NAME,
   openGraph: {
-    title: "CAR-MODz — real parts on your car",
+    title: `${BRAND_NAME} — real parts on your car`,
     description: "The part changes. The photo stays yours.",
-    siteName: "CAR-MODz",
+    siteName: BRAND_NAME,
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "CAR-MODz — real parts on your car",
+    title: `${BRAND_NAME} — real parts on your car`,
     description: "The part changes. The photo stays yours.",
   },
   appleWebApp: {
     capable: true,
-    title: "CAR-MODz",
+    title: BRAND_NAME,
     statusBarStyle: "black-translucent",
   },
 }

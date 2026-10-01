@@ -1,4 +1,4 @@
-# CAR-MODz on Render.
+# My Custom Ride on Render. Set APP_URL to https://mycustomride.app.
 # Images live on a persistent disk (not available on the free web-service plan).
 # The disk pins this service to one instance. Free Postgres expires; use a paid database for a real launch.
 # SQLite is the local default. This blueprint switches Prisma to Postgres from DATABASE_URL.

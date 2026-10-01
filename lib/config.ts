@@ -1,3 +1,4 @@
+/** Public origin from APP_URL. Production is https://mycustomride.app. */
 export function appUrl() {
   return (process.env.APP_URL || "http://127.0.0.1:43123").replace(/\/$/, "")
 }

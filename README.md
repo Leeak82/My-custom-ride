@@ -1,8 +1,8 @@
-# CAR-MODz
+# My Custom Ride
 
 Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, a lift/lower preset, caliper paint, or underglow. Interior parts (seat covers, steering wheels, ambient light) and an upholstery catalog (leather, Alcantara, suede, vinyl, stitch, headliner, door cards, dash wrap) need a cabin photo.
 
-Sign in for five renders with every feature. The saved file is not watermarked; a shared link still carries the CAR-MODz mark. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
+Sign in for five renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
 Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. Shops do not earn renders, months, or other perks from referrals. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
 
@@ -121,8 +121,8 @@ npm run eval:budget -- jobs.json evals/out/budget
 `northline` is seeded (Northline Tint & Wrap, Austin). A shop page and `/embed/[slug]` are a white-label studio. Leads store the shop slug. Paste `public/embed.js` on another site:
 
 ```html
-<div id="car-modz-shop"></div>
-<script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="car-modz-shop"></script>
+<div id="my-custom-ride"></div>
+<script src="https://YOUR_HOST/embed.js" data-shop="northline" data-target="my-custom-ride"></script>
 ```
 
 Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file does not list a shop price.

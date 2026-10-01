@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#0c0d0f"/>
-  <rect x="6" y="6" width="20" height="20" rx="2" fill="none" stroke="#f4f7f8" stroke-width="2"/>
-  <rect x="11" y="11" width="10" height="10" fill="#C6FF00"/>
+  <rect width="32" height="32" rx="7" fill="#0c0d0f"/>
+  <text x="16" y="18" text-anchor="middle" font-family="Impact, Arial Narrow, sans-serif" font-size="11" letter-spacing="-0.6">
+    <tspan fill="#e8eef3">MC</tspan><tspan fill="#C6FF00">R</tspan>
+  </text>
+  <polygon points="3,23 20,21 20,23 3,25" fill="#C6FF00"/>
+  <polygon points="10,26 29,23.5 29,25.5 10,28" fill="#FF2BD6"/>
 </svg>

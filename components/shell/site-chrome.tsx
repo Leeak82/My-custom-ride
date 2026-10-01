@@ -16,8 +16,8 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--paper)_86%,transparent)] backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="CAR-MODz home">
-          <Wordmark />
+        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="My Custom Ride home">
+          <Wordmark size="sm" />
         </Link>
         <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Primary">
           {LINKS.filter(([, href]) => href !== "/studio").map(([label, href]) => (

@@ -50,7 +50,7 @@ export async function GET(
       new NextResponse(new Uint8Array(pdf), {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="car-modz-proof-${row.id}.pdf"`,
+          "Content-Disposition": `attachment; filename="my-custom-ride-proof-${row.id}.pdf"`,
         },
       }),
       actor.deviceId,

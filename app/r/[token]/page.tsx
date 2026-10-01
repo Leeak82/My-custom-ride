@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { Wordmark } from "@/components/brand/wordmark"
 import { BeforeAfter } from "@/components/studio/before-after"
 import { prisma } from "@/lib/db"
 import { ensureReady } from "@/lib/bootstrap"
@@ -34,7 +35,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   return (
     <main id="content" className="dark min-h-dvh bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <p className="wordmark text-3xl">CAR-MODz</p>
+        <Wordmark size="sm" />
         <h1 className="mt-2 text-4xl">{render.label}</h1>
         <p className="mt-2 text-muted-foreground">{render.optionLabel}</p>
         {render.demo ? <p className="mt-3 text-sm">Demo preview. This is not a model edit.</p> : null}
@@ -42,7 +43,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <BeforeAfter before={before} after={after} />
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          Fitment is not guaranteed. Shared links carry the CAR-MODz mark.
+          Fitment is not guaranteed. Shared links say Made with My Custom Ride.
         </p>
       </div>
     </main>

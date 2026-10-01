@@ -56,10 +56,10 @@ async function deliver(email: string, link: string) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM || "CAR-MODz <renders@car-modz.app>",
+      from: process.env.EMAIL_FROM || "My Custom Ride <renders@mycustomride.app>",
       to: email,
-      subject: "Your CAR-MODz sign-in link",
-      text: `Sign in to CAR-MODz:\n${link}\n\nThis link expires in 20 minutes.`,
+      subject: "Your My Custom Ride sign-in link",
+      text: `Sign in to My Custom Ride:\n${link}\n\nThis link expires in 20 minutes.`,
     }),
   })
   if (!response.ok) throw new JobError(502, "email_failed", "Could not send the sign-in email.")

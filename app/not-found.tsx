@@ -6,7 +6,7 @@ export default function NotFound() {
       <p className="sticker">404</p>
       <h1 className="mt-4 text-5xl">That page is not here.</h1>
       <Link href="/" className="mt-6 inline-flex min-h-11 items-center underline">
-        Back to CAR-MODz
+        Back to My Custom Ride
       </Link>
     </main>
   )

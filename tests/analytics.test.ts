@@ -92,6 +92,7 @@ describe("analytics privacy", () => {
     expect(calls).toHaveLength(1)
     expect(calls[0].url).toBe("https://us.i.posthog.com/capture/")
     const payload = JSON.parse(calls[1 - 1].body) as { properties: Record<string, unknown>; distinct_id: string }
+    expect(payload.properties.app).toBe("My Custom Ride")
     expect(payload.properties.gate).toBe("auth")
     expect(payload.properties.email).toBeUndefined()
     expect(payload.properties.$process_person_profile).toBe(false)
