@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { googleSignInHref } from "@/lib/return-path"
 
 export function RenderSignIn({
   open,
@@ -59,6 +60,11 @@ export function RenderSignIn({
             Add the photo and the mods first. The five renders start after you sign in, on this same build.
           </DialogDescription>
         </DialogHeader>
+        {google && !sent ? (
+          <a href={googleSignInHref("/studio")} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-primary-foreground">
+            Continue with Google
+          </a>
+        ) : null}
         {sent ? (
           <div role="status">
             <p className="text-sm">{note}</p>
@@ -72,17 +78,12 @@ export function RenderSignIn({
           <form onSubmit={(event) => void send(event)} className="grid gap-3">
             <Label htmlFor="render-email">Email</Label>
             <Input id="render-email" type="email" required autoComplete="email" value={address} onChange={(event) => setAddress(event.target.value)} className="h-11" placeholder="you@email.com" />
-            <Button type="submit" className="h-11">Email me a sign-in link</Button>
+            <Button type="submit" variant={google ? "outline" : "default"} className="h-11">Email me a sign-in link</Button>
             {note ? <p className="text-sm" role="status">{note}</p> : null}
           </form>
-        ) : (
+        ) : google ? null : (
           <p className="text-sm">Sign-in by email is coming soon.</p>
         )}
-        {google ? (
-          <a href="/api/auth/google?next=%2Fstudio" className="inline-flex min-h-11 items-center justify-center rounded-lg border px-4">
-            Continue with Google
-          </a>
-        ) : null}
       </DialogContent>
     </Dialog>
   )

@@ -1,3 +1,31 @@
+export const RESEND_SANDBOX_FROM = "My Custom Ride <onboarding@resend.dev>"
+
+type Env = Record<string, string | undefined>
+
+export function resendSandboxEnabled(env: Env = process.env) {
+  const flag = (env.RESEND_SANDBOX ?? "").trim().toLowerCase()
+  return flag === "1" || flag === "true" || flag === "yes"
+}
+
+/** Unset EMAIL_FROM, or RESEND_SANDBOX, uses the Resend test sender. A custom from is kept until Resend says that domain is unverified. */
+export function resendFromAddress(env: Env = process.env) {
+  if (resendSandboxEnabled(env)) return RESEND_SANDBOX_FROM
+  const configured = (env.EMAIL_FROM ?? "").trim()
+  return configured || RESEND_SANDBOX_FROM
+}
+
+export function resendSenderDomain(from: string) {
+  const match = from.match(/<([^>]+)>/)
+  const address = (match?.[1] ?? from).trim()
+  const at = address.lastIndexOf("@")
+  return at >= 0 ? address.slice(at + 1).toLowerCase() : ""
+}
+
+export function shouldRetryUnverifiedDomain(from: string, message: string) {
+  if (resendSenderDomain(from) === "resend.dev") return false
+  return /domain is not verified/i.test(message)
+}
+
 export function resendErrorDetail(status: number, body: string) {
   const cleaned = body.replace(/re_[A-Za-z0-9_]+/g, "[redacted]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
   try {
@@ -12,9 +40,7 @@ export function resendErrorDetail(status: number, body: string) {
   }
 }
 
-export async function sendResend(input: { to: string; subject: string; text: string }) {
-  const key = process.env.RESEND_API_KEY
-  if (!key) return "skipped" as const
+async function postResend(key: string, from: string, input: { to: string; subject: string; text: string }) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -22,16 +48,28 @@ export async function sendResend(input: { to: string; subject: string; text: str
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM || "My Custom Ride <renders@mycustomride.app>",
+      from,
       to: input.to,
       subject: input.subject,
       text: input.text,
     }),
   })
-  if (!response.ok) {
-    const detail = resendErrorDetail(response.status, await response.text())
-    console.error(JSON.stringify({ event: "resend_failed", status: detail.status, message: detail.message }))
-    return "failed" as const
+  if (response.ok) return { ok: true as const }
+  const detail = resendErrorDetail(response.status, await response.text())
+  console.error(JSON.stringify({ event: "resend_failed", status: detail.status, message: detail.message }))
+  return { ok: false as const, status: detail.status, message: detail.message }
+}
+
+export async function sendResend(input: { to: string; subject: string; text: string }) {
+  const key = process.env.RESEND_API_KEY
+  if (!key) return "skipped" as const
+  const from = resendFromAddress()
+  const first = await postResend(key, from, input)
+  if (first.ok) return "email" as const
+  if (shouldRetryUnverifiedDomain(from, first.message)) {
+    console.error(JSON.stringify({ event: "resend_sandbox_retry", status: first.status, message: first.message }))
+    const second = await postResend(key, RESEND_SANDBOX_FROM, input)
+    if (second.ok) return "email" as const
   }
-  return "email" as const
+  return "failed" as const
 }

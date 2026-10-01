@@ -57,8 +57,9 @@ See `.env.example`. The important ones:
 | `FAL_KEY` or `REPLICATE_API_TOKEN` | FLUX.1 Kontext Pro. |
 | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout subscriptions. Leave blank for the labeled demo plan. |
 | `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
+| `EMAIL_FROM` | Sender after `mycustomride.app` is verified in Resend. Until then, leave it unset or set `RESEND_SANDBOX=1` so mail goes from `onboarding@resend.dev`. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `VERIFY_SERVICE_SID` | Twilio Verify for referral phone checks. Without them, development returns a labeled code. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in, shown first once both are set. Register the redirect URI `{APP_URL}/api/auth/google/callback`. |
 | `SOVRN_COMMERCE_KEY` | Default wrap for CARiD, Tire Rack, Crutchfield, and Sonic Electronix (`redirect.viglink.com`). |
 | `IMPACT_CARID_BASE`, `IMPACT_REALTRUCK_BASE`, `IMPACT_REVZILLA_BASE` | Impact tracking bases. The retailer URL is the `u` parameter. |
 | `CJ_PUBLISHER_ID`, `CJ_TIRERACK_AID`, `CJ_AUTOANYTHING_AID`, `CJ_DISCOUNTTIRE_AID` | Commission Junction deep links. |
@@ -179,7 +180,7 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - Buy links open the retailer on that vehicle when the site can filter for it. A direct network link is used when that program's keys are set, then Sovrn, then the plain retailer URL. Amazon and eBay use their own tags. Metro Restyling is not an affiliate.
 - Prices in the catalog are approximate notes, not quotes.
 - Interior is catalogued and rendered from a cabin photo. It is marked phase 2 in the catalog file. Upholstery is a separate cabin category. Each row cites a published price: Katzkin's $2,195 starting install for a 2-row premium leather interior, Alcantara Avant at $127.71 a yard, Katzkin Suedezkin at $159 a yard, Spradling EZ Vinyl at $11.10 a yard, a Relicate Evo Diamond panel at $189, Katzkin T210 thread at $48 a spool, perforated Suedezkin at $259 a yard, Silver Lining headliner 1883 at $16.95 a yard, Katzkin vinyl at $38.95 a yard, and 3M 2080-M12 from $14.30 a foot. A per-yard price is material, not a finished install. Shop search for that category looks for an auto upholstery shop and does not list a wrap partner as one.
-- Google sign-in and real email delivery stay off until their keys exist.
+- Google sign-in stays off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. The redirect URI is `{APP_URL}/api/auth/google/callback`. Magic links need `RESEND_API_KEY`. Until `mycustomride.app` is verified, Resend only accepts `onboarding@resend.dev` and only to the Resend account owner.
 - Shop Checkout stays off until `STRIPE_SHOP_PRICE_ID` is set. The inbox is a simple table, not a CRM.
 - Paint codes in the catalog are the ones body shops publish for Nardo Grey (LY7C), Porsche Chalk (M9A / 3H), Renault Liquid Yellow (TEJ37), and Honda Championship White (NH-0). Swatches are screen colors, not formulas. Decals and fleet marks are previews, not retail products.
 - Caliper paint changes only the visible caliper behind the spokes. Wheels and rotors stay pixel-locked. A head-on photo, or a photo with no readable tire, warns you to use a side shot. The G2 kit is $84 and includes Red, Yellow, and Gold; G2 says those standard colors do not match Brembo gold. Brembo-style gold and a custom hex are screen colors. G2's custom page lists $129.99, and G2's FAQ says a color-code match is $99.99 plus shipping. MGP covers are $249.99–$299.99 for many front-and-rear sets on a listed vehicle (Classics $249, MGP logo $259, licensed $299), not a universal cover. A typed word is preview lettering, not a licensed badge.

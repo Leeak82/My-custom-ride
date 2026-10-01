@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { safeNextPath } from "@/lib/return-path"
+import { googleSignInHref, safeNextPath } from "@/lib/return-path"
 import { parseStudioDraft, serializeStudioDraft } from "@/lib/studio-draft"
 
 vi.mock("@/lib/actor", () => ({
@@ -18,6 +18,8 @@ describe("return path", () => {
     expect(safeNextPath("//evil.example")).toBe("/dashboard")
     expect(safeNextPath("/api/render")).toBe("/dashboard")
     expect(safeNextPath(undefined)).toBe("/dashboard")
+    expect(googleSignInHref("/studio")).toBe("/api/auth/google?next=%2Fstudio")
+    expect(googleSignInHref(null)).toBe("/api/auth/google")
   })
 })
 

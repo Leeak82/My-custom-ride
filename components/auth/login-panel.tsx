@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { googleSignInHref } from "@/lib/return-path"
 
 type Mode = "form" | "sent" | "expired" | "error" | "soon" | "loading"
 
@@ -122,17 +123,19 @@ export function LoginPanel() {
           {mode === "expired" ? <p className="sticker">Link expired</p> : null}
           {mode === "error" ? <p className="sticker">Try again</p> : null}
           {note ? <p className="mt-4 text-sm" role="status">{note}</p> : null}
+          {methods.google ? (
+            <a href={googleSignInHref(params.get("next"))} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 text-primary-foreground">
+              Continue with Google
+            </a>
+          ) : null}
           {methods.email ? (
             <form onSubmit={(event) => void sendLink(event)} className="mt-4 grid gap-3">
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" placeholder="you@email.com" />
-              <Button type="submit" className="h-11 bg-primary text-primary-foreground">Email me a sign-in link</Button>
+              <Button type="submit" variant={methods.google ? "outline" : "default"} className="h-11">
+                Email me a sign-in link
+              </Button>
             </form>
-          ) : null}
-          {methods.google ? (
-            <a href="/api/auth/google" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[var(--line)] px-5">
-              Continue with Google
-            </a>
           ) : null}
         </div>
       ) : null}

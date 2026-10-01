@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { CreditSnapshot } from "@/lib/dto"
 import { PLANS, money, type ConsumerPlanId } from "@/lib/plans"
+import { googleSignInHref } from "@/lib/return-path"
 
 export function AccountPanel() {
   const params = useSearchParams()
@@ -18,6 +19,7 @@ export function AccountPanel() {
     user: { email: string } | null
     credits?: CreditSnapshot
     google?: boolean
+    auth?: { google?: boolean }
   } | null>(null)
 
   async function refresh() {
@@ -108,18 +110,22 @@ export function AccountPanel() {
           ) : null}
         </div>
       ) : (
-        <form onSubmit={(event) => void sendLink(event)} className="grid gap-3">
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" />
-          <Button type="submit" className="h-11">Email me a sign-in link</Button>
-          {session?.google ? (
-            <a href="/api/auth/google" className="inline-flex h-11 items-center justify-center rounded-lg border">
+        <div className="grid gap-3">
+          {session?.google || session?.auth?.google ? (
+            <a href={googleSignInHref(params.get("next"))} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               Continue with Google
             </a>
           ) : (
             <p className="text-sm text-[var(--muted-ink)]">Google sign-in stays off until client credentials are set.</p>
           )}
-        </form>
+          <form onSubmit={(event) => void sendLink(event)} className="grid gap-3">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" />
+            <Button type="submit" variant={session?.google || session?.auth?.google ? "outline" : "default"} className="h-11">
+              Email me a sign-in link
+            </Button>
+          </form>
+        </div>
       )}
       {message || queryNote ? <p role="status">{message || queryNote}</p> : null}
       {devLink ? (

@@ -1,3 +1,8 @@
+export function googleSignInHref(next?: string | null) {
+  if (!next) return "/api/auth/google"
+  return `/api/auth/google?next=${encodeURIComponent(next)}`
+}
+
 /** A same-site path the magic link or Google sign-in may return to. */
 export function safeNextPath(raw: unknown) {
   if (typeof raw !== "string") return "/dashboard"
