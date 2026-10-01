@@ -49,6 +49,18 @@ export function buildEditPrompt(input: {
       `The glass should look like: ${product.visual}.`,
       "Do not darken the paint, wheels, headlights, or sky. Lower VLT means darker glass.",
     )
+  } else if (product.category === "bodykit") {
+    lines.push(
+      `Add only this body piece: ${title}.`,
+      product.visual,
+      "Keep the same car, lamps, glass, wheels, and plate. Do not replace the bumper with a different vehicle's bumper.",
+    )
+  } else if (product.category === "lights") {
+    lines.push(
+      `Replace only the headlamp housings with ${title}.`,
+      product.visual,
+      "Keep the paint, grille shape, wheels, and plate. Do not change the car.",
+    )
   } else if (product.category === "stance") {
     const direction = (product.inches ?? 0) < 0 ? "lower" : "raise"
     lines.push(

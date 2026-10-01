@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { catalog, normalizeOptions, productTitle, type CategoryId, type Product, type RenderOptions } from "@/lib/catalog"
+import { catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { fitmentBadge } from "@/lib/fitment/badge"
+import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -45,6 +47,8 @@ export function ProductBrowser({
   kind,
   allowed,
   showCarousel = true,
+  vehicle = null,
+  spec = null,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -55,13 +59,19 @@ export function ProductBrowser({
   kind: "exterior" | "interior"
   allowed?: string[]
   showCarousel?: boolean
+  vehicle?: VehicleQuery | null
+  spec?: FitmentSpec | null
 }) {
   const categories = catalog.categories.filter((item) => {
     if (item.kind !== kind) return false
     if (!allowed?.length) return true
     return allowed.includes(item.id)
   })
-  const inCategory = catalog.products.filter((item) => item.category === category)
+  const inCategory = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle))
+  const [section, setSection] = useState<InteriorSection | "all">("all")
+  const sectioned = category === "interior" && section !== "all"
+    ? inCategory.filter((item) => interiorSection(item) === section)
+    : inCategory
   const brands = [...new Set(inCategory.map((item) => item.brand))]
   const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; brand: string }>({
     category,
@@ -70,8 +80,8 @@ export function ProductBrowser({
   if (brandFilter.category !== category) {
     setBrandFilter({ category, brand: "all" })
   }
-  const products =
-    brandFilter.brand === "all" ? inCategory : inCategory.filter((item) => item.brand === brandFilter.brand)
+  const branded = brandFilter.brand === "all" ? sectioned : sectioned.filter((item) => item.brand === brandFilter.brand)
+  const products = branded
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -95,6 +105,16 @@ export function ProductBrowser({
       <p className="shrink-0 text-sm text-muted-foreground">
         {catalog.categories.find((item) => item.id === category)?.blurb}
       </p>
+      {category === "interior" ? (
+        <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Interior section">
+          {(["all", "seats", "steering", "ambient", "shifter", "trim"] as const).map((item) => (
+            <FilterChip key={item} active={section === item} onClick={() => setSection(item)}>
+              {item === "all" ? "All" : item === "shifter" ? "Shift knobs" : item[0].toUpperCase() + item.slice(1)}
+            </FilterChip>
+          ))}
+        </div>
+      ) : null}
+      {spec?.note ? <p className="shrink-0 text-xs text-muted-foreground">{spec.note}</p> : null}
       {brands.length > 1 ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Brand">
           <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, brand: "all" })}>
@@ -127,8 +147,12 @@ export function ProductBrowser({
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
+        {products.length ? null : (
+          <p className="text-sm text-muted-foreground">No catalog parts for this vehicle in this category.</p>
+        )}
         {products.map((item) => {
           const selected = product?.id === item.id
+          const badge = item.category === "wheels" ? fitmentBadge({ productId: item.id, size: selected ? options.size : item.sizes?.[0], spec: spec ?? null }) : null
           return (
             <button
               key={item.id}
@@ -153,6 +177,11 @@ export function ProductBrowser({
                   <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
                   <div className="truncate font-medium">{item.model}</div>
                   {item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
+                  {badge ? (
+                    <p className={`mt-1 text-xs ${badge.status === "wont" ? "text-destructive" : "text-primary"}`} title={badge.detail}>
+                      {badge.label}
+                    </p>
+                  ) : null}
                 </div>
                 {item.phase === 2 ? <Badge variant="outline">Early</Badge> : null}
               </div>
@@ -202,7 +231,7 @@ export function ProductBrowser({
         </fieldset>
       ) : null}
       <p className="shrink-0 text-xs text-muted-foreground">
-        Fitment is not checked. Confirm bolt pattern, offset, and center bore before you buy.
+        Wheel badges use the fitment record for the confirmed vehicle. Fits still means the shop should confirm offset and that this size is drilled for the car.
       </p>
     </div>
   )
@@ -213,13 +242,15 @@ export function PresetStrip({
   product,
   onProduct,
   onOptions,
+  vehicle = null,
 }: {
   category: CategoryId
   product: Product | null
   onProduct: (product: Product) => void
   onOptions: (options: RenderOptions) => void
+  vehicle?: VehicleQuery | null
 }) {
-  const products = catalog.products.filter((item) => item.category === category).slice(0, 16)
+  const products = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle)).slice(0, 16)
   if (!products.length) return null
   return (
     <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Presets on this photo">

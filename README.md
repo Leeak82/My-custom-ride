@@ -135,6 +135,18 @@ Shop billing is not implemented.
 - [ ] Have a lawyer review `/privacy` and `/terms`. They are placeholders.
 - [ ] Say plainly in the UI that previews are not a fitment guarantee. The studio already does.
 
+## Vehicle, fitment, and shops
+
+The studio can start from a photo or from a year, make, and model. Makes and models come from the free NHTSA vPIC API. Trims are the Canadian spec rows when vPIC has them. Stock photos exist only for sedan, coupe, and pickup bodies, and the screen says they are stand-ins.
+
+An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_VISION_MODEL` overrides it). Without a key, or if that call fails, a local guess covers interior versus exterior and the angle only. Make, model, and year stay blank until you type them. Confirming the vehicle filters model-specific parts. A head-on photo still warns before a wheel swap.
+
+The build assistant is a side panel. With `OPENAI_API_KEY` it streams `gpt-4.1-mini` (`OPENAI_ASSISTANT_MODEL`) and can only recommend catalog rows, fitment results, and shop results from its tools. Without a key it says it is a local catalog search.
+
+Fitment uses the Wheel-Size.com v2 search when `WHEEL_SIZE_API_KEY` is set. Otherwise a curated list for a few common models is labeled estimated, and unknown vehicles get no badge. Badges are Fits, Check with shop, and Won't fit.
+
+Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. Without the key, only those partners are shown, plus the quote form after a render.
+
 ## Honest limits
 
 - Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.

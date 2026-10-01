@@ -1,6 +1,7 @@
 import catalogJson from "@/data/catalog.json"
 
-export type CategoryId = "wheels" | "wrap" | "tint" | "stance" | "interior"
+export type CategoryId = "wheels" | "wrap" | "tint" | "stance" | "bodykit" | "lights" | "interior"
+export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
 export type Retailer = "carid" | "tirerack" | "metro"
 export type PhotoKind = "exterior" | "interior"
 
@@ -26,6 +27,10 @@ export type Product = {
   searchQuery: string
   retailers: Retailer[]
   visual: string
+  /** Interior catalog group. Exterior products leave this empty. */
+  section?: InteriorSection
+  /** When set, the part is only listed for these vehicles. */
+  vehicles?: { make: string; model?: string; yearMin?: number; yearMax?: number }[]
 }
 
 export type Category = {
@@ -93,6 +98,33 @@ export function getProduct(id: string) {
 
 export function productsIn(category: CategoryId) {
   return catalog.products.filter((product) => product.category === category)
+}
+
+export function interiorSection(product: Product): InteriorSection | null {
+  if (product.section) return product.section
+  if (product.region === "seats" || product.region === "steering" || product.region === "ambient") {
+    return product.region
+  }
+  if (product.region === "shifter" || product.region === "trim") return product.region
+  return product.category === "interior" ? "seats" : null
+}
+
+export type VehicleQuery = { year?: number | null; make?: string | null; model?: string | null }
+
+export function productMatchesVehicle(product: Product, vehicle: VehicleQuery | null | undefined) {
+  if (!product.vehicles?.length) return true
+  if (!vehicle?.make) return false
+  const make = vehicle.make.trim().toLowerCase()
+  const model = vehicle.model?.trim().toLowerCase() ?? ""
+  return product.vehicles.some((row) => {
+    if (!make.includes(row.make.toLowerCase()) && !row.make.toLowerCase().includes(make)) return false
+    if (row.model) {
+      if (!model.includes(row.model.toLowerCase())) return false
+    }
+    if (vehicle.year && row.yearMin && vehicle.year < row.yearMin) return false
+    if (vehicle.year && row.yearMax && vehicle.year > row.yearMax) return false
+    return true
+  })
 }
 
 export function photoKindFor(product: Product): PhotoKind {

@@ -1,0 +1,71 @@
+import sharp from "sharp"
+import { describe, expect, it } from "vitest"
+import { getProduct, productMatchesVehicle } from "@/lib/catalog"
+import { fitmentBadge } from "@/lib/fitment/badge"
+import { lookupLocalFitment } from "@/lib/fitment"
+import { mergeShops, findShops, type ShopHit } from "@/lib/shops"
+import { parseTrims, bodyFromSpec } from "@/lib/vehicles/vpic"
+import { bodyStyleFor, sampleFor } from "@/lib/vehicles/samples"
+import { detectLocal } from "@/lib/vision/detect"
+import { searchCatalog } from "@/lib/assistant/tools"
+
+describe("vehicle catalog and fitment", () => {
+  it("parses NHTSA trim rows and only offers a sample photo we actually have", () => {
+    const trims = parseTrims({
+      Results: [{ Specs: [{ Name: "Model", Value: "CIVIC LX 2DR COUPE" }] }],
+    })
+    expect(trims[0]?.body).toBe("coupe")
+    expect(bodyFromSpec("CIVIC DX/LX/EX 4DR SEDAN")).toBe("sedan")
+    expect(sampleFor("suv", "exterior")).toBeNull()
+    expect(sampleFor(bodyStyleFor({ vehicleType: "truck", model: "1500" }), "exterior")?.src).toBe("/samples/ram-side.jpg")
+  })
+
+  it("hides a Type R lip on a base Civic and badges truck wheels as a mismatch", () => {
+    const lip = getProduct("apr-fk8-lip")!
+    expect(productMatchesVehicle(lip, { year: 2018, make: "Honda", model: "Civic" })).toBe(false)
+    expect(productMatchesVehicle(lip, { year: 2018, make: "Honda", model: "Civic Type R" })).toBe(true)
+    const civic = lookupLocalFitment({ year: 2018, make: "Honda", model: "Civic" })
+    expect(civic?.source).toBe("estimated")
+    expect(civic?.boltPattern).toBe("5x114.3")
+    expect(fitmentBadge({ productId: "method-mr305", size: "18x9", spec: civic })?.status).toBe("wont")
+    expect(fitmentBadge({ productId: "enkei-rpf1", size: "17x9", spec: civic })?.status).toBe("fits")
+    expect(lookupLocalFitment({ year: 2018, make: "Honda", model: "S2000" })).toBeNull()
+  })
+
+  it("does not invent a make from the local photo guess", async () => {
+    const image = await sharp({
+      create: { width: 320, height: 200, channels: 3, background: { r: 180, g: 190, b: 210 } },
+    })
+      .jpeg()
+      .toBuffer()
+    const detection = await detectLocal(image)
+    expect(detection.make).toBeNull()
+    expect(detection.model).toBeNull()
+    expect(detection.year).toBeNull()
+    expect(detection.source).toBe("local")
+  })
+
+  it("searches the real catalog and lists only partner shops without a Places key", async () => {
+    const previous = process.env.GOOGLE_PLACES_API_KEY
+    delete process.env.GOOGLE_PLACES_API_KEY
+    const matches = await searchCatalog({ query: "RPF1", vehicle: { make: "Honda", model: "Civic", year: 2018 } })
+    expect(matches.some((item) => item.productId === "enkei-rpf1")).toBe(true)
+    expect(matches.every((item) => getProduct(item.productId))).toBe(true)
+    const shops = await findShops({ zip: "78704", kind: "wheels" })
+    expect(shops.source).toBe("partners")
+    expect(shops.shops.map((shop) => shop.name)).toContain("Northline Tint & Wrap")
+    expect(shops.shops.every((shop) => shop.source === "partner")).toBe(true)
+    const extra: ShopHit = {
+      id: "place",
+      name: "Example Tire",
+      address: "1 Main",
+      city: null,
+      kinds: ["wheels"],
+      partner: false,
+      source: "google-places",
+      mapsUrl: null,
+    }
+    expect(mergeShops(shops.shops, [extra])[0]?.partner).toBe(true)
+    if (previous) process.env.GOOGLE_PLACES_API_KEY = previous
+  })
+})

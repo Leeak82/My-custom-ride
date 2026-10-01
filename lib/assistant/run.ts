@@ -1,0 +1,238 @@
+import { explainFitment, searchCatalog, suggestShops, type Suggestion } from "@/lib/assistant/tools"
+import type { VehicleQuery } from "@/lib/catalog"
+
+export type ChatMessage = { role: "user" | "assistant"; content: string }
+
+export type AssistantEvent =
+  | { type: "text"; delta: string }
+  | { type: "suggestions"; suggestions: Suggestion[] }
+  | { type: "meta"; source: "openai" | "local"; model: string | null }
+
+const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "search_catalog",
+      description: "Search the real CAR-MODz catalog. Only recommend products this returns.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string" },
+          category: { type: "string", description: "wheels, wrap, tint, stance, bodykit, lights, or interior" },
+          budgetUsd: { type: "number" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "check_fitment",
+      description: "Look up bolt pattern and a Fits / Check / Won't fit badge for one catalog wheel.",
+      parameters: {
+        type: "object",
+        properties: {
+          productId: { type: "string" },
+          size: { type: "string" },
+        },
+        required: ["productId"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "find_shops",
+      description: "List partner shops and, when configured, Google Places results. Never invent a shop.",
+      parameters: {
+        type: "object",
+        properties: {
+          kind: { type: "string", description: "wrap, tint, wheels, or interior" },
+        },
+      },
+    },
+  },
+]
+
+export async function* runAssistant(input: {
+  messages: ChatMessage[]
+  vehicle?: VehicleQuery | null
+  zip?: string | null
+}): AsyncGenerator<AssistantEvent> {
+  const history = input.messages.filter((message) => message.content.trim()).slice(-8)
+  if (!process.env.OPENAI_API_KEY) {
+    yield* localAssistant(history, input.vehicle, input.zip)
+    return
+  }
+  yield* openaiAssistant(history, input.vehicle, input.zip)
+}
+
+async function* localAssistant(
+  messages: ChatMessage[],
+  vehicle?: VehicleQuery | null,
+  zip?: string | null,
+): AsyncGenerator<AssistantEvent> {
+  yield { type: "meta", source: "local", model: null }
+  const last = messages.filter((message) => message.role === "user").at(-1)?.content ?? ""
+  const budget = Number(last.match(/\$\s?([0-9,]+)/)?.[1]?.replace(/,/g, ""))
+  const suggestions = await searchCatalog({
+    query: last,
+    budgetUsd: Number.isFinite(budget) && budget > 0 ? budget : null,
+    vehicle,
+  })
+  const shops = await suggestShops({ zip, kind: last.toLowerCase().includes("tint") ? "tint" : last.toLowerCase().includes("wrap") ? "wrap" : "wheels" })
+  const missing: string[] = []
+  if (!vehicle?.make || !vehicle.model) missing.push("which car (year, make, and model)")
+  if (!budget) missing.push("a budget")
+  const lines = [
+    "Local assistant. No OpenAI key is set, so this is a catalog search, not a model.",
+    suggestions.length
+      ? `Catalog matches: ${suggestions.map((item) => `${item.label} (${item.priceNote || "price not listed"})`).join("; ")}.`
+      : "Nothing in the catalog matched that description for this vehicle.",
+    shops.note,
+    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : "No partner shops are seeded.",
+  ]
+  if (missing.length) lines.push(`To narrow it, tell me ${missing.join(" and ")}.`)
+  yield { type: "suggestions", suggestions }
+  yield { type: "text", delta: lines.join(" ") }
+}
+
+async function* openaiAssistant(
+  messages: ChatMessage[],
+  vehicle?: VehicleQuery | null,
+  zip?: string | null,
+): AsyncGenerator<AssistantEvent> {
+  const model = process.env.OPENAI_ASSISTANT_MODEL || "gpt-4.1-mini"
+  yield { type: "meta", source: "openai", model }
+  const system = [
+    "You are the CAR-MODz build assistant. Use the tools for catalog parts, fitment, and shops.",
+    "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
+    "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
+    "Ask one clarifying question when the style, budget, or vehicle is missing.",
+    "Keep the reply short.",
+    vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}.` : "No vehicle is confirmed yet.",
+    zip ? `ZIP: ${zip}.` : "No ZIP yet.",
+  ].join(" ")
+  const convo: Record<string, unknown>[] = [
+    { role: "system", content: system },
+    ...messages.map((message) => ({ role: message.role, content: message.content })),
+  ]
+  const suggestions: Suggestion[] = []
+  let guard = 0
+  while (guard < 3) {
+    guard += 1
+    const turnStream = streamTurn(model, convo)
+    let step = await turnStream.next()
+    let turn: { text: string; calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] } = {
+      text: "",
+      calls: [],
+    }
+    while (!step.done) {
+      yield { type: "text", delta: step.value }
+      step = await turnStream.next()
+    }
+    turn = step.value
+    if (!turn.calls.length) {
+      if (suggestions.length) yield { type: "suggestions", suggestions }
+      if (!turn.text) yield { type: "text", delta: "I could not draft a build from the catalog." }
+      return
+    }
+    convo.push({ role: "assistant", content: turn.text || null, tool_calls: turn.calls })
+    for (const call of turn.calls) {
+      const result = await runTool(call.function.name, parseArgs(call.function.arguments), vehicle, zip, suggestions)
+      convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) })
+    }
+    if (suggestions.length) yield { type: "suggestions", suggestions }
+  }
+  throw new Error("The assistant kept calling tools without an answer.")
+}
+
+async function* streamTurn(
+  model: string,
+  messages: Record<string, unknown>[],
+): AsyncGenerator<string, { text: string; calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] }> {
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ model, temperature: 0.2, max_tokens: 500, tools: TOOLS, stream: true, messages }),
+  })
+  if (!response.ok || !response.body) throw new Error(`OpenAI assistant HTTP ${response.status}`)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let text = ""
+  const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = []
+  while (true) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    buffer += decoder.decode(chunk.value, { stream: true })
+    const lines = buffer.split("\n")
+    buffer = lines.pop() ?? ""
+    for (const line of lines) {
+      const payload = line.trim()
+      if (!payload.startsWith("data:")) continue
+      const data = payload.slice(5).trim()
+      if (data === "[DONE]") continue
+      const json = JSON.parse(data) as {
+        choices?: { delta?: { content?: string; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[]
+      }
+      const delta = json.choices?.[0]?.delta
+      if (delta?.content) {
+        text += delta.content
+        yield delta.content
+      }
+      for (const tool of delta?.tool_calls ?? []) {
+        const current = calls[tool.index] ?? { id: tool.id || "", type: "function" as const, function: { name: "", arguments: "" } }
+        if (tool.id) current.id = tool.id
+        if (tool.function?.name) current.function.name = tool.function.name
+        if (tool.function?.arguments) current.function.arguments += tool.function.arguments
+        calls[tool.index] = current
+      }
+    }
+  }
+  return { text, calls: calls.filter(Boolean) }
+}
+
+async function runTool(
+  name: string,
+  args: Record<string, unknown>,
+  vehicle: VehicleQuery | null | undefined,
+  zip: string | null | undefined,
+  suggestions: Suggestion[],
+) {
+  if (name === "search_catalog") {
+    const found = await searchCatalog({
+      query: typeof args.query === "string" ? args.query : "",
+      category: typeof args.category === "string" ? args.category : undefined,
+      budgetUsd: typeof args.budgetUsd === "number" ? args.budgetUsd : null,
+      vehicle,
+    })
+    for (const item of found) {
+      if (!suggestions.some((existing) => existing.productId === item.productId)) suggestions.push(item)
+    }
+    return found
+  }
+  if (name === "check_fitment") {
+    return explainFitment({
+      ...vehicle,
+      productId: typeof args.productId === "string" ? args.productId : undefined,
+      size: typeof args.size === "string" ? args.size : null,
+    })
+  }
+  if (name === "find_shops") {
+    return suggestShops({ zip, kind: typeof args.kind === "string" ? args.kind : "wheels" })
+  }
+  return { error: "unknown tool" }
+}
+
+function parseArgs(raw: string) {
+  try {
+    const value = JSON.parse(raw) as unknown
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}

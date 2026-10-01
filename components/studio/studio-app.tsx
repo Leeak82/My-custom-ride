@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { motion, useReducedMotion } from "framer-motion"
-import { catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions } from "@/lib/catalog"
+import { catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,12 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser"
+import { VehiclePicker } from "@/components/studio/vehicle-picker"
+import { DetectCard } from "@/components/studio/detect-card"
+import { AssistantPanel } from "@/components/studio/assistant-panel"
+import { ShopPanel } from "@/components/studio/shop-panel"
+import type { PhotoDetection } from "@/lib/vision/detect"
+import type { FitmentSpec } from "@/lib/fitment/types"
 
 const sheetClass =
   "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
@@ -52,6 +58,10 @@ export function StudioApp({
   const [lookOpen, setLookOpen] = useState(false)
   const [compare, setCompare] = useState<string[]>([])
   const [shareUrl, setShareUrl] = useState("")
+  const [vehicle, setVehicle] = useState<VehicleQuery | null>(null)
+  const [detection, setDetection] = useState<PhotoDetection | null>(null)
+  const [spec, setSpec] = useState<FitmentSpec | null>(null)
+  const [zip, setZip] = useState("")
 
   useEffect(() => {
     void fetch("/api/session")
@@ -62,6 +72,27 @@ export function StudioApp({
       })
       .catch(() => setError("Could not load your credit balance."))
   }, [])
+
+  useEffect(() => {
+    if (!vehicle?.make || !vehicle.model) {
+      setSpec(null)
+      return
+    }
+    const params = new URLSearchParams({ make: vehicle.make, model: vehicle.model })
+    if (vehicle.year) params.set("year", String(vehicle.year))
+    let cancel = false
+    void fetch(`/api/fitment?${params}`)
+      .then((response) => response.json())
+      .then((body) => {
+        if (!cancel) setSpec(body.spec ?? null)
+      })
+      .catch(() => {
+        if (!cancel) setSpec(null)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [vehicle])
 
   const mods = useMemo(
     () =>
@@ -89,7 +120,18 @@ export function StudioApp({
       setStack([])
       setActive(null)
       setVariants([])
+      setDetection(null)
       if (body.upload.kind === "interior") setCategory("interior")
+      void fetch("/api/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uploadId: body.upload.id }),
+      })
+        .then((response) => response.json())
+        .then((detected) => {
+          if (detected.detection) setDetection(detected.detection)
+        })
+        .catch(() => undefined)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Upload failed")
     } finally {
@@ -140,6 +182,31 @@ export function StudioApp({
     setActive(pair[0] ?? next)
     setStack((current) => (stackOn && active ? [...current, pair[0] ?? next] : [pair[0] ?? next]))
     setPartsOpen(false)
+  }
+
+  function confirmDetection(value: { kind: PhotoKind; make: string; model: string; year: string; headOn: boolean }) {
+    const year = Number(value.year)
+    setKind(value.kind)
+    setCategory(value.kind === "interior" ? "interior" : category === "interior" ? "wheels" : category)
+    setVehicle((current) => ({
+      year: Number.isFinite(year) ? year : current?.year ?? null,
+      make: value.make || current?.make || "",
+      model: value.model || current?.model || "",
+    }))
+    const label = [value.year, value.make, value.model].filter(Boolean).join(" ")
+    if (label) setCarLabel(label)
+    setUpload((current) => (current ? { ...current, headOn: value.headOn, kind: value.kind } : current))
+    setDetection(null)
+    setProduct(null)
+  }
+
+  function applyProduct(id: string) {
+    const item = catalog.products.find((product) => product.id === id)
+    if (!item) return
+    setProduct(item)
+    setOptions(normalizeOptions(item))
+    setCategory(item.category)
+    setKind(item.category === "interior" ? "interior" : "exterior")
   }
 
   function pickVariant(item: RenderDTO) {
@@ -206,6 +273,8 @@ export function StudioApp({
             onOptions={setOptions}
             kind={kind}
             allowed={allowed}
+            vehicle={vehicle}
+            spec={spec}
           />
         </aside>
         <main className="px-4 py-4 lg:px-0">
@@ -230,7 +299,17 @@ export function StudioApp({
             </div>
           </div>
           {!upload ? (
-            <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next, car) => void useSample(src, next, car)} />
+            <div className="grid gap-4">
+              <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next, car) => void useSample(src, next, car)} />
+              <VehiclePicker
+                kind={kind}
+                onPicked={(next) => {
+                  setVehicle(next)
+                  setCarLabel([next.year, next.make, next.model].filter(Boolean).join(" "))
+                }}
+                onUseSample={(src, next, car) => void useSample(src, next, car)}
+              />
+            </div>
           ) : (
             <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-3">
               {active ? (
@@ -262,11 +341,26 @@ export function StudioApp({
                   <p className="col-span-2 text-xs text-muted-foreground">Two versions, one credit. Results vary — keep the better one.</p>
                 </div>
               ) : null}
+              {detection ? (
+                <DetectCard
+                  detection={{
+                    ...detection,
+                    make: detection.make ?? vehicle?.make ?? null,
+                    model: detection.model ?? vehicle?.model ?? null,
+                    year: detection.year ?? vehicle?.year ?? null,
+                  }}
+                  onConfirm={confirmDetection}
+                />
+              ) : null}
+              {vehicle?.make ? (
+                <p className="text-sm text-muted-foreground">Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}.</p>
+              ) : null}
               <PresetStrip
                 category={category}
                 product={product}
                 onProduct={setProduct}
                 onOptions={setOptions}
+                vehicle={vehicle}
               />
               {stack.length ? (
                 <ul className="flex gap-2 overflow-x-auto text-sm">
@@ -324,7 +418,9 @@ export function StudioApp({
             {busy === "render" ? "Making two versions…" : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
           </p>
         </main>
-        <aside className="hidden px-4 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
+        <aside className="hidden gap-4 px-4 lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
+          <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
+          <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product)} />
           <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
         </aside>
       </div>
@@ -360,6 +456,8 @@ export function StudioApp({
               onOptions={setOptions}
               kind={kind}
               allowed={allowed}
+              vehicle={vehicle}
+              spec={spec}
             />
           </div>
         </SheetContent>
@@ -369,7 +467,9 @@ export function StudioApp({
           <SheetHeader className="shrink-0">
             <SheetTitle>Get this look</SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8">
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-8">
+            <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
+            <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product)} />
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
           </div>
         </SheetContent>
@@ -390,6 +490,13 @@ export function StudioApp({
       </Dialog>
     </div>
   )
+}
+
+function shopKind(product: Product | null) {
+  if (product?.category === "interior") return "interior"
+  if (product?.category === "tint") return "tint"
+  if (product?.category === "wrap" || product?.category === "bodykit") return "wrap"
+  return "wheels"
 }
 
 function Dropzone({

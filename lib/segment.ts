@@ -11,6 +11,10 @@ const PART_HINT: Record<string, string> = {
   seats: "the seat upholstery only. Exclude the dashboard, the steering wheel, and the view through the glass.",
   steering: "the steering wheel only.",
   ambient: "the interior trim that would catch ambient light. Exclude the view through the glass.",
+  bodykit: "the bumpers, side skirts, and fender flares only. Exclude glass, wheels, and the background.",
+  lights: "the headlight and taillight housings only. Exclude the paint, grille, and plate.",
+  shifter: "the shift knob only.",
+  trim: "the door sill and dash trim pieces only.",
 }
 
 type Pix = { r: number; g: number; b: number }

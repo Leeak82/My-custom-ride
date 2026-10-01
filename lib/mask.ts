@@ -17,6 +17,10 @@ export const REGIONS: Record<string, Region> = {
   seats: { type: "band", x: 0.06, y: 0.42, w: 0.88, h: 0.54 },
   steering: { type: "ellipse", cx: 0.5, cy: 0.62, rx: 0.24, ry: 0.3 },
   ambient: { type: "band", x: 0.04, y: 0.4, w: 0.92, h: 0.56 },
+  bodykit: { type: "band", x: 0.08, y: 0.42, w: 0.84, h: 0.5 },
+  lights: { type: "band", x: 0.08, y: 0.28, w: 0.84, h: 0.28 },
+  shifter: { type: "ellipse", cx: 0.62, cy: 0.72, rx: 0.12, ry: 0.14 },
+  trim: { type: "band", x: 0.08, y: 0.55, w: 0.84, h: 0.28 },
 }
 
 export type EditMask = {

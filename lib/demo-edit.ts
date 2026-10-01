@@ -13,6 +13,8 @@ export async function demoEdit(
   if (product.category === "tint") return darken(image, brightnessForVlt(product.vlt ?? 35))
   if (product.category === "wheels") return drawWheels(image, width, height, options.finish || "Silver", product.visual)
   if (product.category === "stance") return shiftRide(image, width, height, product.inches ?? 0)
+  if (product.category === "bodykit") return colorize(image, "#1c1c1c", 0.35)
+  if (product.category === "lights") return colorize(image, "#f4f1ea", 0.22)
   if (product.region === "steering") return drawWheel(image, width, height)
   if (product.region === "ambient") return colorize(image, product.hex || "#7fd4ff", 0.28)
   return colorize(image, product.hex || "#1a1a1a", 0.45)

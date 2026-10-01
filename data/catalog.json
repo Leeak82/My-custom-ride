@@ -20,15 +20,27 @@
     },
     {
       "id": "stance",
-      "label": "Stance",
+      "label": "Lowering",
       "kind": "exterior",
       "blurb": "Drop and lift presets tied to real spring and leveling kits."
+    },
+    {
+      "id": "bodykit",
+      "label": "Body kits",
+      "kind": "exterior",
+      "blurb": "Named aero parts. A kit only shows up when the confirmed vehicle matches."
+    },
+    {
+      "id": "lights",
+      "label": "Lights",
+      "kind": "exterior",
+      "blurb": "Headlamp assemblies sold for a specific truck or car."
     },
     {
       "id": "interior",
       "label": "Interior",
       "kind": "interior",
-      "blurb": "Early preview. Seat covers, steering wheels, and ambient light from a cabin photo."
+      "blurb": "Seat covers, steering wheels, ambient light, shift knobs, and trim. Cabin photo required."
     }
   ],
   "products": [
@@ -832,6 +844,95 @@
       "searchQuery": "Govee car interior LED lights amber",
       "retailers": ["carid"],
       "visual": "warm amber ambient glow in the footwells and along the console"
+    },
+    {
+      "id": "apr-fk8-lip",
+      "category": "bodykit",
+      "region": "bodykit",
+      "brand": "APR Performance",
+      "model": "Civic Type R front air dam",
+      "phase": 1,
+      "about": "The APR front air dam sold for the 2017–2021 Civic Type R (FK8). It does not fit a regular Civic.",
+      "priceNote": "Often about $400–700 before paint and install",
+      "searchQuery": "APR Performance Civic Type R FK8 front air dam",
+      "retailers": ["carid"],
+      "visual": "a deeper front lip under the bumper, body color or carbon, on this same Civic Type R",
+      "vehicles": [{ "make": "Honda", "model": "Civic Type R", "yearMin": 2017, "yearMax": 2021 }]
+    },
+    {
+      "id": "bushwacker-ram-flares",
+      "category": "bodykit",
+      "region": "bodykit",
+      "brand": "Bushwacker",
+      "model": "Pocket Style fender flares",
+      "phase": 1,
+      "about": "Bushwacker Pocket Style flares for a Ram 1500. The shop has to match the cab and bed generation. This is not a universal flare.",
+      "priceNote": "A set often about $400–700",
+      "searchQuery": "Bushwacker Pocket Style fender flares Ram 1500",
+      "retailers": ["carid"],
+      "visual": "matte pocket-style fender flares extending past the wheel arches, on this same truck",
+      "vehicles": [{ "make": "Ram", "model": "1500" }, { "make": "Dodge", "model": "Ram 1500" }]
+    },
+    {
+      "id": "alpharex-ram-nova",
+      "category": "lights",
+      "region": "lights",
+      "brand": "AlphaRex",
+      "model": "Nova series headlights",
+      "phase": 1,
+      "about": "AlphaRex Nova headlights for the 2019–2024 Ram 1500. Other years use a different housing.",
+      "finishes": ["Black"],
+      "priceNote": "A pair often about $700–1,100",
+      "searchQuery": "AlphaRex Nova headlights 2019-2024 Ram 1500",
+      "retailers": ["carid"],
+      "visual": "modern LED projector headlights in the stock lamp openings, black housing, same truck",
+      "vehicles": [{ "make": "Ram", "model": "1500", "yearMin": 2019, "yearMax": 2024 }, { "make": "Dodge", "model": "Ram 1500", "yearMin": 2019, "yearMax": 2024 }]
+    },
+    {
+      "id": "morimoto-xb-tacoma",
+      "category": "lights",
+      "region": "lights",
+      "brand": "Morimoto",
+      "model": "XB LED headlights",
+      "phase": 1,
+      "about": "Morimoto XB LED headlights for the 2016–2023 Tacoma. They replace the housings, not just the bulbs.",
+      "finishes": ["Black"],
+      "priceNote": "A pair often about $900–1,400",
+      "searchQuery": "Morimoto XB LED headlights 2016-2023 Tacoma",
+      "retailers": ["carid"],
+      "visual": "LED projector headlights in the stock openings, black housing, same Tacoma",
+      "vehicles": [{ "make": "Toyota", "model": "Tacoma", "yearMin": 2016, "yearMax": 2023 }]
+    },
+    {
+      "id": "raceseng-contour",
+      "category": "interior",
+      "region": "shifter",
+      "section": "shifter",
+      "brand": "Raceseng",
+      "model": "Contour shift knob",
+      "phase": 2,
+      "about": "A weighted metal shift knob. Thread pitch depends on the car, so the shop confirms the adapter.",
+      "finishes": ["Black"],
+      "priceNote": "Often about $100–180, adapter extra",
+      "searchQuery": "Raceseng Contour shift knob",
+      "retailers": ["carid"],
+      "visual": "a short metal weighted shift knob on the existing shifter, same console"
+    },
+    {
+      "id": "seibon-civic-sills",
+      "category": "interior",
+      "region": "trim",
+      "section": "trim",
+      "brand": "Seibon",
+      "model": "Carbon door sill plates",
+      "phase": 2,
+      "about": "Seibon carbon door sill plates for a Civic. Other cars are a different part.",
+      "finishes": ["Carbon"],
+      "priceNote": "A set often about $200–400",
+      "searchQuery": "Seibon carbon door sill plates Honda Civic",
+      "retailers": ["carid"],
+      "visual": "gloss carbon door sill plates at the door openings, rest of the cabin unchanged",
+      "vehicles": [{ "make": "Honda", "model": "Civic" }]
     }
   ]
 }
