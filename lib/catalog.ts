@@ -154,6 +154,15 @@ export function productsIn(category: CategoryId) {
   return catalog.products.filter((product) => product.category === category)
 }
 
+export function showWheelFitCopy(category: string) {
+  return category === "wheels"
+}
+
+export function brandsForSection(products: Product[], section: InteriorSection | "all") {
+  const rows = section === "all" ? products : products.filter((product) => interiorSection(product) === section)
+  return [...new Set(rows.map((product) => product.brand))]
+}
+
 export function interiorSection(product: Product): InteriorSection | null {
   if (product.section) return product.section
   if (product.region === "seats" || product.region === "steering" || product.region === "ambient") {

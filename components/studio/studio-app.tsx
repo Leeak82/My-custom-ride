@@ -20,6 +20,8 @@ import { AssistantPanel } from "@/components/studio/assistant-panel"
 import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
+import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+import { compareSource, lookTitle, MOBILE_BAR_CLEARANCE, MOBILE_PICKER_FIRST, MOBILE_SAMPLES_SECOND, sliderIdentity } from "@/lib/studio-layout"
 import type { FitmentSpec } from "@/lib/fitment/types"
 
 const sheetClass =
@@ -72,6 +74,7 @@ export function StudioApp({
   const [detection, setDetection] = useState<PhotoDetection | null>(null)
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
+  const [compareOriginal, setCompareOriginal] = useState(false)
 
   useEffect(() => {
     void fetch("/api/session")
@@ -216,7 +219,7 @@ export function StudioApp({
     headOn: boolean
     vehicleClass: "car" | "motorcycle" | ""
   }) {
-    const year = Number(value.year)
+    const year = parseVehicleYear(value.year)
     const nextClass = value.vehicleClass || vehicle?.class || "car"
     const nextCategory = nextClass === "motorcycle"
       ? (audienceOf(category) === "car" ? "exhaust" : category)
@@ -232,15 +235,15 @@ export function StudioApp({
     setKind(value.kind)
     setCategory(nextCategory)
     setVehicle((current) => ({
-      year: Number.isFinite(year) ? year : current?.year ?? null,
+      year,
       make: value.make || current?.make || "",
       model: value.model || current?.model || "",
       listed: current?.listed !== false,
       class: nextClass,
     }))
-    const label = [value.year, value.make, value.model].filter(Boolean).join(" ")
+    const label = [year, value.make, value.model].filter(Boolean).join(" ")
     if (label) setCarLabel(label)
-    setUpload((current) => (current ? { ...current, headOn: value.headOn, kind: value.kind } : current))
+    setUpload((current) => (current ? { ...current, headOn: value.kind === "interior" ? false : value.headOn, kind: value.kind } : current))
     setDetection(null)
     setProduct(null)
   }
@@ -291,6 +294,19 @@ export function StudioApp({
     if (paywall) trackClient("paywall_viewed", { gate: paywall === "auth" ? "auth" : "plan" })
   }, [paywall])
 
+  useEffect(() => {
+    setCompareOriginal(false)
+  }, [active?.id])
+
+  const framed = active
+    ? compareSource({
+        beforeUrl: active.beforeUrl,
+        originalUrl: active.originalUrl,
+        parentRenderId: active.parentRenderId,
+        compareOriginal,
+      })
+    : null
+
   const creditLabel = credits
     ? !credits.signedIn
       ? "Sign in"
@@ -328,7 +344,7 @@ export function StudioApp({
           Demo mode. No image API key is set, so renders are labeled previews, not model edits.
         </p>
       ) : null}
-      <div className="mx-auto grid max-w-7xl lg:grid-cols-[320px_minmax(0,1fr)_300px] lg:gap-6 lg:p-6">
+      <div className={`mx-auto grid max-w-7xl ${MOBILE_BAR_CLEARANCE} lg:grid-cols-[320px_minmax(0,1fr)_300px] lg:gap-6 lg:p-6`}>
         <aside className="hidden lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
           <ProductBrowser
             category={category}
@@ -369,15 +385,7 @@ export function StudioApp({
           </div>
             {!upload ? (
             <div className="grid gap-4">
-              <Dropzone
-                busy={busy === "upload"}
-                onFile={(file) => void useFile(file, kind)}
-                onSample={(src, next, car) => void useSample(src, next, car)}
-                onMotorcycle={(src, car, next) => {
-                  setVehicle(next)
-                  void useSample(src, "exterior", car)
-                }}
-              />
+              <div className={MOBILE_PICKER_FIRST}>
               <VehiclePicker
                 kind={kind}
                 onPicked={(next) => {
@@ -391,11 +399,23 @@ export function StudioApp({
                 }}
                 onUseSample={(src, next, car) => void useSample(src, next, car)}
               />
+              </div>
+              <div className={MOBILE_SAMPLES_SECOND}>
+              <Dropzone
+                busy={busy === "upload"}
+                onFile={(file) => void useFile(file, kind)}
+                onSample={(src, next, car) => void useSample(src, next, car)}
+                onMotorcycle={(src, car, next) => {
+                  setVehicle(next)
+                  void useSample(src, "exterior", car)
+                }}
+              />
+              </div>
             </div>
           ) : (
             <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-3">
-              {active ? (
-                <BeforeAfter before={active.beforeUrl} after={active.imageUrl} />
+              {active && framed ? (
+                <BeforeAfter key={sliderIdentity(active.id, framed.url)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={upload.url} alt="Your uploaded car" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
@@ -470,6 +490,12 @@ export function StudioApp({
                   <input type="checkbox" checked={stackOn} onChange={(event) => setStackOn(event.target.checked)} />
                   Stack on the current look
                 </label>
+                {active?.parentRenderId ? (
+                  <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+                    <input type="checkbox" checked={compareOriginal} onChange={(event) => setCompareOriginal(event.target.checked)} />
+                    Compare to the original photo
+                  </label>
+                ) : null}
                 <Button type="button" variant="outline" className="h-11" onClick={addCompare} disabled={!active}>
                   Add to compare{compare.length ? ` (${compare.length})` : ""}
                 </Button>
@@ -521,7 +547,7 @@ export function StudioApp({
           <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
         </aside>
       </div>
-      <div className="sticky bottom-0 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+      <div className="sticky bottom-0 z-30 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
         <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setPartsOpen(true)}>
           Parts
         </Button>
@@ -562,9 +588,9 @@ export function StudioApp({
       <Sheet open={lookOpen} onOpenChange={setLookOpen}>
         <SheetContent side="bottom" className={sheetClass}>
           <SheetHeader className="shrink-0">
-            <SheetTitle>Get this look</SheetTitle>
+            <SheetTitle className="line-clamp-3">{lookTitle(mods)}</SheetTitle>
           </SheetHeader>
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-8">
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-28">
             <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
             <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(product, vehicle)} />
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
@@ -640,7 +666,7 @@ function Dropzone({
         <SampleButton label="Ram cabin" src="/samples/ram-cabin.jpg" onClick={() => onSample("/samples/ram-cabin.jpg", "interior", "Dodge Ram")} />
         <SampleButton label="Sample exterior" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
         <SampleButton label="Second exterior" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
-        <SampleButton label="Sample cabin" src="/samples/cabin.jpg" onClick={() => onSample("/samples/cabin.jpg", "interior")} />
+        <SampleButton label="Golf GTI cabin" src="/samples/golf-gti-interior.jpg" onClick={() => onSample("/samples/golf-gti-interior.jpg", "interior")} />
         <SampleButton
           label="Yamaha MT-07 stand-in"
           src="/samples/motorcycle-mt07.jpg"
@@ -653,7 +679,7 @@ function Dropzone({
         />
       </div>
             <p className="text-xs text-muted-foreground">
-        The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The other three car photos are Unsplash stand-ins, not that truck. The motorcycle photos are Wikimedia Commons stand-ins: MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
+            The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The sedan and coupe exteriors are Unsplash stand-ins, not that truck. The Golf GTI cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons, recompressed for this app. The motorcycle photos are Wikimedia Commons stand-ins: MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
       </p>
     </div>
   )

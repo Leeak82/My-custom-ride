@@ -85,6 +85,28 @@ export function estimateCostUsd(provider: ProviderId, width: number, height: num
   }
 }
 
+/**
+ * Chat list prices per million tokens (OpenAI, 2025): gpt-4.1-mini $0.40 in / $1.60 out.
+ * Returns a null amount when the response has no usage or the model has no listed rate here.
+ */
+export function chatCostUsd(model: string, usage?: { prompt_tokens?: number; completion_tokens?: number } | null) {
+  if (!usage || (usage.prompt_tokens == null && usage.completion_tokens == null)) {
+    return { usd: null as number | null, note: "no usage metadata" }
+  }
+  const rates: Record<string, [number, number]> = {
+    "gpt-4.1": [2, 8],
+    "gpt-4.1-mini": [0.4, 1.6],
+    "gpt-4.1-nano": [0.1, 0.4],
+    "gpt-4o-mini": [0.15, 0.6],
+  }
+  const rate = rates[model]
+  const input = usage.prompt_tokens ?? 0
+  const output = usage.completion_tokens ?? 0
+  if (!rate) return { usd: null as number | null, note: `no list price stored for ${model}; ${input} input, ${output} output` }
+  const usd = Number(((input * rate[0] + output * rate[1]) / 1_000_000).toFixed(6))
+  return { usd, note: `${model} list price: ${input} input, ${output} output` }
+}
+
 export function openaiSize(width: number, height: number) {
   const ratio = width / height
   if (ratio > 1.15) return "1536x1024"

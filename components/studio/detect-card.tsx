@@ -36,7 +36,7 @@ export function DetectCard({
           model: model.trim(),
           year: year.trim(),
           angle: detection.angle,
-          headOn: detection.headOn || detection.angle === "front",
+          headOn: kind === "exterior" && (detection.headOn || detection.angle === "front"),
           vehicleClass,
         })
       }}
@@ -65,10 +65,12 @@ export function DetectCard({
             <option value="motorcycle">Motorcycle</option>
           </select>
         </label>
-        <label className="grid gap-1 text-sm">
-          Angle
-          <input className="h-11 rounded-lg border bg-muted px-3" value={detection.angle} readOnly />
-        </label>
+        {kind === "interior" ? null : (
+          <label className="grid gap-1 text-sm">
+            Angle
+            <input className="h-11 rounded-lg border bg-muted px-3" value={detection.angle} readOnly />
+          </label>
+        )}
         <label className="grid gap-1 text-sm">
           Year
           <input className="h-11 rounded-lg border bg-background px-3" value={year} onChange={(event) => setYear(event.target.value)} inputMode="numeric" />

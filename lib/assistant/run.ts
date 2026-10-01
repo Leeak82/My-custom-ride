@@ -1,4 +1,6 @@
-import { explainFitment, searchCatalog, suggestShops, type Suggestion } from "@/lib/assistant/tools"
+import { explainFitment, isInteriorBuildRequest, planInteriorBuild, searchCatalog, suggestShops, type Suggestion } from "@/lib/assistant/tools"
+import { chatCostUsd } from "@/lib/ai/cost"
+import { logCostEvent } from "@/lib/ai/cost-log"
 import type { VehicleQuery } from "@/lib/catalog"
 
 export type ChatMessage = { role: "user" | "assistant"; content: string }
@@ -42,6 +44,22 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "plan_interior_build",
+      description:
+        "Assemble one listed steering wheel, shift knob, seat part, and lighting kit whose published price floors fit a budget. Use this for an interior build instead of returning only seat covers.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string" },
+          budgetUsd: { type: "number" },
+        },
+        required: ["query", "budgetUsd"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "find_shops",
       description: "List partner shops and, when configured, Google Places results. Never invent a shop.",
       parameters: {
@@ -73,14 +91,28 @@ async function* localAssistant(
   zip?: string | null,
 ): AsyncGenerator<AssistantEvent> {
   yield { type: "meta", source: "local", model: null }
+  logCostEvent("assistant_cost", { source: "local", model: null, usd: 0, note: "local catalog, no provider call" })
   const last = messages.filter((message) => message.role === "user").at(-1)?.content ?? ""
   const budget = Number(last.match(/\$\s?([0-9,]+)/)?.[1]?.replace(/,/g, ""))
+  const text = last.toLowerCase()
+  if (isInteriorBuildRequest(last) && Number.isFinite(budget) && budget > 0) {
+    const build = planInteriorBuild({ query: last, budgetUsd: budget, vehicle })
+    const shops = await suggestShops({ zip, kind: "interior" })
+    const lines = [
+      "Local assistant. No OpenAI key is set, so this build is assembled from catalog prices, not a model.",
+      build.note,
+      shops.note,
+      shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : "No interior shop is listed.",
+    ]
+    yield { type: "suggestions", suggestions: build.lines }
+    yield { type: "text", delta: lines.join(" ") }
+    return
+  }
   const suggestions = await searchCatalog({
     query: last,
     budgetUsd: Number.isFinite(budget) && budget > 0 ? budget : null,
     vehicle,
   })
-  const text = last.toLowerCase()
   const shopKind = vehicle?.class === "motorcycle" || /\b(motorcycle|bike)\b/i.test(last)
     ? "motorcycle"
     : /upholstery|alcantara|suedezkin|headliner|door card|reupholster/.test(text)
@@ -126,6 +158,7 @@ async function* openaiAssistant(
     "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
     "Do not invent caliper or underglow prices. G2's standard Gold is not Brembo gold. A screen hex is not a G2 custom kit. Underglow laws vary by state.",
     "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
+    "When the user wants an interior or cabin build under a budget, call plan_interior_build. Recommend one listed part from each of steering wheel, shift knob, seats, and lighting when their published floors fit. Show every line and the total of those floors. Do not stop at seat covers.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",
     vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}${vehicle.class === "motorcycle" ? " (motorcycle, same plan as a car, no extra fee)" : ""}${vehicle.listed === false ? " (typed in, not from NHTSA; do not claim fitment badges or model-specific parts)" : ""}.` : "No vehicle is confirmed yet.",
@@ -136,10 +169,16 @@ async function* openaiAssistant(
     ...messages.map((message) => ({ role: message.role, content: message.content })),
   ]
   const suggestions: Suggestion[] = []
+  let promptTokens = 0
+  let completionTokens = 0
   let guard = 0
+  try {
   while (guard < 3) {
     guard += 1
-    const turnStream = streamTurn(model, convo)
+    const turnStream = streamTurn(model, convo, (usage) => {
+      promptTokens += usage.prompt_tokens ?? 0
+      completionTokens += usage.completion_tokens ?? 0
+    })
     let step = await turnStream.next()
     let turn: { text: string; calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] } = {
       text: "",
@@ -163,11 +202,16 @@ async function* openaiAssistant(
     if (suggestions.length) yield { type: "suggestions", suggestions }
   }
   throw new Error("The assistant kept calling tools without an answer.")
+  } finally {
+    const cost = chatCostUsd(model, promptTokens || completionTokens ? { prompt_tokens: promptTokens, completion_tokens: completionTokens } : null)
+    logCostEvent("assistant_cost", { source: "openai", model, usd: cost.usd, note: cost.note })
+  }
 }
 
 async function* streamTurn(
   model: string,
   messages: Record<string, unknown>[],
+  onUsage?: (usage: { prompt_tokens?: number; completion_tokens?: number }) => void,
 ): AsyncGenerator<string, { text: string; calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] }> {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -175,7 +219,15 @@ async function* streamTurn(
       Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ model, temperature: 0.2, max_tokens: 500, tools: TOOLS, stream: true, messages }),
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      max_tokens: 700,
+      tools: TOOLS,
+      stream: true,
+      stream_options: { include_usage: true },
+      messages,
+    }),
   })
   if (!response.ok || !response.body) throw new Error(`OpenAI assistant HTTP ${response.status}`)
   const reader = response.body.getReader()
@@ -195,8 +247,10 @@ async function* streamTurn(
       const data = payload.slice(5).trim()
       if (data === "[DONE]") continue
       const json = JSON.parse(data) as {
+        usage?: { prompt_tokens?: number; completion_tokens?: number }
         choices?: { delta?: { content?: string; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[]
       }
+      if (json.usage) onUsage?.(json.usage)
       const delta = json.choices?.[0]?.delta
       if (delta?.content) {
         text += delta.content
@@ -239,6 +293,18 @@ async function runTool(
       productId: typeof args.productId === "string" ? args.productId : undefined,
       size: typeof args.size === "string" ? args.size : null,
     })
+  }
+  if (name === "plan_interior_build") {
+    const budgetUsd = typeof args.budgetUsd === "number" ? args.budgetUsd : 0
+    const build = planInteriorBuild({
+      query: typeof args.query === "string" ? args.query : "",
+      budgetUsd,
+      vehicle,
+    })
+    for (const item of build.lines) {
+      if (!suggestions.some((existing) => existing.productId === item.productId)) suggestions.push(item)
+    }
+    return build
   }
   if (name === "find_shops") {
     return suggestShops({ zip, kind: typeof args.kind === "string" ? args.kind : "wheels" })

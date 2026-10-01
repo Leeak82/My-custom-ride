@@ -12,6 +12,7 @@ import {
 import { affiliateLinks } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
+import { settleVariants } from "@/lib/render-variants"
 import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
@@ -267,23 +268,17 @@ export async function createRender(input: {
 
   try {
     const saved = await withRenderSlot(charge.priority, async () => {
-      const first = await persistOne()
-      const rows = [first]
-      for (let i = 1; i < variantCount; i++) {
-        try {
-          rows.push(await persistOne())
-        } catch (error) {
-          console.error(
-            JSON.stringify({
-              event: "variant_failed",
-              kept: first.id,
-              message: error instanceof Error ? error.message : String(error),
-            }),
-          )
-          break
-        }
+      const settled = await settleVariants(variantCount, persistOne)
+      for (const error of settled.errors) {
+        console.error(
+          JSON.stringify({
+            event: "variant_failed",
+            kept: settled.rows[0]?.id,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        )
       }
-      return rows
+      return settled.rows
     })
     if (input.userId) {
       try {

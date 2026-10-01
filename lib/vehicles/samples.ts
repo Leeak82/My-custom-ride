@@ -1,4 +1,4 @@
-export type BodyStyle = "sedan" | "coupe" | "hatch" | "wagon" | "suv" | "van" | "truck" | "motorcycle" | "unknown"
+export type BodyStyle = "sedan" | "coupe" | "hatch" | "wagon" | "suv" | "van" | "truck" | "convertible" | "motorcycle" | "unknown"
 
 export type BodySample = {
   body: BodyStyle
@@ -6,6 +6,16 @@ export type BodySample = {
   src: string
   label: string
   note: string
+}
+
+const CABIN_NOTE =
+  "A Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons. Recompressed for this app. It is a stand-in cabin, not the interior of the car you picked."
+
+const CABIN: Omit<BodySample, "body"> = {
+  kind: "interior",
+  src: "/samples/golf-gti-interior.jpg",
+  label: "Golf GTI cabin",
+  note: CABIN_NOTE,
 }
 
 const SAMPLES: BodySample[] = [
@@ -30,20 +40,13 @@ const SAMPLES: BodySample[] = [
     label: "Sample pickup",
     note: "A catalog photo of a Ram. It is not a photo of the truck you picked unless that is this Ram.",
   },
-  {
-    body: "sedan",
-    kind: "interior",
-    src: "/samples/cabin.jpg",
-    label: "Sample cabin",
-    note: "A stand-in cabin photo. It is not the interior of the car you picked.",
-  },
-  {
-    body: "coupe",
-    kind: "interior",
-    src: "/samples/cabin.jpg",
-    label: "Sample cabin",
-    note: "A stand-in cabin photo. It is not the interior of the car you picked.",
-  },
+  { body: "sedan", ...CABIN },
+  { body: "coupe", ...CABIN },
+  { body: "hatch", ...CABIN },
+  { body: "wagon", ...CABIN },
+  { body: "suv", ...CABIN },
+  { body: "van", ...CABIN },
+  { body: "convertible", ...CABIN },
   {
     body: "truck",
     kind: "interior",
@@ -69,16 +72,26 @@ const SPORT_SAMPLE: BodySample = {
 }
 
 const COUPE_MODELS = ["mustang", "camaro", "corvette", "brz", "gr86", "86", "supra", "mx-5", "miata", "911", "cayman"]
+const HATCH_MODELS = ["fit", "c-hr", "chr", "prius"]
+const MINIVAN_MODELS = ["odyssey", "sienna"]
+const KNOWN_BODY: BodyStyle[] = ["sedan", "coupe", "hatch", "wagon", "suv", "van", "truck", "convertible", "motorcycle"]
+
+function namesModel(model: string, name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`, "i").test(model)
+}
 
 export function bodyStyleFor(input: { vehicleType?: string | null; model?: string | null; trim?: string | null; body?: string | null }): BodyStyle {
   const fromTrim = (input.body || "").toLowerCase()
-  if (fromTrim === "sedan" || fromTrim === "coupe" || fromTrim === "hatch" || fromTrim === "wagon" || fromTrim === "suv" || fromTrim === "van" || fromTrim === "truck" || fromTrim === "motorcycle") {
-    return fromTrim
-  }
+  if (KNOWN_BODY.includes(fromTrim as BodyStyle)) return fromTrim as BodyStyle
   if (input.vehicleType === "motorcycle") return "motorcycle"
   const model = (input.model || "").toLowerCase()
   const trim = (input.trim || "").toLowerCase()
-  if (trim.includes("coupe") || COUPE_MODELS.some((name) => model === name || model.includes(name))) return "coupe"
+  if (/quad cab|double cab|access cab|crew cab|ext cab|extended cab|king cab|mega cab|reg cab|regular cab/.test(trim)) return "truck"
+  if (/convertible|roadster|spyder|spider/.test(trim)) return "convertible"
+  if (HATCH_MODELS.some((name) => namesModel(model, name))) return "hatch"
+  if (MINIVAN_MODELS.some((name) => namesModel(model, name))) return "van"
+  if (trim.includes("coupe") || COUPE_MODELS.some((name) => namesModel(model, name))) return "coupe"
   if (input.vehicleType === "truck" || model.includes("f-150") || model.includes("silverado") || model.includes("1500")) return "truck"
   if (input.vehicleType === "mpv") return "suv"
   if (input.vehicleType === "passenger car") return "sedan"
@@ -88,6 +101,15 @@ export function bodyStyleFor(input: { vehicleType?: string | null; model?: strin
 export function sampleFor(body: BodyStyle, kind: "exterior" | "interior", model?: string | null): BodySample | null {
   if (body === "motorcycle" && kind === "exterior" && /yzf-r|r1|ninja|cbr|gsx-r|panigale/i.test(model || "")) {
     return SPORT_SAMPLE
+  }
+  if (body === "convertible" && kind === "exterior") {
+    const coupe = SAMPLES.find((sample) => sample.body === "coupe" && sample.kind === "exterior")
+    if (!coupe) return null
+    return {
+      ...coupe,
+      body: "convertible",
+      note: "A coupe stand-in for a convertible. It is not a photo of the car you picked.",
+    }
   }
   return SAMPLES.find((sample) => sample.body === body && sample.kind === kind) ?? null
 }

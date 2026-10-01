@@ -12,6 +12,14 @@ export function diameterOf(size?: string | null) {
   return match ? Number(match[1]) : null
 }
 
+const FIT_RANK = { fits: 0, check: 1, wont: 2 } as const
+
+/** Fits, then Check, then Won't fit. Missing badges sort last. */
+export function fitSortRank(status: FitmentBadge["status"] | null | undefined) {
+  if (!status) return 3
+  return FIT_RANK[status]
+}
+
 export function fitmentBadge(input: {
   productId: string
   size?: string | null

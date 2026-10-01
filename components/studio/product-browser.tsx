@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
-import { fitmentBadge } from "@/lib/fitment/badge"
+import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -78,16 +78,23 @@ export function ProductBrowser({
   const sectioned = category === "interior" && section !== "all"
     ? inCategory.filter((item) => interiorSection(item) === section)
     : inCategory
-  const brands = [...new Set(inCategory.map((item) => item.brand))]
-  const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; brand: string }>({
+  const sectionKey = category === "interior" ? section : "all"
+  const brands = brandsForSection(inCategory, sectionKey)
+  const [brandFilter, setBrandFilter] = useState<{ category: CategoryId; section: string; brand: string }>({
     category,
+    section: sectionKey,
     brand: "all",
   })
-  if (brandFilter.category !== category) {
-    setBrandFilter({ category, brand: "all" })
+  if (brandFilter.category !== category || brandFilter.section !== sectionKey) {
+    setBrandFilter({ category, section: sectionKey, brand: "all" })
   }
   const branded = brandFilter.brand === "all" ? sectioned : sectioned.filter((item) => item.brand === brandFilter.brand)
-  const products = branded
+  const products = category === "wheels"
+    ? [...branded].sort((a, b) => {
+        const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: item.sizes?.[0], spec: spec ?? null })?.status)
+        return rank(a) - rank(b)
+      })
+    : branded
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -128,26 +135,26 @@ export function ProductBrowser({
           ))}
         </div>
       ) : null}
-      {spec?.note ? <p className="shrink-0 text-xs text-muted-foreground">{spec.note}</p> : null}
+      {showWheelFitCopy(category) && spec?.note ? <p className="shrink-0 text-xs text-muted-foreground">{spec.note}</p> : null}
       {brands.length > 1 ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Brand">
-          <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, brand: "all" })}>
-            All ({inCategory.length})
+          <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, section: sectionKey, brand: "all" })}>
+            All ({sectioned.length})
           </FilterChip>
           {brands.map((brand) => (
             <FilterChip
               key={brand}
               active={brandFilter.brand === brand}
-              onClick={() => setBrandFilter({ category, brand })}
+              onClick={() => setBrandFilter({ category, section: sectionKey, brand })}
             >
-              {brand} ({inCategory.filter((item) => item.brand === brand).length})
+              {brand} ({sectioned.filter((item) => item.brand === brand).length})
             </FilterChip>
           ))}
         </div>
       ) : null}
       {showCarousel ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Preset carousel">
-          {inCategory.slice(0, 14).map((item) => (
+          {sectioned.slice(0, 14).map((item) => (
             <PresetThumb
               key={item.id}
               item={item}
@@ -424,11 +431,11 @@ export function ProductBrowser({
         <p className="shrink-0 text-xs text-muted-foreground">
           Motorcycle edits use the same plan as a car. Bolt-pattern badges stay hidden.
         </p>
-      ) : unlisted ? null : (
+      ) : showWheelFitCopy(category) && !unlisted ? (
         <p className="shrink-0 text-xs text-muted-foreground">
           Wheel badges use the fitment record for the confirmed vehicle. Fits still means the shop should confirm offset and that this size is drilled for the car.
         </p>
-      )}
+      ) : null}
     </div>
   )
 }

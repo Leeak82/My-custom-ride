@@ -1,5 +1,15 @@
 import sharp from "sharp"
 import { looksHeadOn } from "@/lib/framing"
+import { chatCostUsd } from "@/lib/ai/cost"
+import { logCostEvent } from "@/lib/ai/cost-log"
+import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+
+export const VISION_SYSTEM_PROMPT = [
+  "Classify a vehicle photo. Reply with JSON only: kind (interior or exterior), angle (side, three-quarter, front, rear, or unknown), vehicleClass (car or motorcycle), make, model, year.",
+  "A cabin photo can still name the vehicle. Use the steering-wheel badge, dash shape, seat pattern, shifter, and any model script that is actually visible. Return null for make, model, and year when those cues are not in the frame. Do not guess a model from a plain seat or a dark cabin.",
+  "For an interior photo set angle to unknown. Do not label a cabin as front.",
+  "A motorcycle is a two-wheeled motorcycle. Use null for vehicleClass, make, model, or year when you are not confident. Do not invent a trim or a plate. year is a number or null.",
+].join(" ")
 
 export type PhotoDetection = {
   source: "openai" | "local"
@@ -87,8 +97,7 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
       messages: [
         {
           role: "system",
-          content:
-            "Classify a vehicle photo. Reply with JSON only: kind (interior or exterior), angle (side, three-quarter, front, rear, or unknown), vehicleClass (car or motorcycle), make, model, year. A motorcycle is a two-wheeled motorcycle. Use null for vehicleClass, make, model, or year when you are not confident. Do not invent a trim or a plate. year is a number or null.",
+          content: VISION_SYSTEM_PROMPT,
         },
         {
           role: "user",
@@ -101,30 +110,42 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
     }),
   })
   if (!response.ok) throw new Error(`OpenAI vision HTTP ${response.status}`)
-  const body = (await response.json()) as { choices?: { message?: { content?: string } }[] }
+  const body = (await response.json()) as {
+    usage?: { prompt_tokens?: number; completion_tokens?: number }
+    choices?: { message?: { content?: string } }[]
+  }
+  const cost = chatCostUsd(model, body.usage)
+  logCostEvent("vision_cost", { model, usd: cost.usd, note: cost.note })
   const raw = body.choices?.[0]?.message?.content
   if (!raw) throw new Error("OpenAI vision returned no text")
-  const parsed = JSON.parse(raw) as {
-    kind?: string
-    angle?: string
-    vehicleClass?: string | null
-    make?: string | null
-    model?: string | null
-    year?: number | string | null
-  }
-  const kind = parsed.kind === "interior" ? "interior" : "exterior"
-  const angle = normalizeAngle(parsed.angle)
-  const year = typeof parsed.year === "number" ? parsed.year : Number(parsed.year)
+  const parsed = detectionFromModel(JSON.parse(raw) as VisionPayload)
   return {
     source: "openai",
+    ...parsed,
+    note: `Guess from ${model}. Confirm or edit it before the catalog is filtered.`,
+  }
+}
+
+export type VisionPayload = {
+  kind?: string
+  angle?: string
+  vehicleClass?: string | null
+  make?: string | null
+  model?: string | null
+  year?: number | string | null
+}
+
+export function detectionFromModel(parsed: VisionPayload): Omit<PhotoDetection, "source" | "note"> {
+  const kind = parsed.kind === "interior" ? "interior" : "exterior"
+  const angle = kind === "interior" ? "unknown" : normalizeAngle(parsed.angle)
+  return {
     kind,
     angle,
     headOn: kind === "exterior" && angle === "front",
     vehicleClass: parsed.vehicleClass === "motorcycle" ? "motorcycle" : parsed.vehicleClass === "car" ? "car" : null,
     make: cleanName(parsed.make),
     model: cleanName(parsed.model),
-    year: Number.isFinite(year) && year > 1980 && year < 2100 ? year : null,
-    note: `Guess from ${model}. Confirm or edit it before the catalog is filtered.`,
+    year: parseVehicleYear(parsed.year),
   }
 }
 

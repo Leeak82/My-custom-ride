@@ -1,10 +1,9 @@
-import fs from "fs"
-import path from "path"
 import { buildEditPrompt } from "@/lib/prompt"
 import { openaiMaskPng } from "@/lib/mask"
 import { editGate } from "@/lib/change-gate"
 import { wheelReferenceJpeg } from "@/lib/wheel-reference"
-import { assessQa, LEAK_OUTSIDE, measureDrift } from "@/lib/qa"
+import { assessQa, LEAK_OUTSIDE, measureDrift, type Drift } from "@/lib/qa"
+import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
 import { STANDARD_EDGE } from "@/lib/plans"
@@ -15,7 +14,6 @@ import { editWithFlux } from "@/lib/ai/flux"
 import { editWithDemo } from "@/lib/ai/demo"
 import type { Product, RenderOptions } from "@/lib/catalog"
 import type { ProviderId } from "@/lib/ai/types"
-import { dataDir } from "@/lib/paths"
 
 export type PipelineResult = {
   /** Edit mask used for QA, not sent to the model unless OPENAI_SEND_MASK=1. */
@@ -60,7 +58,7 @@ export async function runEditPipeline(input: {
   // They stay off the model request unless OPENAI_SEND_MASK=1.
   const sendMask = process.env.OPENAI_SEND_MASK === "1"
   const maskPng = choice.id === "openai" && sendMask ? await openaiMaskPng(mask) : undefined
-  const maxAttempts = Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
+  const maxAttempts = pipelineAttemptLimit(input.product.category)
   let attempt = 0
   let costUsd = 0
   let lastPrompt = ""
@@ -110,7 +108,7 @@ export async function runEditPipeline(input: {
     input.onCall?.({ costUsd: edited.estimatedCostUsd, usage: edited.usage, attempt })
     lastImage = Buffer.from(edited.image)
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
-    const qa = assessQa(lastDrift)
+    const qa = acceptEditQa(lastDrift, input.product.category)
     leak = lastDrift.outside > LEAK_OUTSIDE
     if (qa.ok || demo) break
   }
@@ -129,7 +127,7 @@ export async function runEditPipeline(input: {
     })
   }
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
-  const passed = assessQa(lastDrift).ok || demo
+  const passed = acceptEditQa(lastDrift, input.product.category).ok || demo
   return {
     mask: mask.edit,
     raw: lastImage,
@@ -147,12 +145,25 @@ export async function runEditPipeline(input: {
   }
 }
 
-export function logRenderCost(entry: Record<string, unknown>) {
-  const line = JSON.stringify({ event: "render_cost", at: new Date().toISOString(), ...entry })
-  console.log(line)
-  try {
-    fs.appendFileSync(path.join(dataDir(), "render-costs.log"), `${line}\n`)
-  } catch (error) {
-    console.warn(JSON.stringify({ event: "render_cost_log_failed", message: String(error) }))
+/** Interior edits are small. A second attempt doubles the cost when the cabin barely moves. */
+export function pipelineAttemptLimit(category: string) {
+  if (category === "interior" || category === "upholstery") return 1
+  return Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
+}
+
+/**
+ * Steering and ambient edits often move fewer than 4 gray levels.
+ * That is still a real edit. Identity leak stays a failure, and it does not buy another attempt.
+ */
+export function acceptEditQa(drift: Drift, category: string) {
+  const qa = assessQa(drift)
+  if (qa.ok) return qa
+  if ((category === "interior" || category === "upholstery") && qa.reason === "too_little_change") {
+    return { ok: true as const, reason: null }
   }
+  return qa
+}
+
+export function logRenderCost(entry: Record<string, unknown>) {
+  logCostEvent("render_cost", entry)
 }

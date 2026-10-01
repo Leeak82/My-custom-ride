@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useReducer, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { bodyStyleFor, sampleFor, type BodyStyle } from "@/lib/vehicles/samples"
+import { catalogReady, missingSampleCopy, parseVehicleYear, pickerReducer, trimMenuLabel, type PickerFields } from "@/lib/vehicles/picker-state"
 import type { PhotoKind, VehicleClass } from "@/lib/catalog"
 import { vehicleAnalyticsType } from "@/lib/analytics-events"
 import { trackClient } from "@/lib/track-client"
@@ -32,13 +33,12 @@ export function VehiclePicker({
 }) {
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>("car")
   const [years, setYears] = useState<number[]>([])
+  const [popular, setPopular] = useState<Make[]>([])
   const [makes, setMakes] = useState<Make[]>([])
   const [models, setModels] = useState<Model[]>([])
   const [trims, setTrims] = useState<Trim[]>([])
-  const [year, setYear] = useState("")
-  const [make, setMake] = useState("")
-  const [model, setModel] = useState("")
-  const [trim, setTrim] = useState("")
+  const [picker, dispatch] = useReducer(pickerReducer, { year: "", make: "", model: "", trim: "", trimsLoading: false })
+  const { year, make, model, trim } = picker
   const [error, setError] = useState("")
   const [loading, setLoading] = useState("makes")
   const [unlisted, setUnlisted] = useState(false)
@@ -58,6 +58,7 @@ export function VehiclePicker({
         if (cancel) return
         if (body.error) throw new Error(body.error.message)
         setYears(body.years)
+        setPopular(body.popular ?? [])
         setMakes(body.makes)
         setLoading("")
       })
@@ -73,7 +74,6 @@ export function VehiclePicker({
   useEffect(() => {
     if (!year || !make) {
       setModels([])
-      setModel("")
       return
     }
     let cancel = false
@@ -98,17 +98,22 @@ export function VehiclePicker({
   useEffect(() => {
     if (!year || !make || !model || vehicleClass === "motorcycle") {
       setTrims([])
-      setTrim("")
+      dispatch({ type: "trims-ready" })
       return
     }
     let cancel = false
     void fetch(`/api/vehicles?class=${vehicleClass}&year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`)
       .then((response) => response.json())
       .then((body) => {
-        if (!cancel && !body.error) setTrims(body.trims)
+        if (cancel) return
+        setTrims(body.error ? [] : (body.trims ?? []))
+        dispatch({ type: "trims-ready" })
       })
       .catch(() => {
-        if (!cancel) setTrims([])
+        if (!cancel) {
+          setTrims([])
+          dispatch({ type: "trims-ready" })
+        }
       })
     return () => {
       cancel = true
@@ -134,10 +139,19 @@ export function VehiclePicker({
     })
   }
 
+  function publish(next: PickerFields) {
+    const vehicle = {
+      year: parseVehicleYear(next.year),
+      make: next.make,
+      model: next.model,
+      class: vehicleClass,
+      listed: true as const,
+    }
+    if (catalogReady(next)) trackVehicle(vehicle)
+    onPicked?.(vehicle)
+  }
+
   function pickListed() {
-    const next = { year: Number(year), make, model, class: vehicleClass, listed: true }
-    trackVehicle(next)
-    onPicked?.(next)
     if (sample) onUseSample(sample.src, kind === "interior" && vehicleClass === "motorcycle" ? "exterior" : kind, car)
   }
 
@@ -156,9 +170,8 @@ export function VehiclePicker({
           className="min-h-11 flex-1 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={() => {
             setVehicleClass("car")
-            setMake("")
-            setModel("")
-            setYear("")
+            dispatch({ type: "reset" })
+            onPicked?.({ year: null, make: "", model: "", class: "car", listed: true })
           }}
         >
           Car / Truck
@@ -169,9 +182,8 @@ export function VehiclePicker({
           className="min-h-11 flex-1 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={() => {
             setVehicleClass("motorcycle")
-            setMake("")
-            setModel("")
-            setYear("")
+            dispatch({ type: "reset" })
+            onPicked?.({ year: null, make: "", model: "", class: "motorcycle", listed: true })
           }}
         >
           Motorcycle
@@ -179,27 +191,62 @@ export function VehiclePicker({
       </div>
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        <Select label="Year" value={year} onChange={(value) => { setYear(value); setMake(""); setModel("") }} disabled={!years.length}>
+        <Select
+          label="Year"
+          value={year}
+          onChange={(value) => {
+            const next = pickerReducer(picker, { type: "year", year: value })
+            dispatch({ type: "year", year: value })
+            publish(next)
+          }}
+          disabled={!years.length}
+        >
           <option value="">{loading === "makes" ? "Loading…" : "Year"}</option>
           {years.map((item) => <option key={item} value={item}>{item}</option>)}
         </Select>
-        <Select label="Make" value={make} onChange={(value) => { setMake(value); setModel("") }} disabled={!year}>
+        <Select
+          label="Make"
+          value={make}
+          onChange={(value) => {
+            const next = pickerReducer(picker, { type: "make", make: value })
+            dispatch({ type: "make", make: value })
+            publish(next)
+          }}
+          disabled={!year}
+        >
           <option value="">Make</option>
-          {makes.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+          {popular.length ? (
+            <optgroup label="Popular">
+              {popular.map((item) => <option key={`popular-${item.id}`} value={item.name}>{item.name}</option>)}
+            </optgroup>
+          ) : null}
+          <optgroup label="All makes">
+            {makes.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+          </optgroup>
         </Select>
-        <Select label="Model" value={model} onChange={setModel} disabled={!make || loading === "models"}>
+        <Select
+          label="Model"
+          value={model}
+          onChange={(value) => {
+            const next = pickerReducer(picker, { type: "model", model: value })
+            dispatch({ type: "model", model: value })
+            setTrims([])
+            publish(next)
+          }}
+          disabled={!make || loading === "models"}
+        >
           <option value="">{loading === "models" ? "Loading models…" : "Model"}</option>
           {models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
         </Select>
         {vehicleClass === "car" ? (
-          <Select label="Trim" value={trim} onChange={setTrim} disabled={!model}>
-            <option value="">{trims.length ? "Trim (optional)" : "No trim list for this model"}</option>
+          <Select label="Trim" value={trim} onChange={(value) => dispatch({ type: "trim", trim: value })} disabled={!model}>
+            <option value="">{trimMenuLabel({ loading: picker.trimsLoading, count: trims.length })}</option>
             {trims.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
           </Select>
         ) : null}
       </div>
       {model ? (
-        sample && kind === "exterior" ? (
+        sample ? (
           <div className="grid gap-2">
             <Button type="button" onClick={pickListed}>
               Use {sample.label.toLowerCase()}
@@ -208,9 +255,9 @@ export function VehiclePicker({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {vehicleClass === "motorcycle"
+            {vehicleClass === "motorcycle" && kind === "interior"
               ? "No stand-in photo for a cabin. Upload a photo of this motorcycle."
-              : `No stock photo for a ${body === "unknown" ? "this" : body} body. Upload a photo of this car.`}
+              : missingSampleCopy(body)}
           </p>
         )
       ) : null}
@@ -231,9 +278,8 @@ export function VehiclePicker({
                 setFreeError("Add a photo to continue.")
                 return
               }
-              const parsedYear = Number(freeYear)
               const next = {
-                year: Number.isFinite(parsedYear) && parsedYear > 1900 ? parsedYear : null,
+                year: parseVehicleYear(freeYear),
                 make: freeMake.trim(),
                 model: freeModel.trim(),
                 class: vehicleClass,

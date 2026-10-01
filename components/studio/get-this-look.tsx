@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { RenderDTO } from "@/lib/dto"
+import { lookTitle } from "@/lib/studio-layout"
 import { trackClient } from "@/lib/track-client"
 
 export function GetThisLook({
@@ -56,7 +57,7 @@ export function GetThisLook({
     return <p className="text-sm text-muted-foreground">Render a look and the buy links show up here.</p>
   }
 
-  const headline = mods[0]?.label || "This look"
+  const headline = lookTitle(mods)
   return (
     <div className="grid gap-5 pb-24">
       <div>

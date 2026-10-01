@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { listMakes, listModels, listTrims } from "@/lib/vehicles/vpic"
+import { groupMakes, listMakes, listModels, listTrims } from "@/lib/vehicles/vpic"
 import { bodyStyleFor, sampleFor } from "@/lib/vehicles/samples"
 
 export const runtime = "nodejs"
@@ -30,8 +30,8 @@ export async function GET(request: Request) {
     }
     const now = new Date().getFullYear() + 1
     const years = Array.from({ length: now - 1995 }, (_, index) => now - index)
-    const makes = await listMakes(vehicleClass)
-    return NextResponse.json({ years, makes, class: vehicleClass })
+    const grouped = groupMakes(await listMakes(vehicleClass))
+    return NextResponse.json({ years, makes: grouped.makes, popular: grouped.popular, class: vehicleClass })
   } catch (error) {
     return NextResponse.json(
       { error: { code: "vpic_failed", message: error instanceof Error ? error.message : "NHTSA vPIC is unavailable." } },
