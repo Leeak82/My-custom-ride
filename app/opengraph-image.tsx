@@ -14,16 +14,27 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#171512",
-          color: "#f4efe6",
+          background: "#0c0d0f",
+          color: "#f4f7f8",
           padding: 72,
         }}
       >
-        <div style={{ fontSize: 36, letterSpacing: 1 }}>CAR-MODz</div>
-        <div style={{ fontSize: 76, lineHeight: 0.95, maxWidth: 900 }}>
+        <div
+          style={{
+            display: "flex",
+            fontSize: 92,
+            lineHeight: 0.85,
+            letterSpacing: 2,
+            color: "#f4f7f8",
+            textShadow: "6px 6px 0 #C6FF00, 12px 12px 0 #22E6FF",
+          }}
+        >
+          CAR-MODz
+        </div>
+        <div style={{ display: "flex", fontSize: 64, lineHeight: 0.95, maxWidth: 900 }}>
           See real parts on your car.
         </div>
-        <div style={{ fontSize: 28 }}>Five renders after sign-in.</div>
+        <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>Five renders after sign-in.</div>
       </div>
     ),
     size,

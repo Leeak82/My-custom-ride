@@ -34,7 +34,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   return (
     <main id="content" className="dark min-h-dvh bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <p className="font-heading text-lg tracking-[-0.03em]">CAR-MODz</p>
+        <p className="wordmark text-3xl">CAR-MODz</p>
         <h1 className="mt-2 text-4xl">{render.label}</h1>
         <p className="mt-2 text-muted-foreground">{render.optionLabel}</p>
         {render.demo ? <p className="mt-3 text-sm">Demo preview. This is not a model edit.</p> : null}

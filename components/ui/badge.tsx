@@ -15,6 +15,8 @@ const badgeVariants = cva(
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:
           "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
+        sticker:
+          "h-7 -rotate-2 rounded-md border-2 border-[#111] bg-[#C6FF00] px-2 text-[0.7rem] font-bold tracking-[0.14em] text-[#111] uppercase shadow-[3px_3px_0_#FF2BD6]",
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",

@@ -37,16 +37,16 @@ export function ConsentBanner() {
   return (
     <>
     <div aria-hidden className="h-[var(--consent-bar,0px)]" />
-    <div ref={bar} className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-white px-4 py-4 text-[var(--ink)] shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.45)]">
+    <div ref={bar} className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-card px-4 py-4 text-[var(--ink)] shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.45)]">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <p className="max-w-3xl text-sm">
           CAR-MODz can count how the studio is used: vehicles, parts, renders, buy clicks, and plans. Photos and exact locations stay out of analytics. We do not sell personal data. Aggregated counts go to PostHog only if you allow it. <Link href="/privacy" className="underline">Privacy</Link>
         </p>
         <div className="flex shrink-0 gap-2">
-          <button type="button" className="h-11 rounded-lg border px-4 text-sm" onClick={() => void choose("denied", setChoice)}>
+          <button type="button" className="h-11 min-h-11 rounded-lg border px-4 text-sm" onClick={() => void choose("denied", setChoice)}>
             Do not sell or share
           </button>
-          <button type="button" className="h-11 rounded-lg bg-[var(--ink)] px-4 text-sm text-[var(--paper)]" onClick={() => void choose("granted", setChoice)}>
+          <button type="button" className="h-11 min-h-11 rounded-lg bg-primary px-4 text-sm text-primary-foreground" onClick={() => void choose("granted", setChoice)}>
             Allow analytics
           </button>
         </div>
@@ -68,7 +68,7 @@ export function ConsentChoice() {
   }, [])
 
   return (
-    <div className="rounded-2xl border bg-white p-4">
+    <div className="rounded-2xl border bg-card p-4">
       <p className="text-sm text-[var(--muted-ink)]">
         {choice === "loading" ? "Checking this browser…" : choice === "granted" ? "Analytics are on for this browser." : choice === "denied" ? "Analytics are off for this browser." : "You have not chosen yet."}
       </p>
@@ -76,7 +76,7 @@ export function ConsentChoice() {
         <button type="button" className="h-11 rounded-lg border px-4 text-sm" onClick={() => void choose("denied", setChoice, setNote)}>
           Opt out
         </button>
-        <button type="button" className="h-11 rounded-lg bg-[var(--ink)] px-4 text-sm text-[var(--paper)]" onClick={() => void choose("granted", setChoice, setNote)}>
+        <button type="button" className="h-11 min-h-11 rounded-lg bg-primary px-4 text-sm text-primary-foreground" onClick={() => void choose("granted", setChoice, setNote)}>
           Allow analytics
         </button>
       </div>

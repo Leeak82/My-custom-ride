@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { getActor, clientIp } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
-import { getProduct, type PhotoKind, type RenderOptions } from "@/lib/catalog"
+import { getProduct, type RenderOptions } from "@/lib/catalog"
 import { createRender, JobError } from "@/lib/render-job"
+import { renderRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
 
 export const runtime = "nodejs"
@@ -13,20 +14,8 @@ export async function POST(request: Request) {
   let category = "unknown"
   let part = "unknown"
   try {
-    const body = (await request.json()) as {
-      uploadId?: string
-      productId?: string
-      options?: RenderOptions
-      parentRenderId?: string | null
-      carLabel?: string
-      shopSlug?: string | null
-      photoKind?: PhotoKind
-      stack?: boolean
-    }
-    const product = body.productId ? getProduct(body.productId) : null
-    category = product?.category ?? "unknown"
-    part = product?.id ?? "unknown"
-    if (!body.uploadId || !body.productId) {
+    const parsed = renderRequestSchema.safeParse(await request.json())
+    if (!parsed.success) {
       return withDevice(
         NextResponse.json(
           { error: { code: "bad_request", message: "Pick a photo and a part." } },
@@ -36,13 +25,17 @@ export async function POST(request: Request) {
         actor.needsDeviceCookie,
       )
     }
+    const body = parsed.data
+    const product = getProduct(body.productId)
+    category = product?.category ?? "unknown"
+    part = product?.id ?? "unknown"
     await trackRequest(request, "render_started", { category, part }, actor.deviceId)
     const result = await createRender({
       deviceId: actor.deviceId,
       userId: actor.user?.id ?? null,
       uploadId: body.uploadId,
       productId: body.productId,
-      options: body.options,
+      options: body.options as RenderOptions | undefined,
       parentRenderId: body.stack ? body.parentRenderId : null,
       carLabel: body.carLabel,
       shopSlug: body.shopSlug,

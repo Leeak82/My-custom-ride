@@ -7,9 +7,12 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-fraunces), Georgia, serif;
+  --font-heading: var(--font-display), Impact, "Arial Narrow", sans-serif;
+  --color-lime: #c6ff00;
+  --color-magenta: #ff2bd6;
+  --color-cyan: #22e6ff;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -128,53 +131,105 @@
     @apply font-sans;
   }
   h1, h2, .font-heading {
-    font-family: var(--font-fraunces), Georgia, serif;
+    font-family: var(--font-heading), Impact, "Arial Narrow", sans-serif;
+    letter-spacing: 0.02em;
+  }
+  html {
+    color-scheme: dark;
   }
 }
 
-/* Brand tokens. A later design pass can restyle this block without touching the studio logic. */
-:root {
-  --paper: #f4efe6;
-  --ink: #171512;
-  --muted-ink: #5f584e;
-  --line: #e3dacd;
-  --background: oklch(0.962 0.014 86);
-  --foreground: oklch(0.22 0.012 65);
-  --card: oklch(0.985 0.008 90);
-  --card-foreground: oklch(0.22 0.012 65);
-  --popover: oklch(0.985 0.008 90);
-  --popover-foreground: oklch(0.22 0.012 65);
-  --primary: oklch(0.58 0.18 38);
-  --primary-foreground: oklch(0.98 0.01 90);
-  --secondary: oklch(0.94 0.012 85);
-  --secondary-foreground: oklch(0.22 0.012 65);
-  --muted: oklch(0.94 0.012 85);
-  --muted-foreground: oklch(0.48 0.02 70);
-  --accent: oklch(0.94 0.02 80);
-  --accent-foreground: oklch(0.22 0.012 65);
-  --border: oklch(0.88 0.016 80);
-  --input: oklch(0.88 0.016 80);
-  --ring: oklch(0.58 0.18 38);
+/* Asphalt studio. Lime, magenta, and cyan are accents. Body copy stays off-white. */
+:root,
+.dark {
+  --paper: #0c0d0f;
+  --ink: #f4f7f8;
+  --muted-ink: #c5ced6;
+  --line: #2c3238;
+  --lime: #c6ff00;
+  --magenta: #ff2bd6;
+  --cyan: #22e6ff;
+  --background: #0c0d0f;
+  --foreground: #f4f7f8;
+  --card: #16181c;
+  --card-foreground: #f4f7f8;
+  --popover: #14161a;
+  --popover-foreground: #f4f7f8;
+  --primary: #c6ff00;
+  --primary-foreground: #111111;
+  --secondary: #1c2126;
+  --secondary-foreground: #f4f7f8;
+  --muted: #1a1e22;
+  --muted-foreground: #c5ced6;
+  --accent: #1a2420;
+  --accent-foreground: #c6ff00;
+  --destructive: #ff5d73;
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 16%);
+  --ring: #c6ff00;
 }
 
-.dark {
-  --background: oklch(0.18 0.008 80);
-  --foreground: oklch(0.95 0.012 90);
-  --card: oklch(0.22 0.008 80);
-  --card-foreground: oklch(0.95 0.012 90);
-  --popover: oklch(0.22 0.008 80);
-  --popover-foreground: oklch(0.95 0.012 90);
-  --primary: oklch(0.68 0.18 40);
-  --primary-foreground: oklch(0.16 0.01 70);
-  --secondary: oklch(0.28 0.008 80);
-  --secondary-foreground: oklch(0.95 0.012 90);
-  --muted: oklch(0.28 0.008 80);
-  --muted-foreground: oklch(0.75 0.015 85);
-  --accent: oklch(0.28 0.01 70);
-  --accent-foreground: oklch(0.95 0.012 90);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.68 0.18 40);
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  background-image:
+    radial-gradient(920px 460px at -8% -18%, rgb(198 255 0 / 10%), transparent 56%),
+    radial-gradient(680px 380px at 108% -8%, rgb(34 230 255 / 8%), transparent 52%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='0.28'/></svg>");
+  background-size: auto, auto, 140px 140px;
+  background-blend-mode: normal, normal, overlay;
+}
+
+.wordmark {
+  font-family: var(--font-display), Impact, "Arial Narrow", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.045em;
+  line-height: 0.82;
+  display: inline-block;
+  transform: skewX(-10deg);
+  color: #f4f7f8;
+  text-shadow:
+    0.055em 0.055em 0 #c6ff00,
+    0.11em 0.11em 0 #22e6ff,
+    0 0.16em 0.45em rgb(255 43 214 / 35%);
+}
+
+.sticker {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  transform: rotate(-3deg);
+  border: 2px solid #111;
+  background: #c6ff00;
+  color: #111;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 3px 3px 0 #ff2bd6;
+}
+
+.spray {
+  position: relative;
+}
+
+.spray::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 128px;
+  height: 84px;
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgb(255 43 214 / 70%) 1px, transparent 1.15px);
+  background-size: 7px 7px;
+  mask-image: radial-gradient(circle at 70% 30%, #000 18%, transparent 72%);
+}
+
+::selection {
+  background: #c6ff00;
+  color: #111;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -140,7 +140,7 @@ export function ReferralsPanel() {
       <p className="text-sm text-[var(--muted-ink)]">
         {summary.rendersEarned} bonus renders earned in total. {summary.bonusRemaining} are still unused. This month: {summary.earnedThisMonth} of {summary.monthlyCap} rewarded invites.
       </p>
-      <div className="rounded-2xl border bg-white p-4">
+      <div className="rounded-2xl border bg-card p-4">
         <p className="text-sm text-[var(--muted-ink)]">Your code</p>
         <p className="mt-1 font-heading text-3xl tracking-wide">{summary.code}</p>
         <p className="mt-2 break-all text-sm">{summary.link}</p>
@@ -150,7 +150,7 @@ export function ReferralsPanel() {
           <a href={smsHref} className="inline-flex h-11 items-center justify-center rounded-lg border px-4" onClick={() => trackClient("referral_sent", { channel: "sms" })}>Text the link</a>
         </div>
       </div>
-      <div className="rounded-2xl border bg-white p-4">
+      <div className="rounded-2xl border bg-card p-4">
         <h2 className="text-xl">Phone</h2>
         {summary.phoneVerified ? (
           <p className="mt-2 text-sm text-[var(--muted-ink)]">Verified {mask(summary.phone)}. Bonus renders pay out after a referred friend verifies a phone and finishes their first render.</p>
@@ -168,7 +168,7 @@ export function ReferralsPanel() {
           </form>
         )}
         {devCode ? (
-          <p className="mt-3 rounded-xl bg-[var(--paper)] p-3 text-sm">Dev code: {devCode}. No text was sent.</p>
+          <p className="mt-3 rounded-xl border border-[var(--line)] bg-black/40 p-3 text-sm">Dev code: {devCode}. No text was sent.</p>
         ) : null}
       </div>
       {note ? <p role="status">{note}</p> : null}
@@ -178,7 +178,7 @@ export function ReferralsPanel() {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl border bg-white p-3 text-center">
+    <div className="rounded-2xl border bg-card p-3 text-center">
       <div className="font-heading text-3xl">{value}</div>
       <div className="text-sm text-[var(--muted-ink)]">{label}</div>
     </div>

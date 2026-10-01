@@ -217,10 +217,10 @@ export function ProductBrowser({
             >
               <div className="flex gap-3">
                 <span
-                  className="grid size-16 shrink-0 place-items-center rounded-xl border text-[10px] tracking-wide text-black/70 uppercase"
+                  className="grid size-16 shrink-0 place-items-center rounded-xl border text-[10px] tracking-wide uppercase"
                   style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
                 >
-                  {item.hex ? "" : item.brand.slice(0, 3)}
+                  {item.hex ? "" : <span className="rounded bg-black/80 px-1 text-white">{item.brand.slice(0, 3)}</span>}
                 </span>
                 <div className="min-w-0">
                   <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
@@ -347,7 +347,7 @@ export function ProductBrowser({
                       type="button"
                       aria-pressed={pressed}
                       className={cn(
-                        "min-h-10 rounded-full border px-3 text-sm",
+                        "min-h-11 rounded-full border px-3 text-sm",
                         pressed ? "border-primary" : "border-border",
                       )}
                       onClick={() => onOptions({ ...options, text: name === "None" ? "" : name })}
@@ -614,7 +614,7 @@ function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "min-h-10 shrink-0 rounded-full border px-3 text-sm",
+        "min-h-11 shrink-0 rounded-full border px-3 text-sm",
         active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background",
       )}
     >
@@ -645,7 +645,7 @@ function Choice({
             aria-pressed={choice === value}
             onClick={() => onChange(choice)}
             className={cn(
-              "inline-flex min-h-10 items-center gap-2 rounded-full border px-3",
+              "inline-flex min-h-11 items-center gap-2 rounded-full border px-3",
               choice === value ? "border-primary" : "border-border",
             )}
           >

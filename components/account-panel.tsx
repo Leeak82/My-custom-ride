@@ -107,7 +107,7 @@ export function AccountPanel() {
       )}
       {message ? <p role="status">{message}</p> : null}
       {devLink ? (
-        <p className="rounded-xl bg-white p-3 text-sm break-all">
+        <p className="rounded-xl border border-[var(--line)] bg-card p-3 text-sm break-all">
           Dev inbox: <a className="underline" href={devLink}>{devLink}</a>
         </p>
       ) : null}

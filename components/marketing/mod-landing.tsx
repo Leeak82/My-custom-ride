@@ -46,12 +46,12 @@ export function ModLanding({ slug }: { slug: keyof typeof PAGES }) {
         <p className="text-sm tracking-[0.16em] uppercase text-[var(--muted-ink)]">On your photo</p>
         <h1 className="mt-2 max-w-3xl text-5xl leading-none">{page.title}</h1>
         <p className="mt-4 max-w-2xl text-lg text-[var(--muted-ink)]">{page.lede}</p>
-        <Link href={`/studio?category=${page.category}`} className="mt-8 inline-flex rounded-full bg-[var(--ink)] px-5 py-3 text-[var(--paper)]">
+        <Link href={`/studio?category=${page.category}`} className="mt-8 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-primary-foreground">
           Open the studio
         </Link>
         <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => (
-            <li key={product.id} className="rounded-2xl border border-[var(--line)] bg-white/70 p-4">
+            <li key={product.id} className="rounded-2xl border border-[var(--line)] bg-card p-4">
               <div className="text-xs uppercase tracking-wide text-[var(--muted-ink)]">{product.brand}</div>
               <div className="mt-1 text-lg">{product.code ? `${product.code} ${product.model}` : product.model}</div>
               <p className="mt-2 text-sm text-[var(--muted-ink)]">{product.about}</p>

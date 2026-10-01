@@ -19,17 +19,17 @@ export default function ShopsPage() {
           Wrap, tint, and wheel shops already pay for quote leads. CAR-MODz stores the name, contact, ZIP, car, selected parts, and the render. Shop mode is its own B2B plan, separate from Driver, Pro, and Business. Checkout opens when STRIPE_SHOP_PRICE_ID is set. No price is listed here.
         </p>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
-          <a href="/shop/northline" className="rounded-3xl border border-[var(--line)] bg-white p-6">
+          <a href="/shop/northline" className="rounded-3xl border border-[var(--line)] bg-card p-6">
             <h2 className="text-2xl">Northline Tint & Wrap</h2>
             <p className="mt-2 text-[var(--muted-ink)]">A seeded Austin shop page. Leads are tagged northline.</p>
           </a>
-          <a href="/shops/inbox" className="rounded-3xl border border-[var(--line)] bg-white p-6">
+          <a href="/shops/inbox" className="rounded-3xl border border-[var(--line)] bg-card p-6">
             <h2 className="text-2xl">Lead inbox</h2>
             <p className="mt-2 text-[var(--muted-ink)]">Local demo inbox. Set SHOP_INBOX_KEY before you deploy.</p>
           </a>
         </div>
         <h2 className="mt-12 text-3xl">Embed</h2>
-        <pre className="mt-4 overflow-x-auto rounded-2xl bg-[var(--ink)] p-4 text-sm text-[var(--paper)]">{snippet}</pre>
+        <pre className="mt-4 overflow-x-auto rounded-2xl border border-[var(--line)] bg-black/50 p-4 text-sm text-[var(--ink)]">{snippet}</pre>
         <p className="mt-3 text-sm text-[var(--muted-ink)]">
           Or load {origin}/embed.js with data-shop=&quot;northline&quot;.
         </p>

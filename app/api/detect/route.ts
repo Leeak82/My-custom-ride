@@ -3,6 +3,8 @@ import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { prisma } from "@/lib/db"
+import { hitRateLimit } from "@/lib/rate-limit"
+import { detectRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
 import { detectPhoto } from "@/lib/vision/detect"
 
@@ -12,14 +14,22 @@ export const maxDuration = 60
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
-    const body = (await request.json()) as { uploadId?: string }
-    if (!body.uploadId) {
+    if (await hitRateLimit(`detect:${actor.deviceId}`, 30, 10 * 60)) {
+      return withDevice(
+        NextResponse.json({ error: { code: "rate_limited", message: "Too many photo checks. Try again in a few minutes." } }, { status: 429 }),
+        actor.deviceId,
+        actor.needsDeviceCookie,
+      )
+    }
+    const parsed = detectRequestSchema.safeParse(await request.json())
+    if (!parsed.success) {
       return withDevice(
         NextResponse.json({ error: { code: "bad_request", message: "Upload a photo first." } }, { status: 400 }),
         actor.deviceId,
         actor.needsDeviceCookie,
       )
     }
+    const body = parsed.data
     const upload = await prisma.upload.findFirst({ where: { id: body.uploadId, deviceId: actor.deviceId } })
     if (!upload) {
       return withDevice(

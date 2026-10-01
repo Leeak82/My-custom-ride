@@ -5,6 +5,7 @@ import { getActor } from "@/lib/actor"
 import { prisma } from "@/lib/db"
 import { rasterizeLogo } from "@/lib/logo-stamp"
 import { logoPath } from "@/lib/paths"
+import { hitRateLimit } from "@/lib/rate-limit"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
 
@@ -14,6 +15,9 @@ export async function POST(request: Request) {
   const actor = await getActor()
   try {
     if (!actor.user) throw new JobError(401, "auth_required", "Sign in before uploading a logo.")
+    if (await hitRateLimit(`logo:${actor.user.id}`, 10, 60 * 60)) {
+      throw new JobError(429, "rate_limited", "Too many logo uploads this hour.")
+    }
     const form = await request.formData()
     const file = form.get("file")
     if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG or SVG logo.")

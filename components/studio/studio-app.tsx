@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion"
 import { audienceOf, catalog, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type InteriorSection, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { categoryForCabinRegion } from "@/lib/cabin"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
+import { Wordmark } from "@/components/brand/wordmark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -340,14 +341,14 @@ export function StudioApp({
           {embed ? (
             <div className="font-heading text-lg" style={{ color: shop?.accent }}>{shop?.name}</div>
           ) : (
-            <Link href="/" className="font-heading text-lg tracking-[-0.03em]">CAR-MODz</Link>
+            <Link href="/" className="inline-flex min-h-11 items-center" aria-label="CAR-MODz home"><Wordmark size="sm" /></Link>
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : "Same photo. Real parts."}</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-          <span className="rounded-full border px-3 py-1">{creditLabel}</span>
-          {embed ? null : <Link href="/referrals" className="underline-offset-4 hover:underline">Referrals</Link>}
-          {embed ? null : <Link href="/account" className="underline-offset-4 hover:underline">Account</Link>}
+          <span className="inline-flex min-h-11 items-center rounded-full border px-3">{creditLabel}</span>
+          {embed ? null : <Link href="/referrals" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Referrals</Link>}
+          {embed ? null : <Link href="/account" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Account</Link>}
         </div>
       </header>
       {demo ? (
@@ -655,11 +656,18 @@ function Dropzone({
   onSample: (src: string, kind: PhotoKind, car?: string) => void
   onMotorcycle: (src: string, car: string, vehicle: PickedVehicle) => void
 }) {
+  const reduce = useReducedMotion()
   return (
     <div className="grid gap-4">
-      <label className="grid min-h-72 cursor-pointer place-items-center rounded-2xl border border-dashed p-6 text-center">
+      <label className="grid min-h-72 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-6 text-center">
         <span>
-          <span className="block font-heading text-3xl">Drop a phone photo</span>
+          <motion.span
+            className="block font-heading text-3xl"
+            initial={reduce ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            Drop a phone photo
+          </motion.span>
           <span className="mt-2 block text-sm text-muted-foreground">
             JPEG, PNG, WebP, or HEIC under 12 MB. It is resized on this device before it uploads.
           </span>

@@ -27,7 +27,7 @@ export default async function InsightsPage() {
 
 function Locked({ signedIn }: { signedIn: boolean }) {
   return (
-    <div className="mt-8 max-w-xl rounded-2xl border bg-white p-5">
+    <div className="mt-8 max-w-xl rounded-2xl border bg-card p-5">
       {signedIn ? (
         <p>This account is not an insights admin. Access is the signed-in email listed in ADMIN_EMAILS.</p>
       ) : (
@@ -58,7 +58,7 @@ function Dashboard({ report, posthog }: { report: InsightsReport; posthog: boole
                 <span>{step.events} events · {step.people} browsers</span>
               </div>
               <div className="h-2 rounded-full bg-[var(--line)]">
-                <div className="h-2 rounded-full bg-[var(--ink)]" style={{ width: step.events ? `${Math.max(4, (step.events / maxFunnel) * 100)}%` : "0%" }} />
+                <div className="h-2 rounded-full bg-primary" style={{ width: step.events ? `${Math.max(4, (step.events / maxFunnel) * 100)}%` : "0%" }} />
               </div>
             </li>
           ))}
@@ -70,7 +70,7 @@ function Dashboard({ report, posthog }: { report: InsightsReport; posthog: boole
         <Rank title="Top vehicles" rows={report.topVehicles} />
       </section>
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border bg-white p-4">
+        <div className="rounded-2xl border bg-card p-4">
           <h2 className="text-2xl">Free to paid</h2>
           <p className="mt-3 text-sm text-[var(--muted-ink)]">{report.conversion.signedUp} sign-ups · {report.conversion.purchased} plan purchases</p>
           <p className="mt-1 font-heading text-4xl">
@@ -80,7 +80,7 @@ function Dashboard({ report, posthog }: { report: InsightsReport; posthog: boole
             {report.totals.rendersCompleted} renders completed, {report.totals.rendersFailed} failed, {report.totals.churn} churn events.
           </p>
         </div>
-        <div className="rounded-2xl border bg-white p-4">
+        <div className="rounded-2xl border bg-card p-4">
           <h2 className="text-2xl">Buy clicks by retailer</h2>
           {report.retailers.length ? (
             <ul className="mt-3 grid gap-2 text-sm">
@@ -129,7 +129,7 @@ function Dashboard({ report, posthog }: { report: InsightsReport; posthog: boole
 
 function Rank({ title, rows }: { title: string; rows: Array<{ name: string; events: number }> }) {
   return (
-    <div className="rounded-2xl border bg-white p-4">
+    <div className="rounded-2xl border bg-card p-4">
       <h2 className="text-2xl">{title}</h2>
       {rows.length ? (
         <ul className="mt-3 grid gap-2 text-sm">

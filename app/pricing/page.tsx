@@ -20,11 +20,11 @@ export default function PricingPage() {
           Sign in and the first five renders include every feature. The saved file is not watermarked. A shared link still carries the CAR-MODz mark. After that, Driver, Pro, and Business renew monthly or yearly.
         </p>
         {!stripe ? (
-          <p className="mt-4 rounded-xl bg-white px-4 py-3 text-sm">
+          <p className="mt-4 rounded-xl border border-[var(--line)] bg-card px-4 py-3 text-sm">
             Stripe test keys are not set. Checkout runs in a labeled demo that starts the same plan without a charge.
           </p>
         ) : (
-          <p className="mt-4 rounded-xl bg-white px-4 py-3 text-sm">Stripe is in test mode until live keys are set.</p>
+          <p className="mt-4 rounded-xl border border-[var(--line)] bg-card px-4 py-3 text-sm">Stripe is in test mode until live keys are set.</p>
         )}
         <ul className="mt-8 grid gap-3 sm:grid-cols-3">
           {[
@@ -32,7 +32,7 @@ export default function PricingPage() {
             ["Monthly reset", "The allowance resets with the Stripe period. A $4.99 top-up covers 25 extra renders."],
             ["Cancel in the portal", "Stripe Customer Portal handles cancel and upgrade once a customer exists."],
           ].map(([title, copy]) => (
-            <li key={title} className="rounded-2xl border border-[var(--line)] bg-white/70 px-4 py-4">
+            <li key={title} className="rounded-2xl border border-[var(--line)] bg-card px-4 py-4">
               <p className="font-heading text-xl">{title}</p>
               <p className="mt-1 text-sm text-[var(--muted-ink)]">{copy}</p>
             </li>

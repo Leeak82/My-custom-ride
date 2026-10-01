@@ -36,7 +36,7 @@ async function Inbox() {
   return (
     <ul className="mt-6 grid gap-3">
       {leads.map((lead) => (
-        <li key={lead.id} className="rounded-2xl border bg-white p-4 text-sm">
+        <li key={lead.id} className="rounded-2xl border bg-card p-4 text-sm">
           <div className="font-medium">{lead.name} · {lead.car} · {lead.zip}</div>
           <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : ""}</div>
           <div className="mt-1 text-[var(--muted-ink)]">{lead.modsJson}</div>

@@ -74,3 +74,21 @@ services:
         value: "250"
       - key: SHOP_INBOX_KEY
         sync: false
+      - key: POSTHOG_KEY
+        sync: false
+      - key: POSTHOG_HOST
+        value: https://us.i.posthog.com
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: VERIFY_SERVICE_SID
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: WHEEL_SIZE_API_KEY
+        sync: false
+      - key: OPENAI_SEND_MASK
+        value: "0"

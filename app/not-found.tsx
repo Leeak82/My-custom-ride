@@ -2,9 +2,12 @@ import Link from "next/link"
 
 export default function NotFound() {
   return (
-    <main className="mx-auto max-w-lg px-4 py-24">
-      <h1 className="text-4xl">That page is not here.</h1>
-      <Link href="/" className="mt-6 inline-block underline">Back to CAR-MODz</Link>
+    <main id="content" className="mx-auto max-w-lg px-4 py-24">
+      <p className="sticker">404</p>
+      <h1 className="mt-4 text-5xl">That page is not here.</h1>
+      <Link href="/" className="mt-6 inline-flex min-h-11 items-center underline">
+        Back to CAR-MODz
+      </Link>
     </main>
   )
 }

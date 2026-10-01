@@ -131,6 +131,10 @@ Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file
 
 `render.yaml` defines a Node web service, a Postgres database, and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
 
+Render, upload, detect, assistant, and logo routes are rate limited per device or IP. The windows are listed at the bottom of `.env.example`. Request bodies on render, detect, and the assistant are validated before any work starts.
+
+The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), and cyan (`#22E6FF`) accents, Anton for headlines, and Geist for interface text. Primary actions and navigation links are at least 44px tall.
+
 ## Launch checklist
 
 - [ ] Set `SESSION_SECRET`, `APP_URL`, and a Postgres `DATABASE_URL`.
