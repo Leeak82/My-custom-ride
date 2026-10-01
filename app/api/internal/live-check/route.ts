@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto"
 import { NextResponse } from "next/server"
 import { ensureReady } from "@/lib/bootstrap"
 import { cookieBase } from "@/lib/config"
@@ -11,7 +12,7 @@ function authorized(request: Request) {
   const expected = process.env.MCR_CHECK_TOKEN || ""
   const got = request.headers.get("x-mcr-check") || ""
   if (expected.length < 24 || got.length !== expected.length) return false
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(got))
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(got))
 }
 
 /** One-off session for a live check. 404 unless MCR_CHECK_TOKEN matches. Remove after the check. */
