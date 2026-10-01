@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { catalog } from "@/lib/catalog"
-import type { InventoryItemDto } from "@/lib/shop-inventory"
+import { toShopProduct, type InventoryItemDto } from "@/lib/shop-inventory"
 
 type ShopCard = { slug: string; name: string; city: string; zip: string; notifyEmail: string }
 
@@ -211,11 +212,7 @@ export function InventoryApp({ email }: { email: string }) {
           {items.map((item) => (
             <li key={item.id} className="grid gap-2 rounded-3xl border border-[var(--line)] bg-card p-4" data-inventory-item>
               <div className="flex gap-3">
-                {item.photoUrl ? (
-                  <img src={item.photoUrl} alt="" className="size-16 rounded-xl object-cover" />
-                ) : (
-                  <span className="grid size-16 place-items-center rounded-xl bg-black/80 text-[10px] text-white">No photo</span>
-                )}
+                <PartThumb item={toShopProduct(item, shop.name)} className="size-16 shrink-0 rounded-xl border" />
                 <div className="min-w-0">
                   <p className="text-xs tracking-wide text-[var(--muted-ink)] uppercase">{item.categoryLabel}</p>
                   <p className="font-medium">{item.brand} {item.model}</p>

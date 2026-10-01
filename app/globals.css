@@ -231,6 +231,22 @@ html[data-consent="set"] [data-consent-banner] {
   display: none;
 }
 
+/* Category sheets sit above the studio and must hide the page behind them. */
+[data-slot="sheet-overlay"] {
+  background-color: rgb(0 0 0 / 0.75) !important;
+}
+
+[data-slot="sheet-content"] {
+  background-color: #0c0d0f !important;
+  background-image: none !important;
+  overscroll-behavior: contain;
+}
+
+html:has([data-slot="sheet-content"]:not([hidden])),
+body:has([data-slot="sheet-content"]:not([hidden])) {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

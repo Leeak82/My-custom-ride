@@ -42,7 +42,7 @@ import {
   type VehicleGuess,
 } from "@/lib/studio-flow"
 
-const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
+const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border border-white/10 bg-[#0c0d0f]! text-foreground shadow-2xl"
 
 type UploadState = {
   id: string
@@ -770,7 +770,7 @@ export function StudioApp({
           <SheetHeader className="shrink-0">
             <SheetTitle>{group?.label}</SheetTitle>
           </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0c0d0f] px-4 pb-4">
             {group ? (
               <ProductBrowser
                 category={group.category}
@@ -809,7 +809,7 @@ export function StudioApp({
           <SheetHeader className="shrink-0">
             <SheetTitle>Change vehicle</SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#0c0d0f] px-4 pb-28">
             <VehiclePicker
               kind={kind}
               seed={{
