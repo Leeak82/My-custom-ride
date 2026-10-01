@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
+import { SUPPORT_EMAIL } from "@/lib/brand"
 
 const LINKS = [
   ["Studio", "/studio"],
@@ -64,7 +65,10 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-[var(--muted-ink)] sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Wordmark size="sm" />
-          <p className="mt-3 max-w-md">Previews show a part on your photo. Fitment badges, when they appear, are estimates: Fits, Check with shop, or Won&apos;t fit. A preview is not a guarantee, and it does not replace the car.</p>
+          <p className="mt-3 max-w-md">Previews show a part on your photo. Fitment badges, when they appear, are estimates: Fits, Fits with spacers or mods, or Won&apos;t fit. A preview is not a guarantee, and it does not replace the car.</p>
+          <p className="mt-2">
+            <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          </p>
         </div>
         <div className="flex flex-wrap gap-1">
           <Link href="/referrals" className="inline-flex min-h-11 items-center px-2 underline-offset-4 hover:text-[var(--ink)] hover:underline">Referrals</Link>

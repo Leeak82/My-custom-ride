@@ -298,6 +298,65 @@ export async function listModels(year: number, make: string, vehicleClass: Vehic
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+export type VinVehicle = {
+  year: number
+  make: string
+  model: string
+  trim: string | null
+  body: string | null
+}
+
+/** 17 characters, with I, O, and Q excluded the way a VIN is printed. */
+export function normalizeVin(value: string) {
+  const vin = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")
+  if (vin.length !== 17 || /[IOQ]/.test(vin)) return null
+  return vin
+}
+
+export function parseVinValues(payload: { Results?: Record<string, string>[] }): { vehicle: VinVehicle } | { error: string } {
+  const row = payload.Results?.[0]
+  if (!row) return { error: "That VIN did not return a vehicle. Check the 17 characters and try again." }
+  const year = Number(row.ModelYear)
+  const make = row.Make ? displayMake(row.Make) : ""
+  const model = row.Model?.trim() || ""
+  if (!Number.isInteger(year) || year < 1981 || year > 2100 || !make || !model) {
+    return { error: "That VIN did not return a year, make, and model. Check the 17 characters and try again." }
+  }
+  const trimRaw = row.Trim?.trim() || row.Series?.trim() || ""
+  return {
+    vehicle: {
+      year,
+      make,
+      model,
+      trim: trimRaw ? displayTrim(trimRaw) : null,
+      body: bodyFromVinClass(row.BodyClass),
+    },
+  }
+}
+
+export function bodyFromVinClass(bodyClass?: string | null): string | null {
+  const text = (bodyClass || "").toLowerCase()
+  if (!text) return null
+  if (text.includes("motorcycle")) return "motorcycle"
+  if (text.includes("convertible") || text.includes("roadster")) return "convertible"
+  if (text.includes("pickup") || text.includes("truck")) return "truck"
+  if (text.includes("coupe")) return "coupe"
+  if (text.includes("sedan")) return "sedan"
+  if (text.includes("hatch")) return "hatch"
+  if (text.includes("wagon")) return "wagon"
+  if (text.includes("van") || text.includes("minivan")) return "van"
+  if (text.includes("suv") || text.includes("sport utility") || text.includes("multipurpose") || text.includes("crossover")) return "suv"
+  return null
+}
+
+export async function decodeVin(vin: string): Promise<{ vehicle: VinVehicle } | { error: string }> {
+  const response = await fetch(`${BASE}/DecodeVinValues/${encodeURIComponent(vin)}?format=json`, {
+    headers: { accept: "application/json" },
+  })
+  if (!response.ok) return { error: "The VIN lookup is not available right now. You can still pick the year, make, and model." }
+  return parseVinValues((await response.json()) as { Results?: Record<string, string>[] })
+}
+
 export async function listTrims(year: number, make: string, model: string): Promise<VpicTrim[]> {
   const payload = await getJson<{ Results?: { Specs?: { Name?: string; Value?: string }[] }[] }>(
     `/GetCanadianVehicleSpecifications/?year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}&units=US`,

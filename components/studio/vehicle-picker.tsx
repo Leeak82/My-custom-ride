@@ -16,6 +16,8 @@ export type PickedVehicle = {
   year: number | null
   make: string
   model: string
+  trim?: string
+  body?: string
   class: VehicleClass
   listed: boolean
 }
@@ -47,6 +49,12 @@ export function VehiclePicker({
   const [freeModel, setFreeModel] = useState("")
   const [freeFile, setFreeFile] = useState<File | null>(null)
   const [freeError, setFreeError] = useState("")
+  const [vin, setVin] = useState("")
+  const [vinNote, setVinNote] = useState("")
+  const [vinBusy, setVinBusy] = useState(false)
+  const [vinMake, setVinMake] = useState<Make | null>(null)
+  const [vinModel, setVinModel] = useState<Model | null>(null)
+  const [vinTrim, setVinTrim] = useState<Trim | null>(null)
 
   const [loadedClass, setLoadedClass] = useState(vehicleClass)
   if (vehicleClass !== loadedClass) {
@@ -152,16 +160,74 @@ export function VehiclePicker({
     })
   }
 
+  function bodyFor(next: PickerFields) {
+    return bodyStyleFor({
+      vehicleType: models.find((item) => item.name === next.model)?.vehicleType ?? vinModel?.vehicleType ?? (vehicleClass === "motorcycle" ? "motorcycle" : undefined),
+      model: next.model,
+      trim: next.trim,
+      body: trims.find((item) => item.name === next.trim)?.body ?? (vinTrim?.name === next.trim ? vinTrim.body : undefined),
+    })
+  }
+
   function publish(next: PickerFields) {
     const vehicle = {
       year: parseVehicleYear(next.year),
       make: next.make,
       model: next.model,
+      trim: next.trim,
+      body: bodyFor(next),
       class: vehicleClass,
       listed: true as const,
     }
     if (catalogReady(next)) trackVehicle(vehicle)
     onPicked?.(vehicle)
+  }
+
+  async function fillFromVin() {
+    setVinBusy(true)
+    setVinNote("")
+    try {
+      const response = await fetch(`/api/vehicles?vin=${encodeURIComponent(vin.trim())}`)
+      const body = await response.json()
+      if (!response.ok || body.error) {
+        setVinNote(body.error?.message || "That VIN did not decode.")
+        return
+      }
+      const decoded = body.vehicle as { year: number; make: string; model: string; trim: string | null; body: string | null }
+      const next = pickerReducer(picker, {
+        type: "decoded",
+        year: String(decoded.year),
+        make: decoded.make,
+        model: decoded.model,
+        trim: decoded.trim || "",
+      })
+      setVehicleClass("car")
+      setVinMake({ id: -1, name: decoded.make })
+      setVinModel({
+        name: decoded.model,
+        vehicleType: decoded.body === "truck" ? "truck" : "passenger car",
+        body: (decoded.body || "unknown") as Model["body"],
+        sample: null,
+      })
+      setVinTrim(decoded.trim ? { name: decoded.trim, body: decoded.body } : null)
+      dispatch({ type: "decoded", year: next.year, make: next.make, model: next.model, trim: next.trim })
+      const picked: PickedVehicle = {
+        year: decoded.year,
+        make: decoded.make,
+        model: decoded.model,
+        trim: decoded.trim || "",
+        body: decoded.body || bodyStyleFor({ model: decoded.model, body: decoded.body }),
+        class: "car",
+        listed: true,
+      }
+      trackVehicle(picked)
+      onPicked?.(picked)
+      setVinNote(`Filled in ${[decoded.year, decoded.make, decoded.model, decoded.trim].filter(Boolean).join(" ")}.`)
+    } catch {
+      setVinNote("The VIN lookup is not available right now. You can still pick the year, make, and model.")
+    } finally {
+      setVinBusy(false)
+    }
   }
 
   function pickListed() {
@@ -215,6 +281,7 @@ export function VehiclePicker({
           disabled={!years.length}
         >
           <option value="">{loading === "makes" ? "Loading…" : "Select"}</option>
+          {year && !years.includes(Number(year)) ? <option value={year}>{year}</option> : null}
           {years.map((item) => <option key={item} value={item}>{item}</option>)}
         </Select>
         <Select
@@ -228,6 +295,9 @@ export function VehiclePicker({
           disabled={!year}
         >
           <option value="">Select</option>
+          {vinMake && vinMake.name === make && !popular.some((item) => item.name === vinMake.name) && !makes.some((item) => item.name === vinMake.name) ? (
+            <option value={vinMake.name}>{vinMake.name}</option>
+          ) : null}
           {popular.length ? (
             <optgroup label="Popular">
               {popular.map((item) => <option key={`popular-${item.id}`} value={item.name}>{item.name}</option>)}
@@ -249,11 +319,26 @@ export function VehiclePicker({
           disabled={!make || loading === "models"}
         >
           <option value="">{loading === "models" ? "Loading models…" : "Select"}</option>
+          {vinModel && vinModel.name === model && !models.some((item) => item.name === vinModel.name) ? (
+            <option value={vinModel.name}>{vinModel.name}</option>
+          ) : null}
           {models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
         </Select>
         {vehicleClass === "car" ? (
-          <Select label="Trim" value={trim} onChange={(value) => dispatch({ type: "trim", trim: value })} disabled={!model}>
+          <Select
+            label="Trim"
+            value={trim}
+            onChange={(value) => {
+              const next = pickerReducer(picker, { type: "trim", trim: value })
+              dispatch({ type: "trim", trim: value })
+              publish(next)
+            }}
+            disabled={!model}
+          >
             <option value="">{trimMenuLabel({ loading: picker.trimsLoading, count: trims.length })}</option>
+            {vinTrim && vinTrim.name === trim && !trims.some((item) => item.name === vinTrim.name) ? (
+              <option value={vinTrim.name}>{vinTrim.name}</option>
+            ) : null}
             {trims.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
           </Select>
         ) : null}
@@ -274,6 +359,34 @@ export function VehiclePicker({
           </p>
         )
       ) : null}
+      <form
+        className="grid gap-2 border-t pt-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void fillFromVin()
+        }}
+      >
+        <label className="grid gap-1 text-sm" htmlFor="vehicle-vin">
+          VIN (optional)
+          <input
+            id="vehicle-vin"
+            className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 uppercase"
+            value={vin}
+            maxLength={17}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="17 characters"
+            onChange={(event) => setVin(event.target.value.toUpperCase())}
+          />
+        </label>
+        <button type="submit" className="min-h-11 rounded-full border px-3 text-sm" disabled={vinBusy || vin.trim().length !== 17}>
+          {vinBusy ? "Looking up the VIN…" : "Fill year, make, and model"}
+        </button>
+        <p className="text-xs text-muted-foreground">
+          Optional. A VIN asks the free NHTSA lookup to fill the year, make, model, and trim. You can still pick them yourself.
+        </p>
+        {vinNote ? <p className="text-sm" role="status">{vinNote}</p> : null}
+      </form>
       <div className="border-t pt-3">
         <button type="button" className="text-sm underline" onClick={() => setUnlisted((open) => !open)}>
           My vehicle is not listed

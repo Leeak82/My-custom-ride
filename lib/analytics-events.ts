@@ -84,7 +84,7 @@ export function sanitizeAnalyticsProps(name: string, props: Record<string, unkno
     take("part", label(props.part, 64))
     take("retailer", label(props.retailer, 40))
   }
-  if (name === "fitment_checked") take("result", token(props.result, ["found", "none", "fits", "check", "wont"]))
+  if (name === "fitment_checked") take("result", token(props.result, ["found", "none", "fits", "mods", "check", "wont"]))
   if (name === "shop_quote_requested") {
     take("category", label(props.category, 32))
     take("city", cleanCity(props.city))

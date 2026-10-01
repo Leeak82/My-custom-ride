@@ -48,6 +48,7 @@ export async function explainFitment(input: {
   year?: number | null
   make?: string | null
   model?: string | null
+  trim?: string | null
   productId?: string
   size?: string | null
 }) {
@@ -69,12 +70,17 @@ export async function explainFitment(input: {
     product: product ? productTitle(product) : null,
     source: spec.source,
     note: spec.note,
-    boltPattern: spec.boltPattern,
-    centerBore: spec.centerBore,
-    diameters: spec.diameters,
-    badge,
+      boltPattern: spec.boltPattern,
+      centerBore: spec.centerBore,
+      diameters: spec.diameters,
+      plusDiameters: spec.plusDiameters,
+      offsetMin: spec.offsetMin,
+      offsetMax: spec.offsetMax,
+      tireSizes: spec.tireSizes,
+      plusTireSizes: spec.plusTireSizes,
+      badge,
+    }
   }
-}
 
 export async function suggestShops(input: { zip?: string | null; kind?: string | null }) {
   const result = await findShops(input)

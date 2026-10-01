@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { prisma } from "@/lib/db"
+import { fitmentBadge } from "@/lib/fitment/badge"
+import { fitmentCacheKey, lookupFitment, parseWheelSizePayload, WHEEL_SIZE_CACHE_MS } from "@/lib/fitment"
+import { compatibilityFlag } from "@/lib/compatibility"
+import { getProduct, productMatchesVehicle } from "@/lib/catalog"
+import { normalizeVin, parseVinValues } from "@/lib/vehicles/vpic"
+import { pickerReducer } from "@/lib/vehicles/picker-state"
+
+const liveBody = {
+  data: [
+    {
+      trim: "LX",
+      technical: { bolt_pattern: "5x114.3", centre_bore: "64.1" },
+      wheels: [
+        { is_stock: true, front: { rim_diameter: 16, rim_offset: 45, tire: "215/55R16 94H" }, rear: { tire: "215/55R16" } },
+        { is_stock: false, front: { rim_diameter: 18, rim_offset: 35, tire: "225/40ZR18" } },
+      ],
+    },
+    {
+      trim: "Type R",
+      technical: { bolt_pattern: "5x120", centre_bore: "64.1" },
+      wheels: [{ is_stock: true, front: { rim_diameter: 20, rim_offset: 60, tire: "245/30R20" } }],
+    },
+  ],
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete process.env.WHEEL_SIZE_API_KEY
+})
+
+describe("wheel-size lookup", () => {
+  it("parses trim, plus sizes, offset, and tire sizes from a mocked payload", () => {
+    const spec = parseWheelSizePayload(liveBody, { year: 2018, make: "Honda", model: "Civic", trim: "LX" })
+    expect(spec?.source).toBe("wheel-size")
+    expect(spec?.boltPattern).toBe("5x114.3")
+    expect(spec?.centerBore).toBe(64.1)
+    expect(spec?.diameters).toEqual([16])
+    expect(spec?.plusDiameters).toEqual([18])
+    expect(spec?.offsetMin).toBe(45)
+    expect(spec?.offsetMax).toBe(45)
+    expect(spec?.tireSizes).toEqual(["215/55R16"])
+    expect(spec?.plusTireSizes).toEqual(["225/40R18"])
+    expect(fitmentBadge({ productId: "enkei-rpf1", size: "16x8", spec })?.label).toBe("Fits")
+    expect(fitmentBadge({ productId: "enkei-rpf1", size: "18x9.5", spec })?.label).toBe("Fits with spacers or mods")
+    expect(fitmentBadge({ productId: "method-mr305", size: "18x9", spec })?.label).toBe("Won't fit")
+    expect(fitmentBadge({ productId: "tire-size", size: "215/55R16", spec })?.status).toBe("fits")
+    expect(fitmentBadge({ productId: "tire-size", size: "225/40R18", spec })?.status).toBe("mods")
+    expect(fitmentBadge({ productId: "tire-size", size: "305/50R22", spec })?.status).toBe("wont")
+  })
+
+  it("caches a live lookup and falls back to the curated estimate", async () => {
+    const input = { year: 2018, make: "Honda", model: "Civic", trim: "LX" }
+    await prisma.fitmentCache.deleteMany({ where: { key: fitmentCacheKey(input) } })
+    process.env.WHEEL_SIZE_API_KEY = "test-key"
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(liveBody), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const first = await lookupFitment(input)
+    const second = await lookupFitment(input)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(first.boltPattern).toBe("5x114.3")
+    expect(second.plusDiameters).toEqual([18])
+    const row = await prisma.fitmentCache.findUnique({ where: { key: fitmentCacheKey(input) } })
+    expect(row?.payload).not.toContain("test-key")
+    expect(row && row.expiresAt.getTime() - row.fetchedAt.getTime()).toBeGreaterThan(WHEEL_SIZE_CACHE_MS - 5000)
+    fetchMock.mockRejectedValueOnce(new Error("HTTP 500"))
+    await prisma.fitmentCache.deleteMany({ where: { key: fitmentCacheKey(input) } })
+    const fallback = await lookupFitment(input)
+    expect(fallback.source).toBe("estimated")
+    expect(fallback.boltPattern).toBe("5x114.3")
+    expect(fallback.note).toContain("curated OEM estimate")
+    expect(fallback.note.toLowerCase()).not.toContain("wheel-size")
+    expect(fallback.note).not.toContain("HTTP")
+    delete process.env.WHEEL_SIZE_API_KEY
+    const quiet = await lookupFitment({ year: 2018, make: "Honda", model: "S2000" })
+    expect(quiet.source).toBe("none")
+    expect(quiet.note).toContain("not available right now")
+  })
+})
+
+describe("compatibility and VIN", () => {
+  it("flags body kits, lights, seat covers, subs, and lift kits without inventing a fit", () => {
+    const lift = getProduct("fox-2-lift")!
+    expect(compatibilityFlag(lift, { year: 2018, make: "Honda", model: "Civic", body: "sedan" })).toContain("truck")
+    expect(compatibilityFlag(lift, { year: 2020, make: "Toyota", model: "Tacoma", body: "truck" })).toContain("this body style")
+    expect(productMatchesVehicle(getProduct("apr-fk8-lip")!, { year: 2018, make: "Honda", model: "Civic" })).toBe(false)
+    expect(compatibilityFlag(getProduct("apr-fk8-lip")!, { year: 2018, make: "Honda", model: "Civic Type R" })).toContain("names this vehicle")
+    expect(compatibilityFlag(getProduct("coverking-black")!, { year: 2018, make: "Honda", model: "Civic", body: "sedan" })).toContain("does not name")
+    expect(compatibilityFlag(getProduct("audio-skar-sk1x12v")!, { make: "Honda", model: "Civic" })).toContain("estimate")
+    expect(productMatchesVehicle(getProduct("audio-jl-tacoma-stealth")!, { year: 2018, make: "Honda", model: "Civic" })).toBe(false)
+    expect(compatibilityFlag(getProduct("alpharex-ram-nova")!, { year: 2021, make: "Ram", model: "1500", body: "truck" })).toContain("names this vehicle")
+    expect(compatibilityFlag(getProduct("enkei-rpf1")!, { make: "Honda", model: "Civic" })).toBeNull()
+  })
+
+  it("fills year, make, model, and trim from a VIN decode payload", () => {
+    expect(normalizeVin("1hgcm82633a004352")).toBe("1HGCM82633A004352")
+    expect(normalizeVin("1HGCM82633A00435")).toBeNull()
+    expect(normalizeVin("1HGCM82633A00435O")).toBeNull()
+    const decoded = parseVinValues({
+      Results: [{ ModelYear: "2018", Make: "HONDA", Model: "Civic", Trim: "LX", BodyClass: "Sedan/Saloon" }],
+    })
+    expect("vehicle" in decoded && decoded.vehicle).toMatchObject({ year: 2018, make: "Honda", model: "Civic", trim: "LX", body: "sedan" })
+    expect("error" in parseVinValues({ Results: [{ ModelYear: "", Make: "", Model: "" }] })).toBe(true)
+    const picked = pickerReducer(
+      { year: "", make: "", model: "", trim: "", trimsLoading: false },
+      { type: "decoded", year: "2018", make: "Honda", model: "Civic", trim: "LX" },
+    )
+    expect(picked).toMatchObject({ year: "2018", make: "Honda", model: "Civic", trim: "LX" })
+  })
+})

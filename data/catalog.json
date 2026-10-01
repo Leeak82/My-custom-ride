@@ -765,6 +765,7 @@
       "inches": -1,
       "about": "A mild street drop, about an inch. The daily-driver spring, not a slammed look.",
       "priceNote": "Springs often about $200–350 before install",
+      "fitment": { "kind": "bodies", "bodies": ["sedan", "coupe", "hatch", "wagon", "convertible"] },
       "searchQuery": "Eibach Pro-Kit lowering springs",
       "retailers": ["tirerack", "carid"],
       "visual": "ride height about 1 inch lower, tires still centered in the arches"
@@ -779,6 +780,7 @@
       "inches": -1.5,
       "about": "A sport drop around an inch and a half. The arch gap closes without tucking the tire.",
       "priceNote": "Springs often about $250–400 before install",
+      "fitment": { "kind": "bodies", "bodies": ["sedan", "coupe", "hatch", "wagon", "convertible"] },
       "searchQuery": "H&R Sport Springs",
       "retailers": ["tirerack", "carid"],
       "visual": "ride height about 1.5 inches lower"
@@ -793,6 +795,7 @@
       "inches": -2,
       "about": "Adjustable coilovers. This preview is set at a 2 inch drop, which is aggressive on most cars.",
       "priceNote": "Coilovers often about $1,000–1,600 before install",
+      "fitment": { "kind": "bodies", "bodies": ["sedan", "coupe", "hatch", "wagon", "convertible"] },
       "searchQuery": "Bilstein B14 coilovers",
       "retailers": ["tirerack", "carid"],
       "visual": "ride height about 2 inches lower, small arch gap"
@@ -807,6 +810,7 @@
       "inches": 2,
       "about": "A 2 inch front level for trucks that sit nose-down from the factory.",
       "priceNote": "A leveling setup often about $250–600 before install",
+      "fitment": { "kind": "bodies", "bodies": ["truck", "suv"] },
       "searchQuery": "Bilstein 5100 leveling kit",
       "retailers": ["tirerack"],
       "visual": "front ride height about 2 inches higher, level stance"
@@ -821,6 +825,7 @@
       "inches": 2,
       "about": "A spacer-style 2 inch level. Same height idea as the Bilstein, different hardware.",
       "priceNote": "Kits often about $100–300 before install",
+      "fitment": { "kind": "bodies", "bodies": ["truck", "suv"] },
       "searchQuery": "Rough Country 2 inch leveling kit",
       "retailers": ["carid"],
       "visual": "truck or SUV about 2 inches higher at the front"
@@ -835,6 +840,7 @@
       "inches": 3.5,
       "about": "A mid lift, previewed at 3.5 inches. Enough to clear a bigger tire. Not a monster truck.",
       "priceNote": "A coilover lift often about $1,500–3,000 before install",
+      "fitment": { "kind": "bodies", "bodies": ["truck", "suv"] },
       "searchQuery": "Fox 2.0 coilover lift kit",
       "retailers": ["tirerack"],
       "visual": "ride height about 3.5 inches higher, more air under the body"

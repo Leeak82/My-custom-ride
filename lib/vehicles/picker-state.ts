@@ -19,6 +19,7 @@ export type PickerAction =
   | { type: "make"; make: string }
   | { type: "model"; model: string }
   | { type: "trim"; trim: string }
+  | { type: "decoded"; year: string; make: string; model: string; trim: string }
   | { type: "trims-ready" }
   | { type: "reset" }
 
@@ -33,6 +34,14 @@ export function pickerReducer(state: PickerFields, action: PickerAction): Picker
       return { ...state, model: action.model, trim: "", trimsLoading: Boolean(action.model) }
     case "trim":
       return { ...state, trim: action.trim }
+    case "decoded":
+      return {
+        year: action.year,
+        make: action.make,
+        model: action.model,
+        trim: action.trim,
+        trimsLoading: false,
+      }
     case "trims-ready":
       return { ...state, trimsLoading: false }
     case "reset":

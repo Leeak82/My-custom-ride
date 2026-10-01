@@ -140,10 +140,11 @@ describe("body styles and the cabin sample", () => {
 })
 
 describe("interior studio behavior", () => {
-  it("sorts wheel badges Fits, then Check, then Won't fit", () => {
-    expect(fitSortRank("fits")).toBeLessThan(fitSortRank("check"))
-    expect(fitSortRank("check")).toBeLessThan(fitSortRank("wont"))
-    expect(["wont", "fits", "check"].sort((a, b) => fitSortRank(a as "fits") - fitSortRank(b as "fits"))).toEqual(["fits", "check", "wont"])
+  it("sorts wheel badges Fits, then spacers or mods, then Won't fit", () => {
+    expect(fitSortRank("fits")).toBeLessThan(fitSortRank("mods"))
+    expect(fitSortRank("mods")).toBeLessThan(fitSortRank("wont"))
+    const order = ["wont", "fits", "mods"] as const
+    expect([...order].sort((a, b) => fitSortRank(a) - fitSortRank(b))).toEqual(["fits", "mods", "wont"])
   })
 
   it("scopes interior brand chips to the section and hides wheel-fit copy", () => {

@@ -100,6 +100,9 @@ describe("analytics privacy", () => {
   })
 
   it("limits insights to the admin allowlist and paid events to opted-in accounts", async () => {
+    delete process.env.ADMIN_EMAILS
+    expect(isInsightsAdmin("mycustomrideapp@gmail.com")).toBe(true)
+    expect(isInsightsAdmin("other@example.com")).toBe(false)
     process.env.ADMIN_EMAILS = "ada@example.com, bob@example.com"
     expect(isInsightsAdmin("Ada@example.com")).toBe(true)
     expect(isInsightsAdmin("nope@example.com")).toBe(false)

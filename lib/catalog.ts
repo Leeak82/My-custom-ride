@@ -58,6 +58,11 @@ export type Product = {
   section?: InteriorSection
   /** When set, the part is only listed for these vehicles. */
   vehicles?: { make: string; model?: string; yearMin?: number; yearMax?: number }[]
+  /**
+   * Universal, a list of body styles, or a specific year/make/model.
+   * A `vehicles` list means year/make/model when this field is omitted.
+   */
+  fitment?: { kind: "universal" } | { kind: "bodies"; bodies: string[] } | { kind: "ymm" }
   /** Cabin upholstery that takes a screen stitch color. */
   stitch?: boolean
 }
@@ -181,6 +186,9 @@ export type VehicleQuery = {
   year?: number | null
   make?: string | null
   model?: string | null
+  trim?: string | null
+  /** sedan, coupe, hatch, wagon, suv, van, truck, convertible, motorcycle, or unknown. */
+  body?: string | null
   /** False when the rider typed the vehicle instead of choosing it from NHTSA. */
   listed?: boolean
   class?: VehicleClass

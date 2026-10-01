@@ -6,7 +6,7 @@ Sign in for five renders with every feature. The saved file is not watermarked; 
 
 Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. Shops do not earn renders, months, or other perks from referrals. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
 
-Product analytics use PostHog when `POSTHOG_KEY` is set, and the app still runs without it. A consent banner gates tracking. Events are vehicle, part, render, buy-click, quote, and plan counts. Photos and exact locations are not included, personal data is not sold, and `/admin/insights` shows aggregates for emails in `ADMIN_EMAILS`.
+Product analytics use PostHog when `POSTHOG_KEY` is set, and the app still runs without it. A consent banner gates tracking. Events are vehicle, part, render, buy-click, quote, and plan counts. Photos and exact locations are not included, personal data is not sold, and `/admin/insights` shows aggregates for the emails in `ADMIN_EMAILS`. The default admin and the public support address are mycustomrideapp@gmail.com.
 
 Without image or Stripe keys the app still runs end to end in a clearly labeled demo mode. Demo edits are simulated (color, darkening, drawn wheels, a ride-height shift). They are not model output.
 
@@ -61,7 +61,7 @@ See `.env.example`. The important ones:
 | `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
 | `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in SQLite. |
-| `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. |
+| `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. Empty uses mycustomrideapp@gmail.com. |
 
 `auto` picks the first ready provider in this order: OpenAI, FLUX, Gemini. If none are configured, Studio uses demo mode. Forcing a provider that has no key returns a 503 instead of silently faking a result.
 
@@ -129,7 +129,7 @@ Shop mode is its own B2B plan. It is not Driver, Pro, or Business, and this file
 
 ## Deploy on Render
 
-`render.yaml` defines a Node web service, a Postgres database, and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
+`render.yaml` defines two web services. `car-modz` is the paid production service: Postgres, plan `starter`, and a 1 GB disk at `/var/data`. The disk means one instance and no zero-downtime deploys. `car-modz-free` is a free-tier test (`plan: free`, no disk, SQLite under `/tmp`). Renders and uploads on the free service are ephemeral: they disappear on restart, redeploy, or spin-down. Set `APP_URL` to the public https origin, add Stripe and image keys, and point Stripe webhooks at `https://YOUR_HOST/api/stripe/webhook`. The filesystem outside the paid disk is ephemeral. Bind address is `0.0.0.0:$PORT`.
 
 Render, upload, detect, assistant, and logo routes are rate limited per device or IP. The windows are listed at the bottom of `.env.example`. Request bodies on render, detect, and the assistant are validated before any work starts.
 
@@ -148,7 +148,7 @@ The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), 
 
 ## Vehicle, fitment, and shops
 
-The studio can start from a photo or from a year, make, and model. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stand-in photos exist for two unidentified exteriors, a catalog pickup, a cabin, a Golf cabin, and two motorcycles. The pickup and cabin files do not show a readable make. The Golf cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy (CC BY-SA 4.0). The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Those three are Wikimedia Commons files, and the screen says the tiles are stand-ins.
+The studio can start from a photo or from a year, make, and model. An optional VIN asks the free NHTSA vPIC Decode VIN endpoint to fill year, make, model, and trim. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stand-in photos exist for two unidentified exteriors, a catalog pickup, a cabin, a Golf cabin, and two motorcycles. The pickup and cabin files do not show a readable make. The Golf cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy (CC BY-SA 4.0). The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Those three are Wikimedia Commons files, and the screen says the tiles are stand-ins.
 
 "My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same plan. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
 
@@ -158,7 +158,7 @@ An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_
 
 The build assistant is a side panel. With `OPENAI_API_KEY` it streams `gpt-4.1-mini` (`OPENAI_ASSISTANT_MODEL`) and can only recommend catalog rows, fitment results, and shop results from its tools. Without a key it says it is a local catalog search.
 
-Fitment uses the Wheel-Size.com v2 search when `WHEEL_SIZE_API_KEY` is set. Otherwise a curated list for a few common models is labeled estimated, and unknown vehicles get no badge. Badges are Fits, Check with shop, and Won't fit.
+Fitment uses the Wheel-Size.com v2 search by year, make, model, and trim when `WHEEL_SIZE_API_KEY` is set. The normalized spec (bolt pattern, center bore, OEM and plus diameters, offset range, tire sizes) is cached in the database for 24 hours. The raw response is not stored. If the key is missing or the lookup fails, a curated OEM list is labeled as an estimate. Unknown vehicles get no badge. Every wheel shows Fits, Fits with spacers or mods, or Won't fit before you render, and the same badges sit on the tire sizes from that lookup. Body kits, lights, seat covers, subs, and lift or lowering kits carry a fitment field: universal, a list of body styles, or a specific year/make/model. The studio filters the year/make/model rows and flags the others. Those flags are not a measured fit.
 
 Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. A motorcycle part searches for a motorcycle dealer and a motorcycle custom shop, and only partners tagged `motorcycle` are included. None are seeded. Caliper paint searches for a brake shop, and underglow searches for an underglow install. No partner is tagged for either, so a wrap shop is not listed as one. Without the key, only those partners are shown, plus the quote form after a render. No shop is invented.
 
@@ -167,7 +167,7 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.
 - SegFormer masks on real cars were wrong often enough (wheels missed, glass on walls, people inside a wrap) that they are not sent to the model. Change-gated compositing keeps a pixel from the model only where the photo actually changed.
 - Two versions of the same edit can still disagree. Pro, Business, and the intro renders show both so you can keep the better one. Driver shows one.
-- No bolt-pattern, offset, or brake-clearance check.
+- Wheel badges compare bolt pattern and diameter with a live lookup or a curated estimate. They are not a brake-clearance check, and a shop still confirms offset.
 - Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
 - Prices in the catalog are approximate notes, not quotes.
 - Interior is catalogued and rendered from a cabin photo. It is marked phase 2 in the catalog file. Upholstery is a separate cabin category. Each row cites a published price: Katzkin's $2,195 starting install for a 2-row premium leather interior, Alcantara Avant at $127.71 a yard, Katzkin Suedezkin at $159 a yard, Spradling EZ Vinyl at $11.10 a yard, a Relicate Evo Diamond panel at $189, Katzkin T210 thread at $48 a spool, perforated Suedezkin at $259 a yard, Silver Lining headliner 1883 at $16.95 a yard, Katzkin vinyl at $38.95 a yard, and 3M 2080-M12 from $14.30 a foot. A per-yard price is material, not a finished install. Shop search for that category looks for an auto upholstery shop and does not list a wrap partner as one.

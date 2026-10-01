@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { ConsentChoice } from "@/components/consent-banner"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
+import { SUPPORT_EMAIL } from "@/lib/brand"
 
 export const metadata: Metadata = { title: "Privacy" }
 
@@ -36,6 +37,10 @@ export default function PrivacyPage() {
             Legal basis for this analytics is consent (GDPR). You can refuse or withdraw it. The “Do not sell or share” choice is the CCPA opt-out: it stops new analytics on this browser, including any share with PostHog. Earlier aggregates are counts, not a profile we sell.
           </p>
           <ConsentChoice />
+          <p>
+            Questions about this page go to{" "}
+            <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+          </p>
         </div>
       </main>
       <SiteFooter />

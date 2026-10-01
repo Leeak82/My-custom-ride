@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
@@ -187,6 +188,7 @@ export function ProductBrowser({
               key={item.id}
               item={item}
               selected={product?.id === item.id}
+              badge={wheelOrTireBadge(item, item.sizes?.[0], spec, unlisted, audience)?.label}
               onSelect={() => {
                 onProduct(item)
                 onOptions(normalizeOptions(item))
@@ -207,9 +209,8 @@ export function ProductBrowser({
         )}
         {products.map((item) => {
           const selected = product?.id === item.id
-          const badge = !unlisted && audience === "car" && item.category === "wheels"
-            ? fitmentBadge({ productId: item.id, size: selected ? options.size : item.sizes?.[0], spec: spec ?? null })
-            : null
+          const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
+          const flag = compatibilityFlag(item, vehicle)
           return (
             <button
               key={item.id}
@@ -235,10 +236,11 @@ export function ProductBrowser({
                   <div className="truncate font-medium">{item.model}</div>
                   {item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
                   {badge ? (
-                    <p className={`mt-1 text-xs ${badge.status === "wont" ? "text-destructive" : "text-primary"}`} title={badge.detail}>
+                    <p className={`mt-1 text-xs ${badgeClass(badge.status)}`} title={badge.detail}>
                       {badge.label}
                     </p>
                   ) : null}
+                  {flag ? <p className="mt-1 text-xs text-muted-foreground">{flag}</p> : null}
                 </div>
                 {item.phase === 2 ? <Badge variant="outline">Early</Badge> : null}
               </div>
@@ -271,9 +273,10 @@ export function ProductBrowser({
                 value={options.size || product.sizes[0]}
                 onChange={(event) => onOptions({ ...options, size: event.target.value })}
               >
-                {product.sizes.map((size) => (
-                  <option key={size}>{size}</option>
-                ))}
+                {product.sizes.map((size) => {
+                  const sizeBadge = wheelOrTireBadge(product, size, spec, unlisted, audience)
+                  return <option key={size} value={size}>{sizeBadge ? `${size} · ${sizeBadge.label}` : size}</option>
+                })}
               </select>
             </label>
           ) : null}
@@ -481,9 +484,12 @@ export function ProductBrowser({
           Motorcycle edits use the same plan as a car. Bolt-pattern badges stay hidden.
         </p>
       ) : showWheelFitCopy(category) && !unlisted ? (
-        <p className="shrink-0 text-xs text-muted-foreground">
-          Wheel badges use the fitment record for the confirmed vehicle. Fits still means the shop should confirm offset and that this size is drilled for the car.
-        </p>
+        <div className="grid shrink-0 gap-2">
+          <p className="text-xs text-muted-foreground">
+            Wheel and tire badges use the fitment record for the confirmed vehicle. They show before you render. Fits still means the shop should confirm offset and that this size is drilled for the car.
+          </p>
+          <TireSizeList spec={spec} />
+        </div>
       ) : null}
     </div>
   )
@@ -495,12 +501,14 @@ export function PresetStrip({
   onProduct,
   onOptions,
   vehicle = null,
+  spec = null,
 }: {
   category: CategoryId
   product: Product | null
   onProduct: (product: Product) => void
   onOptions: (options: RenderOptions) => void
   vehicle?: VehicleQuery | null
+  spec?: FitmentSpec | null
 }) {
   const products = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle)).slice(0, 16)
   if (!products.length) return null
@@ -511,6 +519,7 @@ export function PresetStrip({
           key={item.id}
           item={item}
           selected={product?.id === item.id}
+          badge={wheelOrTireBadge(item, item.sizes?.[0], spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car")?.label}
           onSelect={() => {
             onProduct(item)
             onOptions(normalizeOptions(item))
@@ -578,10 +587,12 @@ function PresetThumb({
   item,
   selected,
   onSelect,
+  badge,
 }: {
   item: Product
   selected: boolean
   onSelect: () => void
+  badge?: string | null
 }) {
   return (
     <button
@@ -598,7 +609,56 @@ function PresetThumb({
         style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
       />
       <span className="mt-1 block truncate text-[11px]">{item.model}</span>
+      {badge ? <span className="block truncate text-[10px] text-primary">{badge}</span> : null}
     </button>
+  )
+}
+
+function wheelOrTireBadge(
+  item: Product,
+  size: string | null | undefined,
+  spec: FitmentSpec | null | undefined,
+  unlisted: boolean,
+  audience: string,
+) {
+  if (unlisted || audience !== "car" || item.category !== "wheels") return null
+  return fitmentBadge({ productId: item.id, size, spec: spec ?? null })
+}
+
+function badgeClass(status: "fits" | "mods" | "wont") {
+  if (status === "wont") return "text-destructive"
+  if (status === "mods") return "text-[#FFB020]"
+  return "text-primary"
+}
+
+function TireSizeList({ spec }: { spec: FitmentSpec | null | undefined }) {
+  const rows = [
+    ...(spec?.tireSizes ?? []).map((size) => ({ size, kind: "Factory" })),
+    ...(spec?.plusTireSizes ?? []).map((size) => ({ size, kind: "Plus" })),
+  ]
+  if (!spec || spec.source === "none") return null
+  if (!rows.length) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        This estimate lists wheel diameters only. Tire sizes show up when a live lookup returns them.
+      </p>
+    )
+  }
+  return (
+    <div className="grid gap-1" aria-label="Tire sizes">
+      <p className="text-xs text-muted-foreground">Tire sizes in this fitment record. They are not a tire for sale here.</p>
+      <ul className="grid gap-1">
+        {rows.map((row) => {
+          const badge = fitmentBadge({ productId: "tire-size", size: row.size, spec })
+          return (
+            <li key={`${row.kind}-${row.size}`} className="flex items-baseline justify-between gap-3 text-xs">
+              <span>{row.kind} {row.size}</span>
+              {badge ? <span className={badgeClass(badge.status)} title={badge.detail}>{badge.label}</span> : null}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 

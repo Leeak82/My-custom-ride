@@ -95,7 +95,7 @@ export function StudioApp({
 
   const fitKey =
     vehicle?.make && vehicle.model && vehicle.listed !== false && vehicle.class !== "motorcycle"
-      ? `${vehicle.year ?? ""}|${vehicle.make}|${vehicle.model}`
+      ? `${vehicle.year ?? ""}|${vehicle.make}|${vehicle.model}|${vehicle.trim ?? ""}`
       : ""
   const [specKey, setSpecKey] = useState(fitKey)
   if (fitKey !== specKey) {
@@ -124,6 +124,7 @@ export function StudioApp({
     if (!fitKey || !vehicle?.make || !vehicle.model) return
     const params = new URLSearchParams({ make: vehicle.make, model: vehicle.model })
     if (vehicle.year) params.set("year", String(vehicle.year))
+    if (vehicle.trim) params.set("trim", vehicle.trim)
     let cancel = false
     void fetch(`/api/fitment?${params}`)
       .then((response) => response.json())
@@ -418,7 +419,7 @@ export function StudioApp({
                 kind={kind}
                 onPicked={(next) => {
                   setVehicle(next)
-                  setCarLabel([next.year, next.make, next.model].filter(Boolean).join(" "))
+                  setCarLabel([next.year, next.make, next.model, next.trim].filter(Boolean).join(" "))
                 }}
                 onUnlisted={(next, file) => {
                   setVehicle(next)
@@ -490,7 +491,7 @@ export function StudioApp({
               ) : null}
               {vehicle?.make ? (
                 <p className="text-sm text-muted-foreground">
-                  Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}
+                  Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(" ")}
                   {vehicle.class === "motorcycle" ? " · motorcycle" : ""}
                   {vehicle.listed === false ? " · typed in, not from the NHTSA list" : ""}.
                 </p>
@@ -501,6 +502,7 @@ export function StudioApp({
                 onProduct={chooseProduct}
                 onOptions={setOptions}
                 vehicle={vehicle}
+                spec={spec}
               />
               {stack.length ? (
                 <ul className="flex gap-2 overflow-x-auto text-sm">

@@ -29,7 +29,7 @@ function Locked({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="mt-8 max-w-xl rounded-2xl border bg-card p-5">
       {signedIn ? (
-        <p>This account is not an insights admin. Access is the signed-in email listed in ADMIN_EMAILS.</p>
+        <p>This account is not an insights admin. Insights stay on the support account.</p>
       ) : (
         <p>
           Sign in with an admin email to open insights. <Link href="/account" className="underline">Account</Link>

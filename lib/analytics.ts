@@ -1,5 +1,5 @@
 import { createHash } from "crypto"
-import { BRAND_NAME } from "@/lib/brand"
+import { BRAND_NAME, SUPPORT_EMAIL } from "@/lib/brand"
 import { sessionSecret } from "@/lib/config"
 import { prisma } from "@/lib/db"
 import {
@@ -21,7 +21,8 @@ export function readConsent(cookieHeader: string | null): "granted" | "denied" |
 
 export function isInsightsAdmin(email: string | null | undefined) {
   if (!email) return false
-  const allowed = (process.env.ADMIN_EMAILS || "")
+  const configured = process.env.ADMIN_EMAILS?.trim()
+  const allowed = (configured || SUPPORT_EMAIL)
     .split(",")
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean)

@@ -12,3 +12,6 @@ export const PWA_SHORT_NAME = "MCR Ride"
 
 /** Planned production origin. Runtime links use APP_URL via appUrl(). */
 export const PLANNED_ORIGIN = "https://mycustomride.app"
+
+/** Public support inbox and the default insights admin. */
+export const SUPPORT_EMAIL = "mycustomrideapp@gmail.com"

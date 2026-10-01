@@ -246,3 +246,11 @@ model RateBucket {
   windowStart Int
   count       Int
 }
+
+/// Normalized Wheel-Size spec. The vendor allows a short server cache; this row expires.
+model FitmentCache {
+  key       String   @id
+  payload   String
+  fetchedAt DateTime @default(now())
+  expiresAt DateTime
+}

@@ -1,11 +1,33 @@
 import { NextResponse } from "next/server"
-import { groupMakes, listMakes, listModels, listTrims } from "@/lib/vehicles/vpic"
+import { decodeVin, groupMakes, listMakes, listModels, listTrims, normalizeVin } from "@/lib/vehicles/vpic"
 import { bodyStyleFor, sampleFor } from "@/lib/vehicles/samples"
 
 export const runtime = "nodejs"
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
+  const vin = url.searchParams.get("vin")
+  if (vin !== null) {
+    const normalized = normalizeVin(vin)
+    if (!normalized) {
+      return NextResponse.json(
+        { error: { code: "vin_invalid", message: "Enter a 17-character VIN. The letters I, O, and Q are not used." } },
+        { status: 400 },
+      )
+    }
+    try {
+      const decoded = await decodeVin(normalized)
+      if ("error" in decoded) {
+        return NextResponse.json({ error: { code: "vin_failed", message: decoded.error } }, { status: 422 })
+      }
+      return NextResponse.json({ vehicle: decoded.vehicle })
+    } catch {
+      return NextResponse.json(
+        { error: { code: "vin_failed", message: "The VIN lookup is not available right now. You can still pick the year, make, and model." } },
+        { status: 502 },
+      )
+    }
+  }
   const year = Number(url.searchParams.get("year"))
   const make = url.searchParams.get("make")?.trim()
   const model = url.searchParams.get("model")?.trim()
