@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { Check, X } from "lucide-react"
+import { toast } from "sonner"
 import Link from "next/link"
 import type { CSSProperties } from "react"
 import { audienceOf, kindOf, normalizeOptions, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
@@ -24,12 +26,15 @@ import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
+  addedLine,
   confidenceLabel,
   enterReason,
+  partChip,
   prefillFromDetection,
   primaryAction,
   STUDIO_STEPS,
   suggestionLine,
+  tileLine,
   type StudioStep,
   type VehicleGuess,
 } from "@/lib/studio-flow"
@@ -240,16 +245,28 @@ export function StudioApp({
     setLockNote("")
   }
 
+  function removeMod(productId: string) {
+    setBuild((current) => current.filter((row) => row.product.id !== productId))
+    if (editing?.id === productId) setEditing(null)
+  }
+
   function toggleMod(item: Product) {
-    setBuild((current) => {
-      if (current.some((row) => row.product.id === item.id)) return current.filter((row) => row.product.id !== item.id)
-      return [...current, { product: item, options: normalizeOptions(item) }]
-    })
+    const already = build.some((row) => row.product.id === item.id)
+    if (already) {
+      removeMod(item.id)
+      return
+    }
+    const nextOptions = normalizeOptions(item)
+    setBuild((current) => [...current, { product: item, options: nextOptions }])
     setEditing(item)
-    setOptions(normalizeOptions(item))
+    setOptions(nextOptions)
     setCategory(item.category)
     setKind(kindOf(item.category))
     trackClient("part_chosen", { category: item.category, part: item.id })
+    const chip = partChip({ ...item, finish: nextOptions.finish, size: nextOptions.size, text: nextOptions.text })
+    const categoryLabel = (group?.label || item.category).replace(/ · motorcycle$/, "")
+    toast.success(addedLine(chip, categoryLabel, item.id.startsWith("generic-")))
+    if (!item.id.startsWith("custom-")) setGroup(null)
   }
 
   function updateOptions(next: RenderOptions) {
@@ -481,17 +498,24 @@ export function StudioApp({
 
         {step === 3 ? (
           <div className="mt-4 grid gap-4">
-            <p className="text-sm text-muted-foreground">Nothing is selected yet. Open any category and add as many mods as you want. Fitment notes are estimates, and they do not stop you from adding a mod.</p>
+            {build.length ? null : (
+              <p className="text-sm text-muted-foreground">Nothing is selected yet. Open any category and add as many mods as you want. Fitment notes are estimates, and they do not stop you from adding a mod.</p>
+            )}
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
               {build.length ? (
                 <ul className="mt-2 grid gap-2">
-                  {build.map((item) => (
-                    <li key={item.product.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2">
-                      <span className="text-sm">{productTitle(item.product)}</span>
-                      <button type="button" className="min-h-11 text-sm underline" onClick={() => setBuild((rows) => rows.filter((row) => row.product.id !== item.product.id))}>Remove</button>
-                    </li>
-                  ))}
+                  {build.map((item) => {
+                    const name = partChip({ ...item.product, finish: item.options.finish, size: item.options.size, text: item.options.text })
+                    return (
+                      <li key={item.product.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2">
+                        <span className="text-sm">{name}</span>
+                        <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full" aria-label={`Remove ${name}`} onClick={() => removeMod(item.product.id)}>
+                          <X className="size-4" />
+                        </button>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : (
                 <p className="mt-2 text-sm">No mods yet.</p>
@@ -499,11 +523,22 @@ export function StudioApp({
             </div>
             <div className="grid grid-cols-2 gap-2">
               {groups.map((item) => {
-                const count = build.filter((row) => row.product.category === item.category && (!item.section || row.product.section === item.section || row.product.region === item.section)).length
+                const chosen = build.filter((row) => row.product.category === item.category && (!item.section || row.product.section === item.section || row.product.region === item.section))
+                const line = tileLine(chosen.map((row) => partChip({ ...row.product, finish: row.options.finish, size: row.options.size, text: row.options.text })))
+                const selected = chosen.length > 0
                 return (
-                  <button key={item.id} type="button" className="min-h-16 rounded-2xl border px-3 py-3 text-left" onClick={() => { setGroup(item); setCategory(item.category) }}>
-                    <span className="block text-sm">{item.label}</span>
-                    <span className="text-xs text-muted-foreground">{count ? `${count} in this build` : "Add"}</span>
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={selected}
+                    className={`min-h-16 rounded-2xl border px-3 py-3 text-left ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : ""}`}
+                    onClick={() => { setGroup(item); setCategory(item.category) }}
+                  >
+                    <span className="flex items-center gap-1 text-sm">
+                      {selected ? <Check className="size-4 shrink-0 text-[#C6FF00]" aria-hidden /> : null}
+                      {item.label}{selected ? " ✓" : ""}
+                    </span>
+                    <span className={`mt-1 block text-xs ${selected ? "text-foreground" : "text-muted-foreground"}`}>{line}</span>
                   </button>
                 )
               })}

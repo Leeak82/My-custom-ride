@@ -106,7 +106,7 @@ export function primaryAction(step: StudioStep, state: FlowState): { label: stri
   }
   if (step === 3) {
     const reason = state.modCount > 0 ? null : "Add at least one mod. Nothing is selected yet."
-    return { label: current.next, disabled: Boolean(reason), reason }
+    return { label: nextModsLabel(state.modCount), disabled: Boolean(reason), reason }
   }
   if (step === 4) {
     if (!state.hasRender) {
@@ -116,4 +116,37 @@ export function primaryAction(step: StudioStep, state: FlowState): { label: stri
     return { label: current.next, disabled: false, reason: null }
   }
   return { label: current.next, disabled: !state.hasRender, reason: state.hasRender ? null : "Render the build first." }
+}
+
+export function nextModsLabel(count: number) {
+  if (count <= 0) return "Next: render & compare"
+  return `Next: render ${count} ${count === 1 ? "mod" : "mods"}`
+}
+
+export function partChip(input: { id: string; brand: string; model: string; category: string; finish?: string; size?: string; text?: string }) {
+  const text = (input.text || "").replace(/\s+/g, " ").trim()
+  if (input.id.startsWith("custom-")) return text || "Your description"
+  if (input.id.startsWith("generic-")) return genericChip(input.model, input.category)
+  return [input.brand, input.model, (input.finish || "").trim()].filter(Boolean).join(" ")
+}
+
+export function addedLine(chip: string, categoryLabel: string, generic: boolean) {
+  const noun = categoryLabel.split("·")[0].split("/")[0].trim().toLowerCase()
+  if (generic && noun && !chip.toLowerCase().includes(noun)) return `Added: ${chip} ${noun}`
+  return `Added: ${chip}`
+}
+
+export function tileLine(chips: string[]) {
+  if (!chips.length) return "Add"
+  const latest = chips[chips.length - 1]
+  return chips.length > 1 ? `${latest} +${chips.length - 1}` : latest
+}
+
+function genericChip(model: string, category: string) {
+  if (category === "wheels" || category === "mwheels") {
+    const inches = model.match(/(\d+(?:\.\d+)?)\s*in\b/i)
+    const color = model.match(/\b(black|white|gold|silver|bronze|red)\b/i)
+    if (inches && color) return `${inches[1]}" ${color[1].toLowerCase()}`
+  }
+  return model.replace(/\s+in\b/i, '"')
 }

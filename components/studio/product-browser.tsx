@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { Check } from "lucide-react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
@@ -200,13 +201,15 @@ export function ProductBrowser({
             <button
               key={item.id}
               type="button"
+              aria-pressed={selected}
+              data-selected={selected ? "true" : "false"}
               onClick={() => {
                 onProduct(item)
                 onOptions(normalizeOptions(item))
               }}
               className={cn(
                 "rounded-2xl border p-3 text-left transition",
-                selected ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-border hover:bg-muted",
+                selected ? "border-[#C6FF00] bg-[#C6FF00]/15 ring-2 ring-[#C6FF00]" : "border-border hover:bg-muted",
               )}
             >
               <div className="flex gap-3">
@@ -216,9 +219,15 @@ export function ProductBrowser({
                 >
                   {item.hex ? "" : <span className="rounded bg-black/80 px-1 text-white">{item.brand.slice(0, 3)}</span>}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
                   <div className="truncate font-medium">{item.model}</div>
+                  {selected ? (
+                    <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#C6FF00]">
+                      <Check className="size-3.5" aria-hidden />
+                      Selected
+                    </p>
+                  ) : null}
                   {item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
                   {badge ? (
                     <p className={`mt-1 text-xs ${badgeClass(badge.status)}`} title={badge.detail}>
@@ -227,6 +236,11 @@ export function ProductBrowser({
                   ) : null}
                   {flag ? <p className="mt-1 text-xs text-muted-foreground">{flag}</p> : null}
                 </div>
+                {selected ? (
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#C6FF00] text-[#111]" aria-hidden>
+                    <Check className="size-4" />
+                  </span>
+                ) : null}
                 {item.phase === 2 ? <Badge variant="outline">Early</Badge> : null}
               </div>
             </button>

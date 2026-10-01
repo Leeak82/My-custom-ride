@@ -3,7 +3,7 @@ import path from "path"
 import { describe, expect, it } from "vitest"
 import { getProduct } from "@/lib/catalog"
 import { modGroups, offersForCategory } from "@/lib/mod-offers"
-import { enterReason, prefillFromDetection, primaryAction, suggestionLine, type VehicleGuess } from "@/lib/studio-flow"
+import { addedLine, enterReason, nextModsLabel, partChip, prefillFromDetection, primaryAction, suggestionLine, tileLine, type VehicleGuess } from "@/lib/studio-flow"
 import { detectionFromModel, parseCachedDetection } from "@/lib/vision/detect"
 
 const ram: VehicleGuess = {
@@ -31,7 +31,8 @@ describe("guided studio", () => {
     expect(primaryAction(2, confirmed)).toMatchObject({ label: "Next: pick mods", disabled: false })
     expect(primaryAction(3, confirmed)).toMatchObject({ label: "Next: render & compare", disabled: true })
     const mods = { ...confirmed, modCount: 2 }
-    expect(primaryAction(3, mods).disabled).toBe(false)
+    expect(primaryAction(3, mods)).toMatchObject({ label: "Next: render 2 mods", disabled: false })
+    expect(nextModsLabel(1)).toBe("Next: render 1 mod")
     expect(primaryAction(4, mods)).toMatchObject({ label: "Render this build", disabled: false })
     expect(enterReason(5, mods)).toMatch(/render/i)
     const rendered = { ...mods, hasRender: true }
@@ -65,6 +66,18 @@ describe("guided studio", () => {
     expect(wheels.some((item) => item.id === "enkei-rpf1")).toBe(true)
     expect(wheels.some((item) => item.id === "generic-wheels")).toBe(false)
     expect(wheels.some((item) => item.id === "custom-wheels")).toBe(true)
+  })
+
+  it("names an added part for the toast and the category tile", () => {
+    const generic = { id: "generic-wheels", brand: "Generic", model: "Black multi-spoke 20 in", category: "wheels" }
+    expect(partChip(generic)).toBe('20" black')
+    expect(addedLine(partChip(generic), "Wheels", true)).toBe('Added: 20" black wheels')
+    expect(tileLine(['20" black'])).toBe('20" black')
+    expect(tileLine(['20" black', "Enkei RPF1"])).toBe("Enkei RPF1 +1")
+    expect(tileLine([])).toBe("Add")
+    const named = partChip({ id: "enkei-rpf1", brand: "Enkei", model: "RPF1", category: "wheels", finish: "Gold" })
+    expect(named).toBe("Enkei RPF1 Gold")
+    expect(addedLine(named, "Wheels", false)).toBe("Added: Enkei RPF1 Gold")
   })
 
   it("caches a detection payload for the same upload", () => {
