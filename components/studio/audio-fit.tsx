@@ -136,7 +136,11 @@ export function AudioFitPanel({
       ) : null}
       <div className="grid gap-2">
         <p className="text-sm font-medium">Boxes that fit</p>
-        {recommended.length ? (
+        {bays.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Pick a cargo opening to compare published boxes. Nothing is marked as a fit until then.
+          </p>
+        ) : recommended.length ? (
           recommended.map(({ box, item, fit }) => (
             <div
               key={box.productId}
@@ -167,7 +171,7 @@ export function AudioFitPanel({
           </p>
         )}
       </div>
-      {missed.length ? (
+      {bays.length > 0 && missed.length > 0 ? (
         <div className="grid gap-1">
           <p className="text-sm font-medium">Same size, does not fit this estimate</p>
           {missed.map((row) => (
