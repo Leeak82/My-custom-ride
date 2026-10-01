@@ -62,7 +62,10 @@ export function ProductBrowser({
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
 }) {
+  const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
+  const unlisted = vehicle?.listed === false
   const categories = catalog.categories.filter((item) => {
+    if ((item.audience ?? "car") !== audience) return false
     if (item.kind !== kind) return false
     if (!allowed?.length) return true
     return allowed.includes(item.id)
@@ -105,6 +108,14 @@ export function ProductBrowser({
       <p className="shrink-0 text-sm text-muted-foreground">
         {catalog.categories.find((item) => item.id === category)?.blurb}
       </p>
+      {unlisted ? (
+        <p className="shrink-0 text-sm text-muted-foreground">
+          This year, make, and model were typed in, not chosen from NHTSA. Fitment badges and parts sold for one model stay hidden. The render still uses your photo. One credit still makes two versions.
+        </p>
+      ) : null}
+      {audience === "motorcycle" && !categories.length ? (
+        <p className="shrink-0 text-sm text-muted-foreground">Motorcycle parts use an exterior photo. Cabin parts in this catalog are for cars.</p>
+      ) : null}
       {category === "interior" ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Interior section">
           {(["all", "seats", "steering", "ambient", "shifter", "trim"] as const).map((item) => (
@@ -152,7 +163,9 @@ export function ProductBrowser({
         )}
         {products.map((item) => {
           const selected = product?.id === item.id
-          const badge = item.category === "wheels" ? fitmentBadge({ productId: item.id, size: selected ? options.size : item.sizes?.[0], spec: spec ?? null }) : null
+          const badge = !unlisted && audience === "car" && item.category === "wheels"
+            ? fitmentBadge({ productId: item.id, size: selected ? options.size : item.sizes?.[0], spec: spec ?? null })
+            : null
           return (
             <button
               key={item.id}
@@ -230,9 +243,15 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      <p className="shrink-0 text-xs text-muted-foreground">
-        Wheel badges use the fitment record for the confirmed vehicle. Fits still means the shop should confirm offset and that this size is drilled for the car.
-      </p>
+      {audience === "motorcycle" ? (
+        <p className="shrink-0 text-xs text-muted-foreground">
+          Motorcycle edits use the same credit as a car: one credit, two versions. Bolt-pattern badges stay hidden.
+        </p>
+      ) : unlisted ? null : (
+        <p className="shrink-0 text-xs text-muted-foreground">
+          Wheel badges use the fitment record for the confirmed vehicle. Fits still means the shop should confirm offset and that this size is drilled for the car.
+        </p>
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
 import { getProduct, productMatchesVehicle } from "@/lib/catalog"
+import { buildEditPrompt } from "@/lib/prompt"
 import { fitmentBadge } from "@/lib/fitment/badge"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { mergeShops, findShops, type ShopHit } from "@/lib/shops"
@@ -18,6 +19,9 @@ describe("vehicle catalog and fitment", () => {
     expect(bodyFromSpec("CIVIC DX/LX/EX 4DR SEDAN")).toBe("sedan")
     expect(sampleFor("suv", "exterior")).toBeNull()
     expect(sampleFor(bodyStyleFor({ vehicleType: "truck", model: "1500" }), "exterior")?.src).toBe("/samples/ram-side.jpg")
+    expect(sampleFor(bodyStyleFor({ vehicleType: "motorcycle", model: "MT-07" }), "exterior")?.src).toBe("/samples/motorcycle-mt07.jpg")
+    expect(sampleFor("motorcycle", "exterior", "YZF-R1")?.src).toBe("/samples/motorcycle-r1.jpg")
+    expect(sampleFor("motorcycle", "exterior", "YZF-R1")?.note).toContain("CC BY-SA 3.0")
   })
 
   it("hides a Type R lip on a base Civic and badges truck wheels as a mismatch", () => {
@@ -30,6 +34,14 @@ describe("vehicle catalog and fitment", () => {
     expect(fitmentBadge({ productId: "method-mr305", size: "18x9", spec: civic })?.status).toBe("wont")
     expect(fitmentBadge({ productId: "enkei-rpf1", size: "17x9", spec: civic })?.status).toBe("fits")
     expect(lookupLocalFitment({ year: 2018, make: "Honda", model: "S2000" })).toBeNull()
+    const exhaust = getProduct("akrapovic-mt07-racing")!
+    expect(productMatchesVehicle(exhaust, { year: 2022, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: true })).toBe(true)
+    expect(productMatchesVehicle(exhaust, { year: 2022, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: false })).toBe(false)
+    expect(productMatchesVehicle(exhaust, { make: "Yamaha", model: "MT-07", class: "motorcycle", listed: true })).toBe(false)
+    expect(productMatchesVehicle(lip, { year: 2018, make: "Honda", model: "Civic Type R", listed: false })).toBe(false)
+    expect(productMatchesVehicle(getProduct("factory-effex-rockstar-yz")!, { year: 2018, make: "Yamaha", model: "YZ250F", class: "motorcycle", listed: true })).toBe(false)
+    expect(productMatchesVehicle(getProduct("puig-custom-ii")!, { year: 2022, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: false })).toBe(true)
+    expect(productMatchesVehicle(getProduct("puig-custom-ii")!, { year: 2018, make: "Honda", model: "Civic" })).toBe(false)
   })
 
   it("does not invent a make from the local photo guess", async () => {
@@ -42,7 +54,12 @@ describe("vehicle catalog and fitment", () => {
     expect(detection.make).toBeNull()
     expect(detection.model).toBeNull()
     expect(detection.year).toBeNull()
+    expect(detection.vehicleClass).toBeNull()
     expect(detection.source).toBe("local")
+    const bikePrompt = buildEditPrompt({ product: getProduct("yoshimura-r77-mt07")!, options: {} })
+    expect(bikePrompt).toContain("own motorcycle")
+    expect(bikePrompt).not.toContain("owner's own car")
+    expect(bikePrompt).toContain("Change only the exhaust")
   })
 
   it("searches the real catalog and lists only partner shops without a Places key", async () => {
@@ -55,6 +72,9 @@ describe("vehicle catalog and fitment", () => {
     expect(shops.source).toBe("partners")
     expect(shops.shops.map((shop) => shop.name)).toContain("Northline Tint & Wrap")
     expect(shops.shops.every((shop) => shop.source === "partner")).toBe(true)
+    const bikes = await findShops({ zip: "78704", kind: "motorcycle" })
+    expect(bikes.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
+    expect(bikes.note).toContain("No businesses are invented")
     const extra: ShopHit = {
       id: "place",
       name: "Example Tire",

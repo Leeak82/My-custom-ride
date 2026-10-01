@@ -6,6 +6,8 @@ export type PhotoDetection = {
   kind: "exterior" | "interior"
   angle: "side" | "three-quarter" | "front" | "rear" | "unknown"
   headOn: boolean
+  /** Null when the classifier did not decide. The local pass never guesses a motorcycle. */
+  vehicleClass: "car" | "motorcycle" | null
   make: string | null
   model: string | null
   year: number | null
@@ -16,7 +18,10 @@ export async function detectPhoto(image: Buffer): Promise<PhotoDetection> {
   const key = process.env.OPENAI_API_KEY
   if (!key) {
     const local = await detectLocal(image)
-    return { ...local, note: "No OPENAI_API_KEY, so this is a local guess of interior, exterior, and angle. Make, model, and year are left blank." }
+    return {
+      ...local,
+      note: "No OPENAI_API_KEY, so this is a local guess of interior, exterior, and angle. Make, model, and year are left blank. Motorcycles are not identified by this local pass.",
+    }
   }
   try {
     return await detectOpenAI(image, key)
@@ -24,7 +29,7 @@ export async function detectPhoto(image: Buffer): Promise<PhotoDetection> {
     const local = await detectLocal(image)
     return {
       ...local,
-      note: `Vision call failed (${error instanceof Error ? error.message : "error"}). Showing the local angle guess only. Make, model, and year are blank.`,
+      note: `Vision call failed (${error instanceof Error ? error.message : "error"}). Showing the local angle guess only. Make, model, year, and motorcycle-or-car are blank.`,
     }
   }
 }
@@ -57,10 +62,11 @@ export async function detectLocal(image: Buffer): Promise<PhotoDetection> {
     kind,
     angle,
     headOn: kind === "exterior" && framing.headOn,
+    vehicleClass: null,
     make: null,
     model: null,
     year: null,
-    note: "Local guess only.",
+    note: "Local guess only. Motorcycles are not identified by this pass.",
   }
 }
 
@@ -82,7 +88,7 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
         {
           role: "system",
           content:
-            "Classify a car photo. Reply with JSON only: kind (interior or exterior), angle (side, three-quarter, front, rear, or unknown), make, model, year. Use null for make, model, or year when you are not confident. Do not invent a trim or a plate. year is a number or null.",
+            "Classify a vehicle photo. Reply with JSON only: kind (interior or exterior), angle (side, three-quarter, front, rear, or unknown), vehicleClass (car or motorcycle), make, model, year. A motorcycle is a two-wheeled motorcycle. Use null for vehicleClass, make, model, or year when you are not confident. Do not invent a trim or a plate. year is a number or null.",
         },
         {
           role: "user",
@@ -101,6 +107,7 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
   const parsed = JSON.parse(raw) as {
     kind?: string
     angle?: string
+    vehicleClass?: string | null
     make?: string | null
     model?: string | null
     year?: number | string | null
@@ -113,6 +120,7 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
     kind,
     angle,
     headOn: kind === "exterior" && angle === "front",
+    vehicleClass: parsed.vehicleClass === "motorcycle" ? "motorcycle" : parsed.vehicleClass === "car" ? "car" : null,
     make: cleanName(parsed.make),
     model: cleanName(parsed.model),
     year: Number.isFinite(year) && year > 1980 && year < 2100 ? year : null,

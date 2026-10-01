@@ -41,6 +41,9 @@ export function affiliateLinks(product: Product, options: RenderOptions = {}): A
       href: `https://www.metrorestyling.com/search?q=${query}&aff=${encodeURIComponent(id)}`,
     })
   }
+  if (product.sourceUrl) {
+    links.push({ retailer: product.brand, placeholder: false, href: product.sourceUrl })
+  }
   return links.map((link) => ({ ...link, href: link.href }))
 }
 

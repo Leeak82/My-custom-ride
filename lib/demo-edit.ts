@@ -2,6 +2,18 @@ import sharp from "sharp"
 import type { Product, RenderOptions } from "@/lib/catalog"
 import { locateTires } from "@/lib/locate"
 
+const BIKE_BANDS: Record<string, { hex: string; y: number; h: number }> = {
+  exhaust: { hex: "#2c2c2c", y: 0.55, h: 0.32 },
+  graphics: { hex: "#d35400", y: 0.24, h: 0.4 },
+  mlights: { hex: "#fff1c9", y: 0.3, h: 0.18 },
+  mseats: { hex: "#141414", y: 0.4, h: 0.22 },
+  bars: { hex: "#111111", y: 0.14, h: 0.18 },
+  levers: { hex: "#d0d4d8", y: 0.22, h: 0.12 },
+  screen: { hex: "#9ec9e0", y: 0.1, h: 0.26 },
+  fairing: { hex: "#161616", y: 0.4, h: 0.28 },
+  tank: { hex: "#1b1b1b", y: 0.34, h: 0.16 },
+}
+
 export async function demoEdit(
   image: Buffer,
   product: Product,
@@ -11,7 +23,11 @@ export async function demoEdit(
 ) {
   if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
   if (product.category === "tint") return darken(image, brightnessForVlt(product.vlt ?? 35))
-  if (product.category === "wheels") return drawWheels(image, width, height, options.finish || "Silver", product.visual)
+  if (product.category === "wheels" || product.category === "mwheels") {
+    return drawWheels(image, width, height, options.finish || "Silver", product.visual)
+  }
+  const band = BIKE_BANDS[product.region] || BIKE_BANDS[product.category]
+  if (band) return colorizeBand(image, band.hex, band.y, band.h, 0.55)
   if (product.category === "stance") return shiftRide(image, width, height, product.inches ?? 0)
   if (product.category === "bodykit") return colorize(image, "#1c1c1c", 0.35)
   if (product.category === "lights") return colorize(image, "#f4f1ea", 0.22)
@@ -31,6 +47,24 @@ async function colorize(image: Buffer, hex: string, amount: number) {
     data[i] = Math.round(data[i] * (1 - amount) + tr * amount)
     data[i + 1] = Math.round(data[i + 1] * (1 - amount) + tg * amount)
     data[i + 2] = Math.round(data[i + 2] * (1 - amount) + tb * amount)
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
+
+async function colorizeBand(image: Buffer, hex: string, y0: number, heightRatio: number, amount: number) {
+  const [tr, tg, tb] = hexToRgb(hex)
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const top = Math.round(info.height * y0)
+  const bottom = Math.round(info.height * (y0 + heightRatio))
+  for (let y = top; y < bottom; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4
+      data[i] = Math.round(data[i] * (1 - amount) + tr * amount)
+      data[i + 1] = Math.round(data[i + 1] * (1 - amount) + tg * amount)
+      data[i + 2] = Math.round(data[i + 2] * (1 - amount) + tb * amount)
+    }
   }
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
     .jpeg({ quality: 88 })

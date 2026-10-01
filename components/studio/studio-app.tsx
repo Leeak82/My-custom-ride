@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { motion, useReducedMotion } from "framer-motion"
-import { catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,7 +14,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser"
-import { VehiclePicker } from "@/components/studio/vehicle-picker"
+import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { DetectCard } from "@/components/studio/detect-card"
 import { AssistantPanel } from "@/components/studio/assistant-panel"
 import { ShopPanel } from "@/components/studio/shop-panel"
@@ -74,7 +74,20 @@ export function StudioApp({
   }, [])
 
   useEffect(() => {
-    if (!vehicle?.make || !vehicle.model) {
+    if (vehicle?.class === "motorcycle") {
+      if (audienceOf(category) !== "motorcycle") {
+        setCategory("exhaust")
+        setKind("exterior")
+        setProduct(null)
+      }
+    } else if (audienceOf(category) === "motorcycle") {
+      setCategory("wheels")
+      setProduct(null)
+    }
+  }, [vehicle?.class, category])
+
+  useEffect(() => {
+    if (!vehicle?.make || !vehicle.model || vehicle.listed === false || vehicle.class === "motorcycle") {
       setSpec(null)
       return
     }
@@ -184,14 +197,33 @@ export function StudioApp({
     setPartsOpen(false)
   }
 
-  function confirmDetection(value: { kind: PhotoKind; make: string; model: string; year: string; headOn: boolean }) {
+  function confirmDetection(value: {
+    kind: PhotoKind
+    make: string
+    model: string
+    year: string
+    headOn: boolean
+    vehicleClass: "car" | "motorcycle" | ""
+  }) {
     const year = Number(value.year)
+    const nextClass = value.vehicleClass || vehicle?.class || "car"
+    const nextCategory = nextClass === "motorcycle"
+      ? (audienceOf(category) === "motorcycle" ? category : "exhaust")
+      : value.kind === "interior"
+        ? "interior"
+        : audienceOf(category) === "motorcycle"
+          ? "wheels"
+          : category === "interior"
+            ? "wheels"
+            : category
     setKind(value.kind)
-    setCategory(value.kind === "interior" ? "interior" : category === "interior" ? "wheels" : category)
+    setCategory(nextCategory)
     setVehicle((current) => ({
       year: Number.isFinite(year) ? year : current?.year ?? null,
       make: value.make || current?.make || "",
       model: value.model || current?.model || "",
+      listed: current?.listed !== false,
+      class: nextClass,
     }))
     const label = [value.year, value.make, value.model].filter(Boolean).join(" ")
     if (label) setCarLabel(label)
@@ -280,17 +312,17 @@ export function StudioApp({
         <main className="px-4 py-4 lg:px-0">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div className="grid gap-1">
-              <Label htmlFor="car-label">Car</Label>
+              <Label htmlFor="car-label">{vehicle?.class === "motorcycle" ? "Motorcycle" : "Car"}</Label>
               <Input
                 id="car-label"
                 value={carLabel}
                 onChange={(event) => setCarLabel(event.target.value)}
-                placeholder="2018 Civic Si"
+                placeholder={vehicle?.class === "motorcycle" ? "2022 MT-07" : "2018 Civic Si"}
                 className="h-11 w-56"
               />
             </div>
             <div className="flex gap-2">
-              <button type="button" aria-pressed={kind === "exterior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("exterior"); setCategory("wheels"); setProduct(null) }}>
+              <button type="button" aria-pressed={kind === "exterior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("exterior"); setCategory(vehicle?.class === "motorcycle" ? "exhaust" : "wheels"); setProduct(null) }}>
                 Exterior
               </button>
               <button type="button" aria-pressed={kind === "interior"} className="min-h-11 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setKind("interior"); setCategory("interior"); setProduct(null) }}>
@@ -298,14 +330,27 @@ export function StudioApp({
               </button>
             </div>
           </div>
-          {!upload ? (
+            {!upload ? (
             <div className="grid gap-4">
-              <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next, car) => void useSample(src, next, car)} />
+              <Dropzone
+                busy={busy === "upload"}
+                onFile={(file) => void useFile(file, kind)}
+                onSample={(src, next, car) => void useSample(src, next, car)}
+                onMotorcycle={(src, car, next) => {
+                  setVehicle(next)
+                  void useSample(src, "exterior", car)
+                }}
+              />
               <VehiclePicker
                 kind={kind}
                 onPicked={(next) => {
                   setVehicle(next)
                   setCarLabel([next.year, next.make, next.model].filter(Boolean).join(" "))
+                }}
+                onUnlisted={(next, file) => {
+                  setVehicle(next)
+                  setCarLabel([next.year, next.make, next.model].filter(Boolean).join(" "))
+                  void useFile(file, "exterior")
                 }}
                 onUseSample={(src, next, car) => void useSample(src, next, car)}
               />
@@ -348,12 +393,17 @@ export function StudioApp({
                     make: detection.make ?? vehicle?.make ?? null,
                     model: detection.model ?? vehicle?.model ?? null,
                     year: detection.year ?? vehicle?.year ?? null,
+                    vehicleClass: detection.vehicleClass ?? vehicle?.class ?? null,
                   }}
                   onConfirm={confirmDetection}
                 />
               ) : null}
               {vehicle?.make ? (
-                <p className="text-sm text-muted-foreground">Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}.</p>
+                <p className="text-sm text-muted-foreground">
+                  Catalog filtered for {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}
+                  {vehicle.class === "motorcycle" ? " · motorcycle" : ""}
+                  {vehicle.listed === false ? " · typed in, not from the NHTSA list" : ""}.
+                </p>
               ) : null}
               <PresetStrip
                 category={category}
@@ -420,7 +470,7 @@ export function StudioApp({
         </main>
         <aside className="hidden gap-4 px-4 lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">
           <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
-          <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product)} />
+          <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product, vehicle)} />
           <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
         </aside>
       </div>
@@ -469,7 +519,7 @@ export function StudioApp({
           </SheetHeader>
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-8">
             <AssistantPanel vehicle={vehicle} zip={zip} onApply={applyProduct} />
-            <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product)} />
+            <ShopPanel zip={zip} onZip={setZip} kind={shopKind(product, vehicle)} />
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
           </div>
         </SheetContent>
@@ -492,7 +542,9 @@ export function StudioApp({
   )
 }
 
-function shopKind(product: Product | null) {
+function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
+  if (product && audienceOf(product.category) === "motorcycle") return "motorcycle"
+  if (!product && vehicle?.class === "motorcycle") return "motorcycle"
   if (product?.category === "interior") return "interior"
   if (product?.category === "tint") return "tint"
   if (product?.category === "wrap" || product?.category === "bodykit") return "wrap"
@@ -503,10 +555,12 @@ function Dropzone({
   busy,
   onFile,
   onSample,
+  onMotorcycle,
 }: {
   busy: boolean
   onFile: (file: File) => void
   onSample: (src: string, kind: PhotoKind, car?: string) => void
+  onMotorcycle: (src: string, car: string, vehicle: PickedVehicle) => void
 }) {
   return (
     <div className="grid gap-4">
@@ -534,9 +588,19 @@ function Dropzone({
         <SampleButton label="Sample exterior" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
         <SampleButton label="Second exterior" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
         <SampleButton label="Sample cabin" src="/samples/cabin.jpg" onClick={() => onSample("/samples/cabin.jpg", "interior")} />
+        <SampleButton
+          label="Yamaha MT-07 stand-in"
+          src="/samples/motorcycle-mt07.jpg"
+          onClick={() => onMotorcycle("/samples/motorcycle-mt07.jpg", "Yamaha MT-07", { year: null, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: true })}
+        />
+        <SampleButton
+          label="2008 YZF-R1 stand-in"
+          src="/samples/motorcycle-r1.jpg"
+          onClick={() => onMotorcycle("/samples/motorcycle-r1.jpg", "2008 Yamaha YZF-R1", { year: 2008, make: "Yamaha", model: "YZF-R1", class: "motorcycle", listed: true })}
+        />
       </div>
-      <p className="text-xs text-muted-foreground">
-        The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The other three are Unsplash stand-ins, not that truck.
+            <p className="text-xs text-muted-foreground">
+        The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The other three car photos are Unsplash stand-ins, not that truck. The motorcycle photos are Wikimedia Commons stand-ins: MT-07 by Trougnouf (CC BY 4.0) and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL).
       </p>
     </div>
   )

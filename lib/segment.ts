@@ -15,7 +15,30 @@ const PART_HINT: Record<string, string> = {
   lights: "the headlight and taillight housings only. Exclude the paint, grille, and plate.",
   shifter: "the shift knob only.",
   trim: "the door sill and dash trim pieces only.",
+  exhaust: "the motorcycle exhaust canister and visible headers only. Exclude the wheel, swingarm, and background.",
+  mwheels: "the motorcycle wheel faces and tires only. Exclude the forks, swingarm, and background.",
+  graphics: "the graphics on the shrouds, fenders, and number plates only. Exclude the wheels, seat, and background.",
+  mlights: "the motorcycle turn signals or lamps named for this edit only. Exclude the paint and the background.",
+  mseats: "the motorcycle seat only. Exclude the tank, tail, and background.",
+  bars: "the handlebar and risers only. Exclude the tank, wheel, and background.",
+  levers: "the clutch or brake lever only. Exclude the bar and the background.",
+  screen: "the windscreen only. Exclude the headlight and the body.",
+  fairing: "the tail fairing or undertail only. Exclude the wheel, seat, and background.",
+  tank: "the tank pad on the fuel tank only. Exclude the seat and the logos outside the pad.",
 }
+
+const BIKE_REGIONS = new Set([
+  "exhaust",
+  "mwheels",
+  "graphics",
+  "mlights",
+  "mseats",
+  "bars",
+  "levers",
+  "screen",
+  "fairing",
+  "tank",
+])
 
 type Pix = { r: number; g: number; b: number }
 
@@ -159,7 +182,8 @@ function visionEnabled() {
 }
 
 async function localMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask | null> {
-  if (regionKey === "wheels") return wheelMask(image, width, height)
+  if (regionKey === "mwheels" || regionKey === "wheels") return wheelMask(image, width, height)
+  if (BIKE_REGIONS.has(regionKey)) return null
   const sample = await readSample(image)
   const labels = labelSample(sample)
   if (!labels) return null
@@ -469,7 +493,9 @@ function pointInPolygon(x: number, y: number, polygon: Array<[number, number]>) 
 function visionPrompt(regionKey: string) {
   const hint = PART_HINT[regionKey] || PART_HINT.wrap
   return [
-    "You segment one car photo for an image edit.",
+    BIKE_REGIONS.has(regionKey)
+      ? "You segment one motorcycle photo for an image edit."
+      : "You segment one car photo for an image edit.",
     `Return JSON only: {"polygons":[[[x,y],[x,y],...]]}.`,
     "Coordinates are normalized from 0 to 1, origin at the top left. Each polygon has 4 to 24 points and traces the visible outline.",
     `Mark ${hint}`,

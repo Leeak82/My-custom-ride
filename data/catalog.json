@@ -41,6 +41,69 @@
       "label": "Interior",
       "kind": "interior",
       "blurb": "Seat covers, steering wheels, ambient light, shift knobs, and trim. Cabin photo required."
+    },
+    {
+      "id": "exhaust",
+      "label": "Exhaust",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Full systems and slip-ons, named the way the manufacturer lists them. A full system is not labeled a slip-on."
+    },
+    {
+      "id": "mwheels",
+      "label": "Wheels",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Motorcycle wheels with a published price. Car bolt-pattern badges are not used here."
+    },
+    {
+      "id": "graphics",
+      "label": "Graphics",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Graphics kits sold for a named bike."
+    },
+    {
+      "id": "mlights",
+      "label": "Lighting",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "LED lamps sold for a named bike. The shop still confirms the bucket."
+    },
+    {
+      "id": "mseats",
+      "label": "Seats",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Saddlemen and Corbin seats with the manufacturer's price."
+    },
+    {
+      "id": "bars",
+      "label": "Bars & risers",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Handlebars and risers. Clamp diameter is called out because it is not universal."
+    },
+    {
+      "id": "levers",
+      "label": "Levers",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Levers listed for specific makes."
+    },
+    {
+      "id": "screen",
+      "label": "Screens",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Windscreens and tail fairings with a published price."
+    },
+    {
+      "id": "tank",
+      "label": "Tank pads",
+      "kind": "exterior",
+      "audience": "motorcycle",
+      "blurb": "Tank pads cut for a named bike."
     }
   ],
   "products": [
@@ -933,6 +996,287 @@
       "retailers": ["carid"],
       "visual": "gloss carbon door sill plates at the door openings, rest of the cabin unchanged",
       "vehicles": [{ "make": "Honda", "model": "Civic" }]
+    },
+    {
+      "id": "akrapovic-mt07-racing",
+      "category": "exhaust",
+      "region": "exhaust",
+      "brand": "Akrapovič",
+      "model": "Racing Line",
+      "phase": 1,
+      "about": "Full racing exhaust system for the Yamaha MT-07 and XSR700, 2021–2026. Manufacturer part S-Y7R2-AFC/1. This is a full system, not a slip-on.",
+      "priceNote": "$1,350.85 at Cycle Gear (was $1,421.95). Full system, not a slip-on.",
+      "searchQuery": "Akrapovic Racing Line Yamaha MT-07 XSR700 S-Y7R2-AFC",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.cyclegear.com/parts/akrapovic-racing-exhaust-system-yamaha-mt-07-xsr700-2021-2025",
+      "visual": "a titanium racing exhaust canister and headers along the lower right side of this same motorcycle",
+      "hex": "#b7b8bc",
+      "vehicles": [
+        { "make": "Yamaha", "model": "MT-07", "yearMin": 2021, "yearMax": 2026 },
+        { "make": "Yamaha", "model": "XSR700", "yearMin": 2021, "yearMax": 2026 }
+      ]
+    },
+    {
+      "id": "yoshimura-r77-mt07",
+      "category": "exhaust",
+      "region": "exhaust",
+      "brand": "Yoshimura",
+      "model": "R-77 stainless full system",
+      "phase": 1,
+      "about": "R-77 full exhaust system with a stainless muffler. Yoshimura SKU 13700AJ520. Listed for the Yamaha FZ/MT-07 2015–2026, XSR700 2018–2026, and YZF-R7 2022–2026. This is a full system, not a slip-on.",
+      "priceNote": "$929 Yoshimura list price, SKU 13700AJ520. Full system.",
+      "searchQuery": "Yoshimura R-77 full system 13700AJ520 Yamaha MT-07",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.yoshimura-rd.com/products/yamaha-fz-07-exhaust-system-13700aj520",
+      "visual": "a stainless oval muffler and full header on the lower right of this same motorcycle",
+      "hex": "#c5c7cb",
+      "vehicles": [
+        { "make": "Yamaha", "model": "MT-07", "yearMin": 2015, "yearMax": 2026 },
+        { "make": "Yamaha", "model": "XSR700", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Yamaha", "model": "YZF-R7", "yearMin": 2022, "yearMax": 2026 }
+      ]
+    },
+    {
+      "id": "twobros-s1r-mt07",
+      "category": "exhaust",
+      "region": "exhaust",
+      "brand": "Two Brothers",
+      "model": "S1R full system",
+      "phase": 1,
+      "about": "S1R carbon full system for the Yamaha R7 and MT-07, 2022–2025. Part 005-5420105-S1B. This is a full system, not a slip-on.",
+      "priceNote": "$879.98 at Two Brothers Racing. Full system, part 005-5420105-S1B.",
+      "searchQuery": "Two Brothers S1R full system Yamaha MT-07 R7 005-5420105-S1B",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.twobros.com/products/yamaha-r7-mt-07-s1r-full-system-2022-2025",
+      "visual": "a carbon muffler and stainless full system on the lower right of this same motorcycle",
+      "hex": "#2a2a2a",
+      "vehicles": [
+        { "make": "Yamaha", "model": "MT-07", "yearMin": 2022, "yearMax": 2025 },
+        { "make": "Yamaha", "model": "YZF-R7", "yearMin": 2022, "yearMax": 2025 }
+      ]
+    },
+    {
+      "id": "twobros-comps-slipon",
+      "category": "exhaust",
+      "region": "exhaust",
+      "brand": "Two Brothers",
+      "model": "Comp-S short slip-on",
+      "phase": 1,
+      "about": "Comp-S short slip-on mufflers for listed Harley-Davidson Softail and Street models. RevZilla says the price depends on fitment. These are slip-ons, not a full system.",
+      "priceNote": "RevZilla lists $594.98–$694.98 depending on fitment (was $699.98–$799.98). Slip-on mufflers.",
+      "searchQuery": "Two Brothers Comp-S short slip-on mufflers Harley",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/two-brothers-comp-s-short-slip-on-mufflers-for-harley",
+      "visual": "short slip-on mufflers in the stock muffler position on this same motorcycle, headers unchanged",
+      "hex": "#1a1a1a",
+      "vehicles": [
+        { "make": "Harley-Davidson", "model": "Softail", "yearMin": 2006, "yearMax": 2012 },
+        { "make": "Harley-Davidson", "model": "Breakout", "yearMin": 2013, "yearMax": 2017 },
+        { "make": "Harley-Davidson", "model": "Fat Bob", "yearMin": 2018, "yearMax": 2023 },
+        { "make": "Harley-Davidson", "model": "Fat Boy", "yearMin": 2006, "yearMax": 2017 },
+        { "make": "Harley-Davidson", "model": "Heritage Classic", "yearMin": 2006, "yearMax": 2017 },
+        { "make": "Harley-Davidson", "model": "Street 500", "yearMin": 2015, "yearMax": 2020 },
+        { "make": "Harley-Davidson", "model": "Street 750", "yearMin": 2015, "yearMax": 2020 }
+      ]
+    },
+    {
+      "id": "pm-revolution-touring",
+      "category": "mwheels",
+      "region": "mwheels",
+      "brand": "Performance Machine",
+      "model": "Revolution front wheel",
+      "phase": 1,
+      "about": "19 x 3 inch Revolution front wheel with the Race Weight hub, black anodized, for Harley Touring 2008–2026. Cycle Gear price $1,814.95. Shown for Road Glide, Street Glide, Road King, Electra Glide, Ultra Limited, and Tri Glide in those years. Confirm ABS and the hub before ordering.",
+      "priceNote": "$1,814.95 at Cycle Gear for the 19 x 3 inch front wheel with Race Weight hub.",
+      "searchQuery": "Performance Machine Revolution 19x3 front wheel Harley Touring",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.cyclegear.com/parts/performance-machine-19-x-3-revolution-front-wheel-w-race-weight-hub-for-harley-touring-2008-2026",
+      "visual": "a black forged multi-spoke front wheel in the existing front tire, same motorcycle, same rear wheel",
+      "hex": "#111111",
+      "vehicles": [
+        { "make": "Harley-Davidson", "model": "Road Glide", "yearMin": 2008, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Street Glide", "yearMin": 2008, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Road King", "yearMin": 2008, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Electra Glide", "yearMin": 2008, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Ultra Limited", "yearMin": 2008, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Tri Glide", "yearMin": 2008, "yearMax": 2026 }
+      ]
+    },
+    {
+      "id": "factory-effex-rockstar-yz",
+      "category": "graphics",
+      "region": "graphics",
+      "brand": "Factory Effex",
+      "model": "Rockstar complete kit",
+      "phase": 1,
+      "about": "Complete Rockstar graphics kit for the Yamaha YZ125 and YZ250, 2015–2022. Manufacturer part 23-07210.",
+      "priceNote": "$124.95 at RevZilla. Part 23-07210.",
+      "searchQuery": "Factory Effex Complete Rockstar Graphics Kit Yamaha YZ125 YZ250 23-07210",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/factory-effex-complete-rockstar-graphics-kit-yamaha-yz125-yz250-2015-2020",
+      "visual": "a full graphics kit on the shrouds, fenders, and number plates of this same motorcycle",
+      "hex": "#f2c200",
+      "vehicles": [
+        { "make": "Yamaha", "model": "YZ125", "yearMin": 2015, "yearMax": 2022 },
+        { "make": "Yamaha", "model": "YZ250", "yearMin": 2015, "yearMax": 2022 }
+      ]
+    },
+    {
+      "id": "cd-probeam-harley",
+      "category": "mlights",
+      "region": "mlights",
+      "brand": "Custom Dynamics",
+      "model": "ProBEAM LED front turn signals",
+      "phase": 1,
+      "about": "ProBEAM LED front turn signal inserts. RevZilla titles the set for Harley-Davidson 2000–2025. Confirm the lamp bucket before ordering.",
+      "priceNote": "$109.95 at RevZilla.",
+      "searchQuery": "Custom Dynamics ProBEAM LED front turn signal inserts Harley",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/custom-dynamics-probeam-led-front-turn-signal-inserts-for-harley-2000-2022",
+      "visual": "LED front turn signals in the existing housings, same motorcycle, same headlight shape",
+      "hex": "#f4e4b2",
+      "vehicles": [{ "make": "Harley-Davidson", "yearMin": 2000, "yearMax": 2025 }]
+    },
+    {
+      "id": "saddlemen-pan-america",
+      "category": "mseats",
+      "region": "mseats",
+      "brand": "Saddlemen",
+      "model": "Step-Up Gripper",
+      "phase": 1,
+      "about": "Step-Up Gripper seat for the 2021–2026 Harley-Davidson Pan America. Saddlemen part 821-34-174. Black Saddlehyde, built to order.",
+      "priceNote": "$459 at Saddlemen. Part 821-34-174.",
+      "searchQuery": "Saddlemen Step-Up Gripper seat Pan America 821-34-174",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.saddlemen.com/2021-2026-harley-davidson-pan-america-step-up-gripper-seat",
+      "visual": "a black stepped seat with a gripper cover in the stock seat position on this same motorcycle",
+      "hex": "#161616",
+      "vehicles": [{ "make": "Harley-Davidson", "model": "Pan America", "yearMin": 2021, "yearMax": 2026 }]
+    },
+    {
+      "id": "corbin-widowmaker-softail",
+      "category": "mseats",
+      "region": "mseats",
+      "brand": "Corbin",
+      "model": "Widowmaker",
+      "phase": 1,
+      "about": "Widowmaker saddle, Corbin part HD-ST18-HC-WGAM, listed for 2018–2026 Harley-Davidson Softail models. Shown for Softail, Fat Boy, Fat Bob, Breakout, Heritage Classic, Low Rider, Street Bob, and Sport Glide in those years.",
+      "priceNote": "$593 at Corbin. Part HD-ST18-HC-WGAM.",
+      "searchQuery": "Corbin Widowmaker saddle HD-ST18-HC-WGAM Softail",
+      "retailers": ["direct"],
+      "sourceUrl": "https://corbin.com/harley/softail/hdst18hwgam.shtml",
+      "visual": "a low solo-and-pillion saddle in the stock seat position on this same motorcycle",
+      "hex": "#1c140f",
+      "vehicles": [
+        { "make": "Harley-Davidson", "model": "Softail", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Fat Boy", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Fat Bob", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Breakout", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Heritage Classic", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Low Rider", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Street Bob", "yearMin": 2018, "yearMax": 2026 },
+        { "make": "Harley-Davidson", "model": "Sport Glide", "yearMin": 2018, "yearMax": 2026 }
+      ]
+    },
+    {
+      "id": "renthal-street-78",
+      "category": "bars",
+      "region": "bars",
+      "brand": "Renthal",
+      "model": "Street 7/8 handlebar",
+      "phase": 1,
+      "about": "7/8 inch (22.2 mm) aluminum street handlebar. RevZilla price depends on bend and color. It fits clamps made for 7/8 inch bars. Bar ends with a different internal diameter may not fit. Not a clip-on.",
+      "priceNote": "RevZilla lists $84.10–$98.95 depending on bend and color (was $93.45–$109.95).",
+      "searchQuery": "Renthal Street Handlebars 7/8",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/renthal-street-handlebars-78",
+      "visual": "a 7/8 inch aluminum handlebar in the existing clamps, same controls, same motorcycle",
+      "hex": "#222222"
+    },
+    {
+      "id": "rox-pivot-risers",
+      "category": "bars",
+      "region": "bars",
+      "brand": "Rox",
+      "model": "2 inch pivot risers",
+      "phase": 1,
+      "about": "2 inch pivoting risers for 1-1/8 inch handlebars. Black anodized part 1R-P2PPK is one of the finishes. They need an open clamp area and cable slack. Rox says they are not for clip-ons.",
+      "priceNote": "RevZilla lists $134.95–$141.95 depending on finish. Rox lists the set at $134.95.",
+      "searchQuery": "Rox 2 inch pivot risers 1-1/8 1R-P2PPK",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/rox-2-pivot-risers-for-1-18-handlebars",
+      "visual": "handlebar risers lifting the existing bar a short distance, same bar shape, same motorcycle",
+      "hex": "#1a1a1a"
+    },
+    {
+      "id": "asv-c5-clutch",
+      "category": "levers",
+      "region": "levers",
+      "brand": "ASV",
+      "model": "C5 Sport clutch lever",
+      "phase": 1,
+      "about": "C5 Sport clutch lever, CNC 6061, for listed Buell, Honda, Kawasaki, Suzuki, Triumph, and Yamaha models. RevZilla price $150. Part family CRC545. Confirm the perch before ordering.",
+      "priceNote": "$150 at RevZilla.",
+      "searchQuery": "ASV C5 Sport clutch lever CRC545",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/asv-c5-sport-clutch-lever-buell-honda-kawasaki-suzuki-triumph-yamaha",
+      "visual": "a short billet clutch lever on the left perch, same bar and same motorcycle",
+      "hex": "#c0c4c8",
+      "vehicles": [
+        { "make": "Buell" },
+        { "make": "Honda" },
+        { "make": "Kawasaki" },
+        { "make": "Suzuki" },
+        { "make": "Triumph" },
+        { "make": "Yamaha" }
+      ]
+    },
+    {
+      "id": "puig-custom-ii",
+      "category": "screen",
+      "region": "screen",
+      "brand": "Puig",
+      "model": "Custom II universal windscreen",
+      "phase": 1,
+      "about": "Universal windscreen, light smoke, manufacturer part 0336H. 3 mm acrylic, 14.17 inches wide by 16.14 inches tall, for 1 inch or 7/8 inch handlebars. RevZilla marks it universal and says it may need modification.",
+      "priceNote": "$151.98 at RevZilla (was $159.99). Part 0336H, light smoke.",
+      "searchQuery": "Puig Custom II universal windscreen 0336H",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/puig-custom-ii-universal-windscreen",
+      "visual": "a light-smoke windscreen above the headlight on this same motorcycle, mounted at the bars",
+      "hex": "#b9d4e4"
+    },
+    {
+      "id": "hotbodies-r6-undertail",
+      "category": "screen",
+      "region": "fairing",
+      "brand": "Hotbodies",
+      "model": "Superbike undertail",
+      "phase": 1,
+      "about": "ABS undertail for the Yamaha YZF-R6, 2017–2020. The RevZilla fitment block lists that R6. It is a tail piece, not a full fairing.",
+      "priceNote": "$134.96 at RevZilla (was $149.95) on the R6 2017–2020 listing.",
+      "searchQuery": "Hotbodies Superbike undertail Yamaha R6 2017-2020",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/hotbodies-superbike-undertail-kits",
+      "visual": "a shorter undertail at the rear of this same motorcycle, plate and the rest of the body unchanged",
+      "hex": "#141414",
+      "vehicles": [{ "make": "Yamaha", "model": "YZF-R6", "yearMin": 2017, "yearMax": 2020 }]
+    },
+    {
+      "id": "techspec-snakeskin-mt07",
+      "category": "tank",
+      "region": "tank",
+      "brand": "TechSpec",
+      "model": "Snake Skin tank pad",
+      "phase": 1,
+      "about": "Snake Skin tank pads for the Yamaha MT-07, 2021–2024. Manufacturer part 62-4027-SS, black.",
+      "priceNote": "$78.95 at RevZilla. Part 62-4027-SS.",
+      "searchQuery": "TechSpec Snake Skin tank pad Yamaha MT-07 62-4027-SS",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.revzilla.com/motorcycle/techspec-snake-skin-tank-pads-yamaha-mt-07-2021",
+      "visual": "a black tank pad on the knee area of the tank, same paint and same motorcycle",
+      "hex": "#1a1a1a",
+      "vehicles": [{ "make": "Yamaha", "model": "MT-07", "yearMin": 2021, "yearMax": 2024 }]
     }
   ]
 }

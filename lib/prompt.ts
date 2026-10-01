@@ -9,6 +9,27 @@ const IDENTITY = [
   "Keep the license plate text identical character for character (or keep it blurred if it is blurred), and keep the sun direction, cast shadows, and weather.",
 ].join(" ")
 
+const BIKE_IDENTITY = [
+  "Edit this photograph in place.",
+  "Preserve the exact motorcycle identity, camera angle, lens, background, lighting, shadows, license plate, badges, and body lines.",
+  "Do not invent a different motorcycle, do not flip the view, and do not restyle the photo.",
+  "Change only the requested part. Every other pixel should stay as close to the original as possible.",
+  "This is the owner's own motorcycle: keep the same make, model, generation, and color unless the color is the requested change.",
+  "Keep the license plate text identical character for character (or keep it blurred if it is blurred), and keep the sun direction, cast shadows, and weather.",
+].join(" ")
+
+const BIKE_CATEGORIES = new Set([
+  "exhaust",
+  "mwheels",
+  "graphics",
+  "mlights",
+  "mseats",
+  "bars",
+  "levers",
+  "screen",
+  "tank",
+])
+
 export function buildEditPrompt(input: {
   product: Product
   options: RenderOptions
@@ -21,7 +42,7 @@ export function buildEditPrompt(input: {
   const { product, options } = input
   const title = productTitle(product)
   const chosen = optionLabel(product, options)
-  const lines = [IDENTITY]
+  const lines = [BIKE_CATEGORIES.has(product.category) ? BIKE_IDENTITY : IDENTITY]
 
   if (input.priorLabels?.length) {
     lines.push(
@@ -73,6 +94,66 @@ export function buildEditPrompt(input: {
         : "The lift must be clearly visible: more air between the tire tops and the fender lips, and more ground clearance under the body.",
       "Only the body moves vertically. The wheels and tires stay the same design and size and stay planted in the same spots on the ground. The body shape, paint, glass, badges, and plate are unchanged.",
       "Do not replace the car with another model, and do not change the background.",
+    )
+  } else if (product.category === "exhaust") {
+    lines.push(
+      `Change only the exhaust: ${title}.`,
+      product.visual,
+      "Leave the frame, swingarm, wheels, seat, tank, and plate exactly as they are.",
+    )
+  } else if (product.category === "mwheels") {
+    lines.push(
+      `Change only the wheel named in this request: ${title}.`,
+      product.visual,
+      "Keep the tire, the other wheel, the forks, and the swingarm. Do not change the motorcycle.",
+    )
+  } else if (product.category === "graphics") {
+    lines.push(
+      `Change only the graphics kit: ${title}.`,
+      product.visual,
+      "Keep the body shape, wheels, exhaust, seat, and plate. Do not repaint panels that the kit does not cover.",
+    )
+  } else if (product.category === "mlights") {
+    lines.push(
+      `Change only the lamps named in this request: ${title}.`,
+      product.visual,
+      "Keep the headlight shell, paint, and plate unless the part replaces that lamp.",
+    )
+  } else if (product.category === "mseats") {
+    lines.push(
+      `Change only the seat: ${title}.`,
+      product.visual,
+      "Keep the tank, tail, subframe, and plate. Do not change the riding position of the bars.",
+    )
+  } else if (product.category === "bars") {
+    lines.push(
+      `Change only the handlebar or risers: ${title}.`,
+      product.visual,
+      "Keep the controls, mirrors, tank, and front wheel. Do not convert clip-ons into a different bar unless this part is a handlebar.",
+    )
+  } else if (product.category === "levers") {
+    lines.push(
+      `Change only the lever: ${title}.`,
+      product.visual,
+      "Keep the bar, perch, mirror, and the rest of the motorcycle.",
+    )
+  } else if (product.region === "fairing") {
+    lines.push(
+      `Change only the tail fairing: ${title}.`,
+      product.visual,
+      "Keep the tank, seat, wheels, exhaust, and plate text.",
+    )
+  } else if (product.category === "screen") {
+    lines.push(
+      `Change only the windscreen: ${title}.`,
+      product.visual,
+      "Keep the headlight, bars, and body. Do not add a fairing the bike does not have.",
+    )
+  } else if (product.category === "tank") {
+    lines.push(
+      `Change only the tank pad: ${title}.`,
+      product.visual,
+      "Keep the tank paint, logos, seat, and bars.",
     )
   } else {
     lines.push(

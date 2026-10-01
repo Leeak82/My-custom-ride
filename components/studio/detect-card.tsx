@@ -9,9 +9,18 @@ export function DetectCard({
   onConfirm,
 }: {
   detection: PhotoDetection
-  onConfirm: (value: { kind: "exterior" | "interior"; make: string; model: string; year: string; angle: PhotoDetection["angle"]; headOn: boolean }) => void
+  onConfirm: (value: {
+    kind: "exterior" | "interior"
+    make: string
+    model: string
+    year: string
+    angle: PhotoDetection["angle"]
+    headOn: boolean
+    vehicleClass: "car" | "motorcycle" | ""
+  }) => void
 }) {
   const [kind, setKind] = useState(detection.kind)
+  const [vehicleClass, setVehicleClass] = useState<"car" | "motorcycle" | "">(detection.vehicleClass ?? "")
   const [make, setMake] = useState(detection.make ?? "")
   const [model, setModel] = useState(detection.model ?? "")
   const [year, setYear] = useState(detection.year ? String(detection.year) : "")
@@ -21,7 +30,15 @@ export function DetectCard({
       className="grid gap-3 rounded-2xl border p-4"
       onSubmit={(event) => {
         event.preventDefault()
-        onConfirm({ kind, make: make.trim(), model: model.trim(), year: year.trim(), angle: detection.angle, headOn: detection.headOn || detection.angle === "front" })
+        onConfirm({
+          kind,
+          make: make.trim(),
+          model: model.trim(),
+          year: year.trim(),
+          angle: detection.angle,
+          headOn: detection.headOn || detection.angle === "front",
+          vehicleClass,
+        })
       }}
     >
       <div>
@@ -34,6 +51,18 @@ export function DetectCard({
           <select className="h-11 rounded-lg border bg-background px-3" value={kind} onChange={(event) => setKind(event.target.value as "exterior" | "interior")}>
             <option value="exterior">Exterior</option>
             <option value="interior">Interior</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Vehicle
+          <select
+            className="h-11 rounded-lg border bg-background px-3"
+            value={vehicleClass}
+            onChange={(event) => setVehicleClass(event.target.value as "car" | "motorcycle" | "")}
+          >
+            <option value="">Not identified</option>
+            <option value="car">Car / truck</option>
+            <option value="motorcycle">Motorcycle</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">

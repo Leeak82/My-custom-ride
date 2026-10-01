@@ -1,7 +1,8 @@
 const BASE = "https://vpic.nhtsa.dot.gov/api/vehicles"
 
 export type VpicMake = { id: number; name: string }
-export type VpicModel = { name: string; vehicleType: "passenger car" | "truck" | "mpv" }
+export type VpicModel = { name: string; vehicleType: "passenger car" | "truck" | "mpv" | "motorcycle" }
+export type VehicleListClass = "car" | "motorcycle"
 export type VpicTrim = { name: string; body: string | null }
 
 const TYPES = [
@@ -76,9 +77,10 @@ export function bodyFromSpec(model: string): string | null {
   return null
 }
 
-export async function listMakes(): Promise<VpicMake[]> {
+export async function listMakes(vehicleClass: VehicleListClass = "car"): Promise<VpicMake[]> {
+  const types = vehicleClass === "motorcycle" ? ([["motorcycle", "motorcycle"]] as const) : TYPES
   const pages = await Promise.all(
-    TYPES.map(([type]) =>
+    types.map(([type]) =>
       getJson<{ Results?: { MakeId?: number; MakeName?: string }[] }>(
         `/GetMakesForVehicleType/${encodeURIComponent(type)}`,
       ),
@@ -93,9 +95,10 @@ export async function listMakes(): Promise<VpicMake[]> {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function listModels(year: number, make: string): Promise<VpicModel[]> {
+export async function listModels(year: number, make: string, vehicleClass: VehicleListClass = "car"): Promise<VpicModel[]> {
+  const types = vehicleClass === "motorcycle" ? ([["motorcycle", "motorcycle"]] as const) : TYPES
   const pages = await Promise.all(
-    TYPES.map(async ([type, label]) => {
+    types.map(async ([type, label]) => {
       const payload = await getJson<{ Results?: { Model_Name?: string }[] }>(
         `/GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${year}/vehicletype/${encodeURIComponent(type)}`,
       )

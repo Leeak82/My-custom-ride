@@ -80,9 +80,18 @@ async function* localAssistant(
     budgetUsd: Number.isFinite(budget) && budget > 0 ? budget : null,
     vehicle,
   })
-  const shops = await suggestShops({ zip, kind: last.toLowerCase().includes("tint") ? "tint" : last.toLowerCase().includes("wrap") ? "wrap" : "wheels" })
+  const shopKind = vehicle?.class === "motorcycle" || /\b(motorcycle|bike)\b/i.test(last)
+    ? "motorcycle"
+    : last.toLowerCase().includes("tint")
+      ? "tint"
+      : last.toLowerCase().includes("wrap")
+        ? "wrap"
+        : "wheels"
+  const shops = await suggestShops({ zip, kind: shopKind })
   const missing: string[] = []
-  if (!vehicle?.make || !vehicle.model) missing.push("which car (year, make, and model)")
+  if (!vehicle?.make || !vehicle.model) {
+    missing.push(vehicle?.class === "motorcycle" ? "which motorcycle (year, make, and model)" : "which car (year, make, and model)")
+  }
   if (!budget) missing.push("a budget")
   const lines = [
     "Local assistant. No OpenAI key is set, so this is a catalog search, not a model.",
@@ -90,7 +99,7 @@ async function* localAssistant(
       ? `Catalog matches: ${suggestions.map((item) => `${item.label} (${item.priceNote || "price not listed"})`).join("; ")}.`
       : "Nothing in the catalog matched that description for this vehicle.",
     shops.note,
-    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : "No partner shops are seeded.",
+    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : "No partner shops are seeded.",
   ]
   if (missing.length) lines.push(`To narrow it, tell me ${missing.join(" and ")}.`)
   yield { type: "suggestions", suggestions }
@@ -110,7 +119,7 @@ async function* openaiAssistant(
     "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",
-    vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}.` : "No vehicle is confirmed yet.",
+    vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}${vehicle.class === "motorcycle" ? " (motorcycle, same credit as a car)" : ""}${vehicle.listed === false ? " (typed in, not from NHTSA; do not claim fitment badges or model-specific parts)" : ""}.` : "No vehicle is confirmed yet.",
     zip ? `ZIP: ${zip}.` : "No ZIP yet.",
   ].join(" ")
   const convo: Record<string, unknown>[] = [

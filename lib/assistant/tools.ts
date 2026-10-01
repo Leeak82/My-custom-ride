@@ -1,4 +1,4 @@
-import { catalog, getProduct, productMatchesVehicle, productTitle, type CategoryId, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, catalog, getProduct, productMatchesVehicle, productTitle, type CategoryId, type VehicleQuery } from "@/lib/catalog"
 import { fitmentBadge } from "@/lib/fitment/badge"
 import { lookupFitment } from "@/lib/fitment"
 import { findShops } from "@/lib/shops"
@@ -52,6 +52,17 @@ export async function explainFitment(input: {
   size?: string | null
 }) {
   const product = input.productId ? getProduct(input.productId) : null
+  if (product && audienceOf(product.category) === "motorcycle") {
+    return {
+      product: productTitle(product),
+      source: "none" as const,
+      note: "Bolt-pattern badges are for cars. This motorcycle part stays hidden unless the confirmed bike matches the listing. The shop still confirms fitment.",
+      boltPattern: null,
+      centerBore: null,
+      diameters: [] as number[],
+      badge: null,
+    }
+  }
   const spec = await lookupFitment(input)
   const badge = product ? fitmentBadge({ productId: product.id, size: input.size, spec }) : null
   return {

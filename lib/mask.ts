@@ -21,6 +21,16 @@ export const REGIONS: Record<string, Region> = {
   lights: { type: "band", x: 0.08, y: 0.28, w: 0.84, h: 0.28 },
   shifter: { type: "ellipse", cx: 0.62, cy: 0.72, rx: 0.12, ry: 0.14 },
   trim: { type: "band", x: 0.08, y: 0.55, w: 0.84, h: 0.28 },
+  exhaust: { type: "band", x: 0.42, y: 0.55, w: 0.5, h: 0.32 },
+  mwheels: { type: "band", x: 0.04, y: 0.48, w: 0.92, h: 0.46 },
+  graphics: { type: "band", x: 0.12, y: 0.22, w: 0.76, h: 0.42 },
+  mlights: { type: "band", x: 0.08, y: 0.28, w: 0.4, h: 0.22 },
+  mseats: { type: "band", x: 0.28, y: 0.38, w: 0.44, h: 0.24 },
+  bars: { type: "band", x: 0.18, y: 0.12, w: 0.64, h: 0.2 },
+  levers: { type: "ellipse", cx: 0.22, cy: 0.28, rx: 0.1, ry: 0.08 },
+  screen: { type: "band", x: 0.28, y: 0.08, w: 0.44, h: 0.28 },
+  fairing: { type: "band", x: 0.55, y: 0.32, w: 0.38, h: 0.36 },
+  tank: { type: "ellipse", cx: 0.48, cy: 0.4, rx: 0.16, ry: 0.12 },
 }
 
 export type EditMask = {

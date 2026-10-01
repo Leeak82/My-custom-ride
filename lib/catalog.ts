@@ -1,9 +1,26 @@
 import catalogJson from "@/data/catalog.json"
 
-export type CategoryId = "wheels" | "wrap" | "tint" | "stance" | "bodykit" | "lights" | "interior"
+export type CategoryId =
+  | "wheels"
+  | "wrap"
+  | "tint"
+  | "stance"
+  | "bodykit"
+  | "lights"
+  | "interior"
+  | "exhaust"
+  | "mwheels"
+  | "graphics"
+  | "mlights"
+  | "mseats"
+  | "bars"
+  | "levers"
+  | "screen"
+  | "tank"
 export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
-export type Retailer = "carid" | "tirerack" | "metro"
+export type Retailer = "carid" | "tirerack" | "metro" | "direct"
 export type PhotoKind = "exterior" | "interior"
+export type VehicleClass = "car" | "motorcycle"
 
 export type Product = {
   id: string
@@ -27,6 +44,8 @@ export type Product = {
   searchQuery: string
   retailers: Retailer[]
   visual: string
+  /** Direct product page. Used instead of an affiliate id. */
+  sourceUrl?: string
   /** Interior catalog group. Exterior products leave this empty. */
   section?: InteriorSection
   /** When set, the part is only listed for these vehicles. */
@@ -38,6 +57,8 @@ export type Category = {
   label: string
   kind: PhotoKind
   blurb: string
+  /** Defaults to car, so motorcycle tabs stay out of the car browser. */
+  audience?: VehicleClass
 }
 
 export type Catalog = {
@@ -81,6 +102,11 @@ export function validateCatalog(data: Catalog = catalog) {
     if (product.category === "interior" && product.phase !== 2) {
       errors.push(`${product.id} should stay marked phase 2`)
     }
+    const audience = data.categories.find((category) => category.id === product.category)?.audience ?? "car"
+    if (audience === "motorcycle") {
+      if (!product.priceNote) errors.push(`${product.id} needs a published price note`)
+      if (!product.sourceUrl) errors.push(`${product.id} needs a source page`)
+    }
   }
   const vlts = data.products
     .filter((product) => product.category === "tint")
@@ -109,22 +135,55 @@ export function interiorSection(product: Product): InteriorSection | null {
   return product.category === "interior" ? "seats" : null
 }
 
-export type VehicleQuery = { year?: number | null; make?: string | null; model?: string | null }
+export type VehicleQuery = {
+  year?: number | null
+  make?: string | null
+  model?: string | null
+  /** False when the rider typed the vehicle instead of choosing it from NHTSA. */
+  listed?: boolean
+  class?: VehicleClass
+}
+
+export function audienceOf(category: CategoryId): VehicleClass {
+  return catalog.categories.find((item) => item.id === category)?.audience ?? "car"
+}
 
 export function productMatchesVehicle(product: Product, vehicle: VehicleQuery | null | undefined) {
+  const audience = audienceOf(product.category)
+  if (vehicle?.class && audience !== vehicle.class) return false
+  if (!vehicle?.class && audience === "motorcycle") return false
   if (!product.vehicles?.length) return true
+  if (vehicle?.listed === false) return false
   if (!vehicle?.make) return false
   const make = vehicle.make.trim().toLowerCase()
-  const model = vehicle.model?.trim().toLowerCase() ?? ""
   return product.vehicles.some((row) => {
-    if (!make.includes(row.make.toLowerCase()) && !row.make.toLowerCase().includes(make)) return false
-    if (row.model) {
-      if (!model.includes(row.model.toLowerCase())) return false
-    }
+    const rowMake = row.make.toLowerCase()
+    if (!make.includes(rowMake) && !rowMake.includes(make)) return false
+    if (row.model && !modelMatches(vehicle.model || "", row.model)) return false
+    if ((row.yearMin || row.yearMax) && !vehicle.year) return false
     if (vehicle.year && row.yearMin && vehicle.year < row.yearMin) return false
     if (vehicle.year && row.yearMax && vehicle.year > row.yearMax) return false
     return true
   })
+}
+
+function modelMatches(vehicleModel: string, productModel: string) {
+  const have = vehicleModel.toLowerCase()
+  const want = productModel.toLowerCase()
+  let from = 0
+  while (from <= have.length) {
+    const idx = have.indexOf(want, from)
+    if (idx < 0) break
+    const before = idx > 0 ? have[idx - 1] : ""
+    const after = have[idx + want.length] ?? ""
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true
+    from = idx + 1
+  }
+  return compactName(have) === compactName(want)
+}
+
+function compactName(value?: string | null) {
+  return (value || "").toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
 export function photoKindFor(product: Product): PhotoKind {

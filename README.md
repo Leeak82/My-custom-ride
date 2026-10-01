@@ -137,15 +137,19 @@ Shop billing is not implemented.
 
 ## Vehicle, fitment, and shops
 
-The studio can start from a photo or from a year, make, and model. Makes and models come from the free NHTSA vPIC API. Trims are the Canadian spec rows when vPIC has them. Stock photos exist only for sedan, coupe, and pickup bodies, and the screen says they are stand-ins.
+The studio can start from a photo or from a year, make, and model. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stock photos exist for sedan, coupe, pickup, and two motorcycle stand-ins. The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Both are Wikimedia Commons files, and the screen says they are stand-ins.
 
-An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_VISION_MODEL` overrides it). Without a key, or if that call fails, a local guess covers interior versus exterior and the angle only. Make, model, and year stay blank until you type them. Confirming the vehicle filters model-specific parts. A head-on photo still warns before a wheel swap.
+"My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same credit. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
+
+Motorcycle parts use the same credit as a car: one credit, two versions. The catalog is limited to products with a live price from the maker or a retailer: Akrapovič, Yoshimura, and Two Brothers exhausts (full systems are labeled as full systems; the Harley Comp-S is the slip-on), a Performance Machine touring wheel, a Factory Effex graphics kit, Custom Dynamics LED inserts, Saddlemen and Corbin seats, Renthal bars, Rox risers, an ASV lever, a Puig windscreen, a Hotbodies R6 undertail, and a TechSpec tank pad. Each row stores the page the price came from. A full replacement fairing was not added. Bolt-pattern badges stay off for motorcycles. Live edits still use change-gated compositing; demo mode tints only the part band and is labeled a preview.
+
+An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_VISION_MODEL` overrides it). That call can mark the photo as a car or a motorcycle. Without a key, or if that call fails, a local guess covers interior versus exterior and the angle only. It does not guess that a photo is a motorcycle. Make, model, and year stay blank until you type them. Confirming the vehicle filters model-specific parts. A head-on photo still warns before a wheel swap.
 
 The build assistant is a side panel. With `OPENAI_API_KEY` it streams `gpt-4.1-mini` (`OPENAI_ASSISTANT_MODEL`) and can only recommend catalog rows, fitment results, and shop results from its tools. Without a key it says it is a local catalog search.
 
 Fitment uses the Wheel-Size.com v2 search when `WHEEL_SIZE_API_KEY` is set. Otherwise a curated list for a few common models is labeled estimated, and unknown vehicles get no badge. Badges are Fits, Check with shop, and Won't fit.
 
-Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. Without the key, only those partners are shown, plus the quote form after a render.
+Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. A motorcycle part searches for a motorcycle dealer and a motorcycle custom shop, and only partners tagged `motorcycle` are included. None are seeded. Without the key, only those partners are shown, plus the quote form after a render. No shop is invented.
 
 ## Honest limits
 
