@@ -7,12 +7,12 @@ export const metadata: Metadata = { title: "Studio", robots: { index: false } }
 export default async function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>
+  searchParams: Promise<{ category?: string; remix?: string }>
 }) {
-  const { category } = await searchParams
+  const { category, remix } = await searchParams
   return (
     <main id="content">
-      <StudioApp initialCategory={category as CategoryId | undefined} />
+      <StudioApp initialCategory={category as CategoryId | undefined} remixId={remix} />
     </main>
   )
 }

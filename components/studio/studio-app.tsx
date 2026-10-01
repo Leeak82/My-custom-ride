@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import type { CSSProperties } from "react"
-import { audienceOf, kindOf, normalizeOptions, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, getProduct, kindOf, normalizeOptions, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { BRAND_TAGLINE } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
@@ -57,10 +57,12 @@ export function StudioApp({
   initialCategory,
   shop,
   embed = false,
+  remixId,
 }: {
   initialCategory?: CategoryId
   shop?: ShopTheme | null
   embed?: boolean
+  remixId?: string
 }) {
   const [step, setStep] = useState<StudioStep>(1)
   const [lockNote, setLockNote] = useState("")
@@ -111,6 +113,61 @@ export function StudioApp({
     setSpecKey(fitKey)
     if (!fitKey) setSpec(null)
   }
+
+  useEffect(() => {
+    if (!remixId) return
+    let cancel = false
+    void fetch(`/api/builds/${remixId}`)
+      .then(async (response) => {
+        const body = await response.json()
+        if (!response.ok) throw new Error(body.error?.message || "That build is not on this account.")
+        if (cancel) return
+        const saved = body.build as {
+          carLabel: string | null
+          upload: { id: string; url: string; kind: PhotoKind; width: number; height: number }
+          vehicle: VehicleQuery | null
+          parts: { productId: string; options: RenderOptions }[]
+        }
+        setUpload({
+          id: saved.upload.id,
+          url: saved.upload.url,
+          kind: saved.upload.kind,
+          width: saved.upload.width,
+          height: saved.upload.height,
+        })
+        setCarLabel(saved.carLabel || "")
+        if (saved.vehicle?.make) {
+          setVehicle(saved.vehicle)
+          setDraft({
+            year: saved.vehicle.year ? String(saved.vehicle.year) : "",
+            make: saved.vehicle.make || "",
+            model: saved.vehicle.model || "",
+            trim: saved.vehicle.trim || "",
+          })
+        }
+        setVehicleConfirmed(true)
+        const mods: BuildMod[] = []
+        for (const part of saved.parts) {
+          const product = getProduct(part.productId)
+          if (!product) continue
+          mods.push({ product, options: normalizeOptions(product, part.options) })
+        }
+        setBuild(mods)
+        if (mods[0]) {
+          setEditing(mods[0].product)
+          setOptions(mods[0].options)
+          setCategory(mods[0].product.category)
+          setKind(kindOf(mods[0].product.category))
+        }
+        setStep(mods.length ? 3 : 1)
+      })
+      .catch((error: unknown) => {
+        if (!cancel) setError(error instanceof Error ? error.message : "Could not open that build.")
+      })
+    return () => {
+      cancel = true
+    }
+  }, [remixId])
 
   useEffect(() => {
     void fetch("/api/session")
@@ -397,7 +454,7 @@ export function StudioApp({
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : BRAND_TAGLINE}</p>
         </div>
         {embed ? null : (
-          <Link href="/account" className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
+          <Link href={credits?.signedIn ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
         )}
       </header>
       {demo ? (
@@ -586,6 +643,7 @@ export function StudioApp({
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {credits?.signedIn && active ? <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Saved to My Garage</Link> : null}
               {shareUrl ? <p className="break-all">Link copied. {shareUrl}</p> : null}
             </div>
           </div>
@@ -681,7 +739,7 @@ export function StudioApp({
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
-            <Link href="/account" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">Account</Link>
+            <Link href={paywall === "auth" ? "/login" : "/dashboard"} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-primary-foreground">{paywall === "auth" ? "Sign in" : "My Garage"}</Link>
             <Link href="/pricing" className="inline-flex h-11 items-center rounded-lg border px-4">See plans</Link>
           </div>
         </DialogContent>

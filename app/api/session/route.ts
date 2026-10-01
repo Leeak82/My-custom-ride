@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { chooseProvider } from "@/lib/ai/providers"
 import { creditSnapshot } from "@/lib/billing"
+import { authMethodsFromEnv } from "@/lib/auth-methods"
 import { stripeReady } from "@/lib/stripe"
 import { withDevice } from "@/lib/respond"
 
@@ -19,7 +20,8 @@ export async function GET() {
       credits,
       provider: { id: provider.id, model: provider.model, demo: provider.demo, reason: provider.reason },
       stripe: stripeReady(),
-      google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+      auth: authMethodsFromEnv(),
+      google: authMethodsFromEnv().google,
     }),
     actor.deviceId,
     actor.needsDeviceCookie,

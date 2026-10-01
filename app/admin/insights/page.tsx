@@ -34,7 +34,7 @@ function Locked({ signedIn }: { signedIn: boolean }) {
         <p>This account is not an insights admin. Insights stay on the support account.</p>
       ) : (
         <p>
-          Sign in with an admin email to open insights. <Link href="/account" className="underline">Account</Link>
+          Sign in with an admin email to open insights. <Link href="/login" className="underline">Sign in</Link>
         </p>
       )}
     </div>

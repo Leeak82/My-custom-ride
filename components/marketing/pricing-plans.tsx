@@ -76,7 +76,7 @@ function CheckoutButton({
     })
     const payload = await response.json()
     if (response.status === 401) {
-      router.push("/account?next=/pricing")
+      router.push("/login?next=/pricing")
       return
     }
     if (!response.ok) {

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db"
 import { getActor } from "@/lib/actor"
 import { newMagicToken } from "@/lib/session"
 import { fail, withDevice } from "@/lib/respond"
+import { EMAIL_SIGNIN_LATER } from "@/lib/auth-methods"
 import { JobError } from "@/lib/render-job"
 
 export const runtime = "nodejs"
@@ -52,7 +53,7 @@ async function deliver(email: string, link: string) {
   })
   if (sent === "skipped") {
     if (process.env.NODE_ENV === "production") {
-      throw new JobError(503, "email_unconfigured", "Email sign-in is not configured yet.")
+      throw new JobError(503, "email_unavailable", EMAIL_SIGNIN_LATER)
     }
     return "dev" as const
   }

@@ -16,7 +16,7 @@ export async function POST(
   const actor = await getActor()
   try {
     const { id } = await context.params
-    const render = await shareRender(id, actor.deviceId)
+    const render = await shareRender(id, actor.deviceId, actor.user?.id)
     await trackRequest(request, "before_after_shared", { category: render.category, part: render.productId }, actor.deviceId)
     return withDevice(
       NextResponse.json({ render, url: `${appUrl()}/r/${render.shareToken}` }),

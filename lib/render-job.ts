@@ -106,7 +106,10 @@ export async function createRender(input: {
   ip: string
 }) {
   const upload = await prisma.upload.findFirst({
-    where: { id: input.uploadId, deviceId: input.deviceId },
+    where: {
+      id: input.uploadId,
+      OR: input.userId ? [{ deviceId: input.deviceId }, { userId: input.userId }] : [{ deviceId: input.deviceId }],
+    },
   })
   if (!upload) throw new JobError(404, "missing_upload", "Upload that photo again.")
   const product = getProduct(input.productId)
@@ -138,7 +141,10 @@ export async function createRender(input: {
   let parent: { id: string; imagePath: string; deviceId: string; parentRenderId: string | null; label: string; optionLabel: string } | null = null
   if (input.parentRenderId) {
     parent = await prisma.render.findFirst({
-      where: { id: input.parentRenderId, deviceId: input.deviceId },
+      where: {
+        id: input.parentRenderId,
+        OR: input.userId ? [{ deviceId: input.deviceId }, { userId: input.userId }] : [{ deviceId: input.deviceId }],
+      },
     })
     if (!parent) throw new JobError(404, "missing_parent", "The look you are stacking on is gone.")
   }
@@ -257,6 +263,7 @@ export async function createRender(input: {
         commercial: entitled.commercial,
         shopSlug: input.shopSlug,
         carLabel: input.carLabel?.slice(0, 80) || null,
+        title: (input.carLabel?.trim() || productTitle(part)).slice(0, 80),
         photoKind: photo.kind,
       },
     })
@@ -404,9 +411,14 @@ export function toDto(row: {
   }
 }
 
-export async function shareRender(id: string, deviceId: string) {
-  const row = await prisma.render.findFirst({ where: { id, deviceId } })
-  if (!row) throw new JobError(404, "missing_render", "That render is not on this device.")
+export async function shareRender(id: string, deviceId: string, userId?: string | null) {
+  const row = await prisma.render.findFirst({
+    where: {
+      id,
+      OR: userId ? [{ deviceId }, { userId }] : [{ deviceId }],
+    },
+  })
+  if (!row) throw new JobError(404, "missing_render", "That render is not on this account.")
   const shareToken = row.shareToken || randomBytes(18).toString("base64url")
   const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
   return toDto(saved)

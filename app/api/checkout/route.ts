@@ -33,7 +33,7 @@ export async function POST(request: Request) {
           ...(actor.user.stripeCustomerId
             ? { customer: actor.user.stripeCustomerId }
             : { customer_email: actor.user.email }),
-          success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          success_url: `${appUrl()}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${appUrl()}/pricing?checkout=cancel`,
           metadata: { userId: actor.user.id, packId: TOPUP.id, kind: "topup" },
           line_items: [
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
           ...(actor.user.stripeCustomerId
             ? { customer: actor.user.stripeCustomerId }
             : { customer_email: actor.user.email }),
-          success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          success_url: `${appUrl()}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${appUrl()}/shops?checkout=cancel`,
           metadata: { userId: actor.user.id, planId: "shop", kind: "shop" },
           line_items: [{ quantity: 1, price }],
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
         ...(actor.user.stripeCustomerId
           ? { customer: actor.user.stripeCustomerId }
           : { customer_email: actor.user.email }),
-        success_url: `${appUrl()}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        success_url: `${appUrl()}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl()}/pricing?checkout=cancel`,
         metadata: { userId: actor.user.id, planId: plan.id, interval, kind: "subscription" },
         subscription_data: {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { routeLead } from "@/lib/lead-route"
+import { leadStatus } from "@/lib/lead-status"
 import { validateLead, type LeadInput } from "@/lib/leads"
 import { prisma } from "@/lib/db"
 import { fail, withDevice } from "@/lib/respond"
@@ -55,6 +56,8 @@ export async function POST(request: Request) {
         renderId: render.id,
         shopSlug: routed.shopSlug,
         modsJson: JSON.stringify(mods),
+        userId: actor.user?.id,
+        status: leadStatus(routed),
       },
     })
     return withDevice(

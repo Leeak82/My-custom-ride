@@ -14,7 +14,12 @@ export async function GET(
   const { id } = await context.params
   const token = new URL(request.url).searchParams.get("t")
   const actor = await getActor()
-  const owned = await prisma.upload.findFirst({ where: { id, deviceId: actor.deviceId } })
+  const owned = await prisma.upload.findFirst({
+    where: {
+      id,
+      OR: actor.user ? [{ deviceId: actor.deviceId }, { userId: actor.user.id }] : [{ deviceId: actor.deviceId }],
+    },
+  })
   const shared = !owned && token
     ? await prisma.render.findFirst({ where: { shareToken: token, uploadId: id } })
     : null

@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
+import { AccountMenu } from "@/components/shell/account-menu"
 import { SUPPORT_EMAIL } from "@/lib/brand"
 
 const LINKS = [
@@ -22,7 +23,7 @@ export function SiteHeader() {
         </Link>
         <div className="ml-auto flex items-center gap-1 md:hidden">
           <Link href="/studio" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--ink)]">Studio</Link>
-          <Link href="/pricing" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--ink)]">Pricing</Link>
+          <AccountMenu />
         </div>
         <nav className="ml-auto hidden items-center gap-1 text-sm md:flex" aria-label="Primary">
           {LINKS.filter(([, href]) => href !== "/studio").map(([label, href]) => (
@@ -34,9 +35,7 @@ export function SiteHeader() {
               {label}
             </Link>
           ))}
-          <Link href="/account" className="inline-flex min-h-11 items-center px-2 text-[var(--muted-ink)] underline-offset-4 hover:text-[var(--ink)] hover:underline">
-            Sign in
-          </Link>
+          <AccountMenu />
           <Link
             href="/studio"
             className="ml-2 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-primary-foreground shadow-[0_0_24px_-8px_#c6ff00]"
@@ -55,7 +54,7 @@ export function SiteHeader() {
               </Link>
             ))}
             <Link href="/referrals" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Referrals</Link>
-            <Link href="/account" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Sign in</Link>
+            <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">My Garage</Link>
           </nav>
         </details>
       </div>

@@ -32,6 +32,8 @@ model User {
   referralsMade    Referral[]    @relation("Referrer")
   referralReceived Referral?     @relation("Invitee")
   phoneCodes       PhoneCode[]
+  vehicles         Vehicle[]
+  leads            Lead[]
 }
 
 model Device {
@@ -97,6 +99,7 @@ model Render {
   shareToken     String?  @unique
   shopSlug       String?
   carLabel       String?
+  title          String?
   photoKind      String
   entitlement    String   @default("intro")
   commercial     Boolean  @default(false)
@@ -160,6 +163,8 @@ model CreditEntry {
 
 model Lead {
   id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
   shopSlug  String?
   name      String
   email     String
@@ -169,9 +174,27 @@ model Lead {
   modsJson  String
   renderId  String?
   render    Render?  @relation(fields: [renderId], references: [id])
+  /** requested, sent, or saved. Set from whether a shop was matched and emailed. */
+  status    String   @default("requested")
   createdAt DateTime @default(now())
 
   @@index([shopSlug, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Vehicle {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int?
+  make      String
+  model     String
+  trim      String   @default("")
+  photoPath String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model Shop {

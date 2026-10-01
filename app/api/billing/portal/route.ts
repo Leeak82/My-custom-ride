@@ -29,7 +29,7 @@ export async function POST() {
     try {
       const session = await stripe.billingPortal.sessions.create({
         customer: actor.user.stripeCustomerId,
-        return_url: `${appUrl()}/account`,
+        return_url: `${appUrl()}/dashboard`,
       })
       return withDevice(NextResponse.json({ url: session.url }), actor.deviceId, actor.needsDeviceCookie)
     } catch (error) {

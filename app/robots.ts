@@ -3,7 +3,7 @@ import { appUrl } from "@/lib/config"
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/account", "/studio", "/compare", "/shops/inbox", "/api/"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/account", "/login", "/dashboard", "/studio", "/compare", "/shops/inbox", "/api/"] },
     sitemap: `${appUrl()}/sitemap.xml`,
   }
 }

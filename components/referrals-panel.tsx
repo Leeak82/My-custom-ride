@@ -147,7 +147,7 @@ export function ReferralsPanel() {
   if (signedOut) {
     return (
       <p>
-        <Link href="/account" className="underline">Sign in</Link> to get an invite link. A friend who verifies a phone and finishes a render earns 5 bonus renders for each of you.
+        <Link href="/login" className="underline">Sign in</Link> to get an invite link. A friend who verifies a phone and finishes a render earns 5 bonus renders for each of you.
       </p>
     )
   }

@@ -7,7 +7,7 @@ export async function GET() {
   const id = process.env.GOOGLE_CLIENT_ID
   const secret = process.env.GOOGLE_CLIENT_SECRET
   if (!id || !secret) {
-    return NextResponse.redirect(`${appUrl()}/account?error=google`)
+    return NextResponse.redirect(`${appUrl()}/login?error=google`)
   }
   const state = crypto.randomUUID()
   const params = new URLSearchParams({
