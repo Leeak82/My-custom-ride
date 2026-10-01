@@ -92,7 +92,8 @@ export function StudioApp({
     }
   }
 
-  async function useSample(src: string, nextKind: PhotoKind) {
+  async function useSample(src: string, nextKind: PhotoKind, car?: string) {
+    if (car) setCarLabel(car)
     const response = await fetch(src)
     const blob = await response.blob()
     await useFile(new File([blob], "sample.jpg", { type: "image/jpeg" }), nextKind)
@@ -216,7 +217,7 @@ export function StudioApp({
             </div>
           </div>
           {!upload ? (
-            <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next) => void useSample(src, next)} />
+            <Dropzone busy={busy === "upload"} onFile={(file) => void useFile(file, kind)} onSample={(src, next, car) => void useSample(src, next, car)} />
           ) : (
             <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-3">
               {active ? (
@@ -356,7 +357,7 @@ function Dropzone({
 }: {
   busy: boolean
   onFile: (file: File) => void
-  onSample: (src: string, kind: PhotoKind) => void
+  onSample: (src: string, kind: PhotoKind, car?: string) => void
 }) {
   return (
     <div className="grid gap-4">
@@ -378,12 +379,16 @@ function Dropzone({
           }}
         />
       </label>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <SampleButton label="Dodge Ram, side" src="/samples/ram-side.jpg" onClick={() => onSample("/samples/ram-side.jpg", "exterior", "Dodge Ram")} />
+        <SampleButton label="Ram cabin" src="/samples/ram-cabin.jpg" onClick={() => onSample("/samples/ram-cabin.jpg", "interior", "Dodge Ram")} />
         <SampleButton label="Sample exterior" src="/samples/sedan.jpg" onClick={() => onSample("/samples/sedan.jpg", "exterior")} />
         <SampleButton label="Second exterior" src="/samples/porsche.jpg" onClick={() => onSample("/samples/porsche.jpg", "exterior")} />
         <SampleButton label="Sample cabin" src="/samples/cabin.jpg" onClick={() => onSample("/samples/cabin.jpg", "interior")} />
       </div>
-      <p className="text-xs text-muted-foreground">Sample photos are Unsplash stand-ins so you can click through. They are not your car.</p>
+      <p className="text-xs text-muted-foreground">
+        The Ram side photo is a catalog shot with the driver door open. The Ram cabin is the photo from chat. The other three are Unsplash stand-ins, not that truck.
+      </p>
     </div>
   )
 }

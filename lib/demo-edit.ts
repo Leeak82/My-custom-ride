@@ -1,5 +1,6 @@
 import sharp from "sharp"
 import type { Product, RenderOptions } from "@/lib/catalog"
+import { locateTires } from "@/lib/locate"
 
 export async function demoEdit(
   image: Buffer,
@@ -72,13 +73,9 @@ async function drawWheels(
   visual: string,
 ) {
   const color = finishColor(finish)
-  const r = Math.round(Math.min(width, height) * 0.11)
-  const y = Math.round(height * 0.78)
-  const spots = [0.3, 0.72]
   const spokes = visual.includes("mesh") ? 18 : visual.includes("five") || visual.includes("5") ? 5 : 6
-  const wheels = spots
-    .map((cx) => wheelSvg(Math.round(width * cx), y, r, color, spokes))
-    .join("")
+  const tires = await locateTires(image, width, height)
+  const wheels = tires.map((tire) => wheelSvg(tire.x, tire.y, tire.r, color, spokes)).join("")
   const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${wheels}</svg>`
   return sharp(image)
     .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])

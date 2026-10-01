@@ -9,8 +9,8 @@ export async function normalizePhoto(bytes: Buffer) {
   if (!meta.width || !meta.height) {
     throw new Error("Could not read that image. Export a JPEG, PNG, or WebP.")
   }
-  if (meta.width < 480 || meta.height < 480) {
-    throw new Error("Use a photo at least 480 pixels on the short side.")
+  if (meta.width < 320 || meta.height < 320) {
+    throw new Error("Use a photo at least 320 pixels on the short side. A larger phone photo stays sharper.")
   }
   if (meta.width * meta.height > 40_000_000) {
     throw new Error("That image is too large to process.")

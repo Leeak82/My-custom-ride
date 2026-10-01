@@ -27,8 +27,13 @@ export type EditMask = {
   edit: Uint8Array
 }
 
-export function buildEditMask(width: number, height: number, regionKey: string): EditMask {
-  const region = REGIONS[regionKey] ?? REGIONS.wrap
+export function buildEditMask(
+  width: number,
+  height: number,
+  regionKey: string,
+  regionOverride?: Region,
+): EditMask {
+  const region = regionOverride ?? REGIONS[regionKey] ?? REGIONS.wrap
   const edit = new Uint8Array(width * height)
   const feather = Math.max(10, Math.round(Math.min(width, height) * 0.02))
 
