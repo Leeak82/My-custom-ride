@@ -10,7 +10,8 @@
     "test": "prisma generate && vitest run",
     "ab": "tsx --tsconfig tsconfig.json scripts/ab-quality.ts",
     "eval:real": "tsx --tsconfig tsconfig.json scripts/eval-real.ts",
-    "eval:budget": "tsx --tsconfig tsconfig.json scripts/eval-budget.ts"
+    "eval:budget": "tsx --tsconfig tsconfig.json scripts/eval-budget.ts",
+    "wheel-size:schema": "tsx --tsconfig tsconfig.json scripts/wheel-size-schema.ts"
   },
   "engines": {
     "node": ">=22"

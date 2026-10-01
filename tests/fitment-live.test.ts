@@ -60,14 +60,22 @@ describe("wheel-size lookup", () => {
       if (href.includes("/makes/")) return new Response(JSON.stringify({ data: [{ slug: "honda", name: "Honda" }] }), { status: 200 })
       if (href.includes("/models/")) return new Response(JSON.stringify({ data: [{ slug: "civic", name: "Civic" }] }), { status: 200 })
       if (href.includes("/years/")) return new Response(JSON.stringify({ data: [{ slug: "2018", name: "2018" }] }), { status: 200 })
-      if (href.includes("/modifications/")) return new Response(JSON.stringify({ data: [{ slug: "lx", name: "LX" }] }), { status: 200 })
+      if (href.includes("/modifications/")) return new Response(JSON.stringify({ data: [{ slug: "lx2018ab", name: "LX", trim: "LX" }] }), { status: 200 })
       return new Response("no", { status: 404 })
     })
     vi.stubGlobal("fetch", fetchMock)
     const first = await lookupFitment(input)
     const second = await lookupFitment(input)
     const calls = fetchMock.mock.calls.map((call) => String(call[0]))
-    expect(calls.filter((href) => href.includes("/search/by_model/"))).toHaveLength(2)
+    const searches = calls.filter((href) => href.includes("/search/by_model/"))
+    expect(searches).toHaveLength(2)
+    const search = new URL(searches[0])
+    expect(search.searchParams.get("make")).toBe("honda")
+    expect(search.searchParams.get("model")).toBe("civic")
+    expect(search.searchParams.get("year")).toBe("2018")
+    expect(search.searchParams.get("modification")).toBe("lx2018ab")
+    expect(search.searchParams.get("region")).toBe("usdm")
+    expect(search.searchParams.get("user_key")).toBe("test-key")
     expect(calls.filter((href) => href.includes("/makes/"))).toHaveLength(1)
     expect(calls.filter((href) => href.includes("/modifications/"))).toHaveLength(1)
     expect(first.boltPattern).toBe("5x114.3")
@@ -97,6 +105,62 @@ describe("wheel-size lookup", () => {
     const quiet = await lookupFitment({ year: 2018, make: "Honda", model: "S2000" })
     expect(quiet.source).toBe("none")
     expect(quiet.note).toContain("not available right now")
+  })
+
+  it("loads plus sizes from upsteps and does not cache that response", async () => {
+    const input = { year: 2018, make: "Honda", model: "Civic", trim: "LX" }
+    await prisma.fitmentCache.deleteMany({ where: { key: { startsWith: "list:" } } })
+    process.env.WHEEL_SIZE_API_KEY = "test-key"
+    const searchBody = {
+      data: [
+        {
+          trim: "LX",
+          technical: { bolt_pattern: "5x114.3", centre_bore: "64.1" },
+          wheels: [
+            {
+              is_stock: true,
+              front: { rim_diameter: 16, rim_width: 6.5, rim_offset: 45, tire: "215/55R16", tire_width: 215, tire_aspect_ratio: 55 },
+            },
+          ],
+        },
+      ],
+    }
+    const upstepBody = {
+      data: [
+        { is_oe: true, step: 0, tire: { designation: "215/55R16" }, rim: { diameter: 16 } },
+        { is_oe: false, step: 1, tire: { designation: "225/45R17" }, rim: { diameter: 17 } },
+        { is_oe: false, step: 2, tire: { designation: "225/40ZR18" }, rim: { diameter: 18 } },
+      ],
+    }
+    const fetchMock = vi.fn(async (url: string) => {
+      const href = String(url)
+      if (href.includes("/search/by_model/")) return new Response(JSON.stringify(searchBody), { status: 200 })
+      if (href.includes("/upsteps/")) return new Response(JSON.stringify(upstepBody), { status: 200 })
+      if (href.includes("/makes/")) return new Response(JSON.stringify({ data: [{ slug: "honda", name: "Honda" }] }), { status: 200 })
+      if (href.includes("/models/")) return new Response(JSON.stringify({ data: [{ slug: "civic", name: "Civic" }] }), { status: 200 })
+      if (href.includes("/years/")) return new Response(JSON.stringify({ data: [{ slug: 2018, name: 2018 }] }), { status: 200 })
+      if (href.includes("/modifications/")) return new Response(JSON.stringify({ data: [{ slug: "lx2018ab", trim: "LX", name: "LX" }] }), { status: 200 })
+      return new Response("no", { status: 404 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const first = await lookupFitment(input)
+    const second = await lookupFitment(input)
+    const calls = fetchMock.mock.calls.map((call) => String(call[0]))
+    const upsteps = calls.filter((href) => href.includes("/upsteps/"))
+    expect(upsteps).toHaveLength(2)
+    const query = new URL(upsteps[0])
+    expect(query.searchParams.get("rim_diameter")).toBe("16")
+    expect(query.searchParams.get("rim_width")).toBe("6.5")
+    expect(query.searchParams.get("rim_offset")).toBe("45")
+    expect(query.searchParams.get("section_width")).toBe("215")
+    expect(query.searchParams.get("aspect_ratio")).toBe("55")
+    expect(query.searchParams.get("steps_min")).toBe("1")
+    expect(query.searchParams.get("steps_max")).toBe("3")
+    expect(first.plusDiameters).toEqual([17, 18])
+    expect(first.plusTireSizes).toEqual(["225/40R18", "225/45R17"])
+    expect(second.plusDiameters).toEqual([17, 18])
+    const rows = await prisma.fitmentCache.findMany({ where: { key: { startsWith: "list:" } } })
+    expect(rows.every((row) => !row.payload.includes("225/45R17") && !row.payload.includes("bolt_pattern"))).toBe(true)
   })
 
   it("does not call Wheel-Size for a motorcycle", async () => {
