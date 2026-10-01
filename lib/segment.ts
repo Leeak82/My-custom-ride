@@ -2,6 +2,7 @@ import sharp from "sharp"
 import { locateTires } from "@/lib/locate"
 import { buildEditMask, rasterRegions, type EditMask, type Region } from "@/lib/mask"
 import { segmentPhoto, type PhotoSegments } from "@/lib/segment-model"
+import { readEnv } from "@/lib/ai/providers"
 
 const PART_HINT: Record<string, string> = {
   wheels: "the wheel faces and tires only, even if they are off-center or partly hidden. Do not include the body, the open door, or the background.",
@@ -215,9 +216,9 @@ function clipToBox(mask: EditMask, vehicle: EditMask): EditMask {
 }
 
 function visionEnabled() {
-  if (process.env.SEGMENT_VISION === "0") return false
-  if (process.env.IMAGE_PROVIDER === "demo" && process.env.SEGMENT_VISION !== "1") return false
-  return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.OPENAI_API_KEY)
+  if (readEnv("SEGMENT_VISION") === "0") return false
+  if (readEnv("IMAGE_PROVIDER") === "demo" && readEnv("SEGMENT_VISION") !== "1") return false
+  return Boolean(readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY") || readEnv("OPENAI_API_KEY"))
 }
 
 async function localMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask | null> {
@@ -723,12 +724,13 @@ function visionPrompt(regionKey: string) {
 
 async function visionPolygons(image: Buffer, regionKey: string) {
   try {
-    const gemini = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
+    const gemini = readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY")
     if (gemini) {
       const parsed = await geminiPolygons(image, regionKey, gemini)
       if (parsed) return parsed
     }
-    if (process.env.OPENAI_API_KEY) return await openaiPolygons(image, regionKey, process.env.OPENAI_API_KEY)
+    const openai = readEnv("OPENAI_API_KEY")
+    if (openai) return await openaiPolygons(image, regionKey, openai)
   } catch (error) {
     console.warn(JSON.stringify({ event: "segment_vision_failed", message: String(error) }))
   }

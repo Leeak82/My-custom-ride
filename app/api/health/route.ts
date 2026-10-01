@@ -1,3 +1,4 @@
+import { connection } from "next/server"
 import { NextResponse } from "next/server"
 import { chooseProvider } from "@/lib/ai/providers"
 import { ensureReady } from "@/lib/bootstrap"
@@ -8,6 +9,7 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 export async function GET() {
+  await connection()
   await ensureReady()
   const shops = await prisma.shop.count()
   const provider = chooseProvider()

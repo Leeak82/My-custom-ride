@@ -2,6 +2,7 @@ import { explainFitment, isInteriorBuildRequest, planInteriorBuild, searchCatalo
 import { chatCostUsd } from "@/lib/ai/cost"
 import { logCostEvent } from "@/lib/ai/cost-log"
 import type { VehicleQuery } from "@/lib/catalog"
+import { readEnv } from "@/lib/ai/providers"
 
 export type ChatMessage = { role: "user" | "assistant"; content: string }
 
@@ -79,7 +80,7 @@ export async function* runAssistant(input: {
   kind?: "exterior" | "interior" | null
 }): AsyncGenerator<AssistantEvent> {
   const history = input.messages.filter((message) => message.content.trim()).slice(-8)
-  if (!process.env.OPENAI_API_KEY) {
+  if (!readEnv("OPENAI_API_KEY")) {
     yield* localAssistant(history, input.vehicle, input.zip, input.kind)
     return
   }
@@ -223,7 +224,7 @@ async function* streamTurn(
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${readEnv("OPENAI_API_KEY")}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({

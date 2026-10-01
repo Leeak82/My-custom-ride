@@ -9,7 +9,23 @@ export type ProviderChoice = {
 }
 
 function openaiModelName() {
-  return process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunburst"
+  return readEnv("OPENAI_IMAGE_MODEL") || "gpt-image-2.5-sunburst"
+}
+
+/**
+ * Read an env var when the request runs. A static `process.env.NAME` access
+ * can be inlined at build time, so a key added after the build stays invisible.
+ * Surrounding whitespace and one layer of quotes are ignored.
+ */
+export function readEnv(name: string): string {
+  const raw = process.env[name]
+  if (typeof raw !== "string") return ""
+  let value = raw.trim()
+  if (value.length >= 2) {
+    const quote = value[0]
+    if ((quote === '"' || quote === "'") && value.endsWith(quote)) value = value.slice(1, -1).trim()
+  }
+  return value
 }
 
 const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
@@ -20,16 +36,16 @@ const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
 
 export function keysPresent() {
   return {
-    openai: Boolean(process.env.OPENAI_API_KEY),
-    gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
-    flux: Boolean(process.env.FAL_KEY || process.env.REPLICATE_API_TOKEN),
+    openai: Boolean(readEnv("OPENAI_API_KEY")),
+    gemini: Boolean(readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY")),
+    flux: Boolean(readEnv("FAL_KEY") || readEnv("REPLICATE_API_TOKEN")),
     demo: true,
   }
 }
 
 export function fluxTransport() {
-  if (process.env.FAL_KEY) return "fal" as const
-  if (process.env.REPLICATE_API_TOKEN) return "replicate" as const
+  if (readEnv("FAL_KEY")) return "fal" as const
+  if (readEnv("REPLICATE_API_TOKEN")) return "replicate" as const
   return null
 }
 
@@ -39,7 +55,7 @@ export function fluxTransport() {
  * gemini-2.5-flash-image is retired and is not used.
  */
 export function chooseProvider(forced?: string): ProviderChoice {
-  const requested = (forced || process.env.IMAGE_PROVIDER || "auto").toLowerCase()
+  const requested = (forced || readEnv("IMAGE_PROVIDER") || "auto").toLowerCase()
   const keys = keysPresent()
   const modelFor = (id: ProviderId) => {
     if (id === "openai") return openaiModelName()

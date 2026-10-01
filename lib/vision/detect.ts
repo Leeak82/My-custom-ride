@@ -4,6 +4,7 @@ import { chatCostUsd } from "@/lib/ai/cost"
 import { logCostEvent } from "@/lib/ai/cost-log"
 import { parseCabinRegion, type CabinRegion } from "@/lib/cabin"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+import { readEnv } from "@/lib/ai/providers"
 
 export const VISION_SYSTEM_PROMPT = [
   "Classify a vehicle photo. Reply with JSON only: kind (interior or exterior), angle (side, three-quarter, front, rear, or unknown), vehicleClass (car or motorcycle), make, model, year, cabinRegion.",
@@ -38,7 +39,7 @@ export type PhotoDetection = {
 }
 
 export async function detectPhoto(image: Buffer): Promise<PhotoDetection> {
-  const key = process.env.OPENAI_API_KEY
+  const key = readEnv("OPENAI_API_KEY")
   if (!key) {
     const local = await detectLocal(image)
     return {

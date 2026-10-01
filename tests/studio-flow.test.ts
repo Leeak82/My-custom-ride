@@ -71,13 +71,14 @@ describe("guided studio", () => {
   it("names an added part for the toast and the category tile", () => {
     const generic = { id: "generic-wheels", brand: "Generic", model: "Black multi-spoke 20 in", category: "wheels" }
     expect(partChip(generic)).toBe('20" black')
-    expect(addedLine(partChip(generic), "Wheels", true)).toBe('Added: 20" black wheels')
+    expect(addedLine(partChip(generic))).toBe('Added: 20" black')
+    expect(addedLine("All-season tire")).toBe("Added: All-season tire")
     expect(tileLine(['20" black'])).toBe('20" black')
     expect(tileLine(['20" black', "Enkei RPF1"])).toBe("Enkei RPF1 +1")
     expect(tileLine([])).toBe("Add")
     const named = partChip({ id: "enkei-rpf1", brand: "Enkei", model: "RPF1", category: "wheels", finish: "Gold" })
     expect(named).toBe("Enkei RPF1 Gold")
-    expect(addedLine(named, "Wheels", false)).toBe("Added: Enkei RPF1 Gold")
+    expect(addedLine(named)).toBe("Added: Enkei RPF1 Gold")
   })
 
   it("caches a detection payload for the same upload", () => {

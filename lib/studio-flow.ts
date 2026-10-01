@@ -130,9 +130,7 @@ export function partChip(input: { id: string; brand: string; model: string; cate
   return [input.brand, input.model, (input.finish || "").trim()].filter(Boolean).join(" ")
 }
 
-export function addedLine(chip: string, categoryLabel: string, generic: boolean) {
-  const noun = categoryLabel.split("·")[0].split("/")[0].trim().toLowerCase()
-  if (generic && noun && !chip.toLowerCase().includes(noun)) return `Added: ${chip} ${noun}`
+export function addedLine(chip: string) {
   return `Added: ${chip}`
 }
 

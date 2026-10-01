@@ -264,8 +264,7 @@ export function StudioApp({
     setKind(kindOf(item.category))
     trackClient("part_chosen", { category: item.category, part: item.id })
     const chip = partChip({ ...item, finish: nextOptions.finish, size: nextOptions.size, text: nextOptions.text })
-    const categoryLabel = (group?.label || item.category).replace(/ · motorcycle$/, "")
-    toast.success(addedLine(chip, categoryLabel, item.id.startsWith("generic-")))
+    toast.success(addedLine(chip), { position: "bottom-center" })
     if (!item.id.startsWith("custom-")) setGroup(null)
   }
 
@@ -536,7 +535,7 @@ export function StudioApp({
                   >
                     <span className="flex items-center gap-1 text-sm">
                       {selected ? <Check className="size-4 shrink-0 text-[#C6FF00]" aria-hidden /> : null}
-                      {item.label}{selected ? " ✓" : ""}
+                      {item.label}
                     </span>
                     <span className={`mt-1 block text-xs ${selected ? "text-foreground" : "text-muted-foreground"}`}>{line}</span>
                   </button>

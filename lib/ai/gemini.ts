@@ -1,4 +1,5 @@
 import { estimateCostUsd, geminiAspectRatio, geminiCostFromUsage, type GeminiUsage } from "@/lib/ai/cost"
+import { readEnv } from "@/lib/ai/providers"
 import { referenceImages } from "@/lib/ai/openai"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
@@ -34,7 +35,7 @@ export function buildGeminiPayload(input: EditRequest) {
 }
 
 export async function editWithGemini(input: EditRequest): Promise<EditResponse> {
-  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
+  const key = readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY")
   if (!key) throw new Error("GEMINI_API_KEY is not set")
   const response = await fetch(geminiEndpoint(), {
     method: "POST",

@@ -1,5 +1,5 @@
 import { estimateCostUsd } from "@/lib/ai/cost"
-import { fluxTransport } from "@/lib/ai/providers"
+import { fluxTransport, readEnv } from "@/lib/ai/providers"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
 export async function editWithFlux(input: EditRequest): Promise<EditResponse> {
@@ -13,7 +13,7 @@ async function editFal(input: EditRequest): Promise<EditResponse> {
   const response = await fetch("https://fal.run/fal-ai/flux-pro/kontext", {
     method: "POST",
     headers: {
-      Authorization: `Key ${process.env.FAL_KEY}`,
+      Authorization: `Key ${readEnv("FAL_KEY")}`,
       "Content-Type": "application/json",
     },
     signal: AbortSignal.timeout(90_000),
@@ -44,7 +44,7 @@ async function editFal(input: EditRequest): Promise<EditResponse> {
 }
 
 async function editReplicate(input: EditRequest): Promise<EditResponse> {
-  const token = process.env.REPLICATE_API_TOKEN
+  const token = readEnv("REPLICATE_API_TOKEN")
   const created = await fetch(
     "https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-pro/predictions",
     {

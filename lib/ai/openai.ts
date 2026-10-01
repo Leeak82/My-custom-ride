@@ -1,4 +1,5 @@
 import { estimateCostUsd } from "@/lib/ai/cost"
+import { readEnv } from "@/lib/ai/providers"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
 /**
@@ -8,7 +9,7 @@ import type { EditRequest, EditResponse } from "@/lib/ai/types"
  * Only gpt-image-1 / 1.5 accept that field.
  */
 export function openaiModel() {
-  return process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunburst"
+  return readEnv("OPENAI_IMAGE_MODEL") || "gpt-image-2.5-sunburst"
 }
 
 export function shouldRetryOpenAIWithoutMask(error: unknown, hasMask: boolean) {
@@ -17,9 +18,9 @@ export function shouldRetryOpenAIWithoutMask(error: unknown, hasMask: boolean) {
 }
 
 export async function editWithOpenAI(input: EditRequest): Promise<EditResponse> {
-  const key = process.env.OPENAI_API_KEY
+  const key = readEnv("OPENAI_API_KEY")
   if (!key) throw new Error("OPENAI_API_KEY is not set")
-  const requested = process.env.IMAGE_QUALITY || ""
+  const requested = readEnv("IMAGE_QUALITY")
   const quality = ["low", "medium", "high", "xhigh", "max"].includes(requested) ? requested : "high"
   try {
     return await request(input, key, quality, true)

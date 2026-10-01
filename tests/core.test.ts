@@ -14,7 +14,7 @@ import { validateLead } from "@/lib/leads"
 import { validateUploadMeta } from "@/lib/uploads"
 import { affiliateLinks } from "@/lib/affiliates"
 import { readJpegOrientation } from "@/lib/exif"
-import { chooseProvider } from "@/lib/ai/providers"
+import { chooseProvider, readEnv } from "@/lib/ai/providers"
 import { planHarness } from "@/lib/ai/harness"
 import { compositeMasked } from "@/lib/images"
 import { runEditPipeline } from "@/lib/ai/pipeline"
@@ -188,8 +188,34 @@ describe("affiliates and providers", () => {
     else process.env.OPENAI_IMAGE_MODEL = model
     process.env.IMAGE_PROVIDER = "demo"
     expect(chooseProvider().id).toBe("demo")
-    process.env.OPENAI_API_KEY = previous
-    process.env.IMAGE_PROVIDER = provider
+    const fal = process.env.FAL_KEY
+    const replicate = process.env.REPLICATE_API_TOKEN
+    const gemini = process.env.GEMINI_API_KEY
+    const google = process.env.GOOGLE_API_KEY
+    delete process.env.FAL_KEY
+    delete process.env.REPLICATE_API_TOKEN
+    delete process.env.GEMINI_API_KEY
+    delete process.env.GOOGLE_API_KEY
+    process.env.OPENAI_API_KEY = '  "sk-test"  '
+    process.env.IMAGE_PROVIDER = ' "auto" '
+    expect(readEnv("OPENAI_API_KEY")).toBe("sk-test")
+    expect(chooseProvider()).toMatchObject({ id: "openai", demo: false })
+    process.env.OPENAI_API_KEY = '""'
+    expect(chooseProvider().id).toBe("demo")
+    process.env.OPENAI_API_KEY = "   "
+    expect(chooseProvider().id).toBe("demo")
+    if (fal === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = fal
+    if (replicate === undefined) delete process.env.REPLICATE_API_TOKEN
+    else process.env.REPLICATE_API_TOKEN = replicate
+    if (gemini === undefined) delete process.env.GEMINI_API_KEY
+    else process.env.GEMINI_API_KEY = gemini
+    if (google === undefined) delete process.env.GOOGLE_API_KEY
+    else process.env.GOOGLE_API_KEY = google
+    if (previous === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = previous
+    if (provider === undefined) delete process.env.IMAGE_PROVIDER
+    else process.env.IMAGE_PROVIDER = provider
   })
 
   it("plans the same product across providers", () => {
