@@ -29,6 +29,7 @@ import { costLogLine, logCostEvent } from "@/lib/ai/cost-log"
 import { settleVariants } from "@/lib/render-variants"
 import { compareSource, lookTitle, MOBILE_BAR_CLEARANCE, MOBILE_PICKER_FIRST, MOBILE_SAMPLES_SECOND, sliderIdentity } from "@/lib/studio-layout"
 import { detectionFromModel, VISION_SYSTEM_PROMPT } from "@/lib/vision/detect"
+import { detectionForUpload } from "@/lib/studio-layout"
 import { isInteriorBuildRequest, planInteriorBuild } from "@/lib/assistant/tools"
 import { runAssistant } from "@/lib/assistant/run"
 
@@ -191,6 +192,20 @@ describe("interior studio behavior", () => {
     expect(cabin.headOn).toBe(false)
     expect(cabin.make).toBe("Volkswagen")
     expect(cabin.model).toBe("Golf GTI")
+    const marked = detectionForUpload("interior", {
+      source: "local",
+      kind: "exterior",
+      angle: "front",
+      headOn: true,
+      vehicleClass: null,
+      make: null,
+      model: null,
+      year: null,
+      note: "local",
+    })
+    expect(marked.kind).toBe("interior")
+    expect(marked.angle).toBe("unknown")
+    expect(marked.headOn).toBe(false)
     expect(detectionFromModel({ kind: "interior", year: 0 }).year).toBeNull()
     expect(detectionFromModel({ kind: "interior", year: "" }).year).toBeNull()
   })

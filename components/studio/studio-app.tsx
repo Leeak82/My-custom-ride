@@ -21,7 +21,7 @@ import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
-import { compareSource, lookTitle, MOBILE_BAR_CLEARANCE, MOBILE_PICKER_FIRST, MOBILE_SAMPLES_SECOND, sliderIdentity } from "@/lib/studio-layout"
+import { compareSource, detectionForUpload, lookTitle, MOBILE_BAR_CLEARANCE, MOBILE_PICKER_FIRST, MOBILE_SAMPLES_SECOND, sliderIdentity } from "@/lib/studio-layout"
 import type { FitmentSpec } from "@/lib/fitment/types"
 
 const sheetClass =
@@ -155,7 +155,7 @@ export function StudioApp({
       })
         .then((response) => response.json())
         .then((detected) => {
-          if (detected.detection) setDetection(detected.detection)
+          if (detected.detection) setDetection(detectionForUpload(body.upload.kind, detected.detection))
         })
         .catch(() => undefined)
     } catch (caught) {
@@ -547,7 +547,7 @@ export function StudioApp({
           <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
         </aside>
       </div>
-      <div className="sticky bottom-0 z-30 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+      <div data-studio-bar className="sticky bottom-[var(--consent-bar,0px)] z-40 flex gap-2 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
         <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setPartsOpen(true)}>
           Parts
         </Button>

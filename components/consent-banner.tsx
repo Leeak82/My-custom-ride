@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 
 type Choice = "granted" | "denied" | null
 
 export function ConsentBanner() {
   const [choice, setChoice] = useState<Choice | "loading">("loading")
+  const bar = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     void fetch("/api/consent")
@@ -15,10 +16,28 @@ export function ConsentBanner() {
       .catch(() => setChoice(null))
   }, [])
 
+  useEffect(() => {
+    const node = bar.current
+    if (!node || choice === "loading" || choice) {
+      document.documentElement.style.removeProperty("--consent-bar")
+      return
+    }
+    const apply = () => document.documentElement.style.setProperty("--consent-bar", `${node.offsetHeight}px`)
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty("--consent-bar")
+    }
+  }, [choice])
+
   if (choice === "loading" || choice) return null
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-white px-4 py-4 text-[var(--ink)] shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.45)]">
+    <>
+    <div aria-hidden className="h-[var(--consent-bar,0px)]" />
+    <div ref={bar} className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-white px-4 py-4 text-[var(--ink)] shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.45)]">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <p className="max-w-3xl text-sm">
           CAR-MODz can count how the studio is used: vehicles, parts, renders, buy clicks, and plans. Photos and exact locations stay out of analytics. We do not sell personal data. Aggregated counts go to PostHog only if you allow it. <Link href="/privacy" className="underline">Privacy</Link>
@@ -33,6 +52,7 @@ export function ConsentBanner() {
         </div>
       </div>
     </div>
+    </>
   )
 }
 
