@@ -5,7 +5,7 @@ import { openaiMaskPng } from "@/lib/mask"
 import { detectEditMask } from "@/lib/segment"
 import { wheelReferenceJpeg } from "@/lib/wheel-reference"
 import { assessQa, LEAK_OUTSIDE, measureDrift } from "@/lib/qa"
-import { compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
+import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
 import { editWithGemini } from "@/lib/ai/gemini"
@@ -16,7 +16,9 @@ import type { ProviderId } from "@/lib/ai/types"
 import { dataDir } from "@/lib/paths"
 
 export type PipelineResult = {
-  /** Model output before the original is composited back outside the mask. */
+  /** Edit mask used for QA, not sent to the model unless OPENAI_SEND_MASK=1. */
+  mask: Uint8Array
+  /** Model output before compositing. */
   raw: Buffer
   clean: Buffer
   display: Buffer
@@ -38,6 +40,8 @@ export async function runEditPipeline(input: {
   priorLabels?: string[]
   watermark: boolean
   provider?: string
+  /** Called after every provider call with its billed cost. */
+  onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
 }): Promise<PipelineResult> {
   const normalized = await normalizePhoto(input.image)
   const regionKey = input.product.region || input.product.category
@@ -48,7 +52,11 @@ export async function runEditPipeline(input: {
   if (!choice.ready) {
     throw new Error(`Image provider ${choice.id} is not ready: ${choice.reason}`)
   }
-  const maskPng = choice.id === "openai" ? await openaiMaskPng(mask) : undefined
+  // SegFormer masks were wrong on real cars (wheels missed, glass on walls, people inside wraps).
+  // They stay off the model request unless OPENAI_SEND_MASK=1.
+  const sendMask = process.env.OPENAI_SEND_MASK === "1"
+  const maskPng = choice.id === "openai" && sendMask ? await openaiMaskPng(mask) : undefined
+  const maxAttempts = Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
   let attempt = 0
   let costUsd = 0
   let lastPrompt = ""
@@ -59,7 +67,7 @@ export async function runEditPipeline(input: {
   let demo = choice.demo
   let leak = false
 
-  while (attempt < 2) {
+  while (attempt < maxAttempts) {
     attempt += 1
     lastPrompt = buildEditPrompt({
       product: input.product,
@@ -93,6 +101,7 @@ export async function runEditPipeline(input: {
     model = edited.model
     demo = edited.demo
     costUsd += edited.estimatedCostUsd
+    input.onCall?.({ costUsd: edited.estimatedCostUsd, usage: edited.usage, attempt })
     lastImage = Buffer.from(edited.image)
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
     const qa = assessQa(lastDrift)
@@ -100,10 +109,16 @@ export async function runEditPipeline(input: {
     if (qa.ok || demo) break
   }
 
-  const clean = await compositeMasked(normalized.jpeg, lastImage, mask)
+  const changedMode = process.env.COMPOSITE_MODE
+    ? process.env.COMPOSITE_MODE === "changed"
+    : !demo && !maskPng
+  const clean = changedMode
+    ? (await compositeChanged(normalized.jpeg, lastImage)).image
+    : await compositeMasked(normalized.jpeg, lastImage, mask)
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
   const passed = assessQa(lastDrift).ok || demo
   return {
+    mask: mask.edit,
     raw: lastImage,
     clean,
     display,

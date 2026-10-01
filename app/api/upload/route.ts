@@ -36,6 +36,7 @@ export async function POST(request: Request) {
           height: upload.height,
           kind: upload.kind,
           url: `/api/uploads/${upload.id}`,
+          headOn: upload.headOn,
         },
       }),
       actor.deviceId,

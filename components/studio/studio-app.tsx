@@ -18,7 +18,7 @@ import { PresetStrip, ProductBrowser } from "@/components/studio/product-browser
 const sheetClass =
   "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
 
-type UploadState = { id: string; url: string; kind: PhotoKind; width: number; height: number }
+type UploadState = { id: string; url: string; kind: PhotoKind; width: number; height: number; headOn?: boolean }
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
 
 export function StudioApp({
@@ -42,6 +42,7 @@ export function StudioApp({
   const [stackOn, setStackOn] = useState(true)
   const [stack, setStack] = useState<RenderDTO[]>([])
   const [active, setActive] = useState<RenderDTO | null>(null)
+  const [variants, setVariants] = useState<RenderDTO[]>([])
   const [credits, setCredits] = useState<CreditSnapshot | null>(null)
   const [demo, setDemo] = useState(true)
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
@@ -87,6 +88,7 @@ export function StudioApp({
       setKind(body.upload.kind)
       setStack([])
       setActive(null)
+      setVariants([])
       if (body.upload.kind === "interior") setCategory("interior")
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Upload failed")
@@ -133,9 +135,17 @@ export function StudioApp({
       return
     }
     const next = body.render as RenderDTO
-    setActive(next)
-    setStack((current) => (stackOn && active ? [...current, next] : [next]))
+    const pair = (Array.isArray(body.variants) ? body.variants : [next]) as RenderDTO[]
+    setVariants(pair)
+    setActive(pair[0] ?? next)
+    setStack((current) => (stackOn && active ? [...current, pair[0] ?? next] : [pair[0] ?? next]))
     setPartsOpen(false)
+  }
+
+  function pickVariant(item: RenderDTO) {
+    setActive(item)
+    const ids = new Set(variants.map((variant) => variant.id))
+    setStack((current) => [...current.filter((row) => !ids.has(row.id)), item])
   }
 
   async function share() {
@@ -229,6 +239,29 @@ export function StudioApp({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={upload.url} alt="Your uploaded car" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
               )}
+              {upload.headOn && (product ? product.category === "wheels" : category === "wheels") ? (
+                <p className="rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-sm" role="status">
+                  This photo looks head-on, so a wheel face is barely visible. A side or front-corner shot shows the face.
+                </p>
+              ) : null}
+              {variants.length > 1 && variants.some((item) => item.id === active?.id) ? (
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
+                  {variants.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active?.id === item.id}
+                      className="overflow-hidden rounded-xl border text-left aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary"
+                      onClick={() => pickVariant(item)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.imageUrl} alt="" className="aspect-[4/3] w-full bg-black object-contain" />
+                      <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
+                    </button>
+                  ))}
+                  <p className="col-span-2 text-xs text-muted-foreground">Two versions, one credit. Results vary — keep the better one.</p>
+                </div>
+              ) : null}
               <PresetStrip
                 category={category}
                 product={product}
@@ -281,14 +314,14 @@ export function StudioApp({
           {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
           <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
             <p className="text-sm text-muted-foreground" role="status">
-              {busy === "render" ? "Changing only the part you picked." : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+              {busy === "render" ? "Making two versions…" : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
             </p>
             <Button type="button" className="h-12 px-6" disabled={busy !== null} onClick={() => void render()}>
               {busy === "render" ? "Rendering…" : "Render this part"}
             </Button>
           </div>
           <p className="mt-3 text-sm text-muted-foreground lg:hidden" role="status">
-            {busy === "render" ? "Changing only the part you picked." : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
+            {busy === "render" ? "Making two versions…" : product ? `${productTitle(product)}${optionLabel(product, options) ? ` · ${optionLabel(product, options)}` : ""}` : "Pick a part."}
           </p>
         </main>
         <aside className="hidden px-4 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:px-0">

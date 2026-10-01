@@ -17,6 +17,7 @@ import { prisma } from "@/lib/db"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { normalizePhoto } from "@/lib/images"
+import { looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 
 export class JobError extends Error {
@@ -61,7 +62,14 @@ export async function saveUpload(input: {
   })
   const file = uploadPath(row.id)
   fs.writeFileSync(file, normalized.jpeg)
-  return prisma.upload.update({ where: { id: row.id }, data: { path: file } })
+  const saved = await prisma.upload.update({ where: { id: row.id }, data: { path: file } })
+  let headOn = false
+  try {
+    headOn = (await looksHeadOn(normalized.jpeg)).headOn
+  } catch {
+    headOn = false
+  }
+  return { ...saved, headOn }
 }
 
 export async function createRender(input: {
@@ -136,26 +144,31 @@ export async function createRender(input: {
 
   const options = normalizeOptions(product, input.options)
   const prior = parent ? await chainLabels(parent.id) : []
-  const source = fs.readFileSync(parent ? parent.imagePath : upload.path)
+  const photo = upload
+  const part = product
+  const watermark = charge.watermark
+  const source = fs.readFileSync(parent ? parent.imagePath : photo.path)
   const started = Date.now()
-  try {
+  const variantCount = 2
+
+  async function persistOne() {
     const result = await runEditPipeline({
       image: source,
-      product,
+      product: part,
       options,
       priorLabels: prior,
-      watermark: charge.watermark,
+      watermark,
     })
     const row = await prisma.render.create({
       data: {
         deviceId: input.deviceId,
         userId: input.userId,
-        uploadId: upload.id,
+        uploadId: photo.id,
         parentRenderId: parent?.id,
-        category: product.category,
-        productId: product.id,
-        label: productTitle(product),
-        optionLabel: optionLabel(product, options),
+        category: part.category,
+        productId: part.id,
+        label: productTitle(part),
+        optionLabel: optionLabel(part, options),
         optionsJson: JSON.stringify(options),
         prompt: result.prompt,
         provider: result.provider,
@@ -164,12 +177,12 @@ export async function createRender(input: {
         costUsd: result.costUsd,
         qaJson: JSON.stringify(result.qa),
         attempts: result.attempts,
-        watermarked: charge.watermark,
+        watermarked: watermark,
         imagePath: "pending",
         displayPath: "pending",
         shopSlug: input.shopSlug,
         carLabel: input.carLabel?.slice(0, 80) || null,
-        photoKind: upload.kind,
+        photoKind: photo.kind,
       },
     })
     const clean = renderPath(row.id, "clean")
@@ -189,12 +202,33 @@ export async function createRender(input: {
       attempts: result.attempts,
       ms: Date.now() - started,
       qa: result.qa,
-      category: product.category,
-      productId: product.id,
-      watermarked: charge.watermark,
+      category: part.category,
+      productId: part.id,
+      watermarked: watermark,
     })
+    return saved
+  }
+
+  try {
+    const first = await persistOne()
+    const saved = [first]
+    for (let i = 1; i < variantCount; i++) {
+      try {
+        saved.push(await persistOne())
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "variant_failed",
+            kept: first.id,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        )
+        break
+      }
+    }
     const credits = await creditSnapshot(input.deviceId, input.userId)
-    return { render: toDto(saved), credits }
+    const variants = saved.map((row) => toDto(row))
+    return { render: variants[0], variants, credits }
   } catch (error) {
     await refundCharge({ source: charge.source, deviceId: input.deviceId, userId: input.userId })
     if (error instanceof JobError) throw error

@@ -18,7 +18,7 @@ import { chooseProvider } from "@/lib/ai/providers"
 import { planHarness } from "@/lib/ai/harness"
 import { compositeMasked } from "@/lib/images"
 import { runEditPipeline } from "@/lib/ai/pipeline"
-import { chargeForRender, grantPack, paidBalance } from "@/lib/billing"
+import { chargeForRender, creditSnapshot, grantPack, paidBalance } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { saveUpload, createRender } from "@/lib/render-job"
 import { validateLead as leadAgain } from "@/lib/leads"
@@ -54,6 +54,13 @@ describe("catalog and prompts", () => {
     expect(wrapPrompt).toContain("2080")
     expect(wrapPrompt).toContain("G12")
     expect(wrapPrompt).toContain("exterior paint")
+    expect(wrapPrompt).toContain("mirror caps")
+    expect(wrapPrompt).toContain("character for character")
+
+    const drop = getProduct("eibach-pro-kit")!
+    expect(buildEditPrompt({ product: drop, options: {} })).toContain("finger-width")
+    const covers = getProduct("coverking-black")!
+    expect(buildEditPrompt({ product: covers, options: {} })).toContain("re-cover the existing seats")
   })
 })
 
@@ -353,7 +360,11 @@ describe("credits ledger", () => {
     })
     expect(result.render.demo).toBe(true)
     expect(result.render.watermarked).toBe(true)
+    expect(result.variants).toHaveLength(2)
+    expect(result.variants[0].id).not.toBe(result.variants[1].id)
     expect(fs.existsSync(result.render.imageUrl)).toBe(false)
+    const credits = await creditSnapshot(deviceId, null)
+    expect(credits.freeRemaining).toBe(2)
     const lead = validateLead({
       name: "North",
       phone: "512-555-0199",

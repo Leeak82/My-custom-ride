@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "prisma generate && vitest run",
     "ab": "tsx --tsconfig tsconfig.json scripts/ab-quality.ts",
-    "eval:real": "tsx --tsconfig tsconfig.json scripts/eval-real.ts"
+    "eval:real": "tsx --tsconfig tsconfig.json scripts/eval-real.ts",
+    "eval:budget": "tsx --tsconfig tsconfig.json scripts/eval-budget.ts"
   },
   "engines": {
     "node": ">=22"

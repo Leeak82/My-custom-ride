@@ -87,6 +87,65 @@ function demoBadge(width: number) {
   </svg>`
 }
 
+/**
+ * Keep the model output only where it actually differs from the original
+ * (blurred absolute difference, closed to fill holes, then dilated and feathered).
+ * Original pixels are restored everywhere else. An optional `limit` (0–255)
+ * rejects changes outside that mask.
+ */
+export async function compositeChanged(
+  original: Buffer,
+  edited: Buffer,
+  options: { threshold?: number; grow?: number; feather?: number; close?: number; limit?: Uint8Array } = {},
+) {
+  const meta = await sharp(original).metadata()
+  const width = meta.width!
+  const height = meta.height!
+  const threshold = options.threshold ?? 22
+  const grow = options.grow ?? Math.max(6, Math.round(Math.min(width, height) * 0.012))
+  const feather = options.feather ?? Math.max(4, Math.round(Math.min(width, height) * 0.01))
+  const [base, next] = await Promise.all([
+    sharp(original).removeAlpha().raw().toBuffer(),
+    sharp(edited).resize(width, height, { fit: "fill" }).removeAlpha().raw().toBuffer(),
+  ])
+  const [bb, nb] = await Promise.all([
+    sharp(base, { raw: { width, height, channels: 3 } }).blur(2).raw().toBuffer(),
+    sharp(next, { raw: { width, height, channels: 3 } }).blur(2).raw().toBuffer(),
+  ])
+  const diff = Buffer.alloc(width * height)
+  for (let i = 0; i < diff.length; i++) {
+    const o = i * 3
+    const d = Math.max(Math.abs(bb[o] - nb[o]), Math.abs(bb[o + 1] - nb[o + 1]), Math.abs(bb[o + 2] - nb[o + 2]))
+    let v = d > threshold ? 255 : 0
+    if (options.limit && options.limit[i] < 128) v = 0
+    diff[i] = v
+  }
+  const close = options.close ?? Math.max(8, Math.round(Math.min(width, height) * 0.035))
+  const dil = await sharp(diff, { raw: { width, height, channels: 1 } }).blur(close).extractChannel(0).raw().toBuffer()
+  for (let i = 0; i < dil.length; i++) dil[i] = dil[i] > 40 ? 255 : 0
+  const ero = await sharp(dil, { raw: { width, height, channels: 1 } }).blur(close).extractChannel(0).raw().toBuffer()
+  for (let i = 0; i < ero.length; i++) {
+    let v = ero[i] > 215 || diff[i] ? 255 : 0
+    if (options.limit && options.limit[i] < 128) v = 0
+    ero[i] = v
+  }
+  const grown = await sharp(ero, { raw: { width, height, channels: 1 } }).blur(grow).extractChannel(0).raw().toBuffer()
+  for (let i = 0; i < grown.length; i++) grown[i] = grown[i] > 12 ? 255 : 0
+  const alpha = await sharp(grown, { raw: { width, height, channels: 1 } }).blur(feather).extractChannel(0).raw().toBuffer()
+  const out = Buffer.alloc(width * height * 3)
+  let changed = 0
+  for (let i = 0; i < alpha.length; i++) {
+    const t = alpha[i] / 255
+    if (t > 0.5) changed++
+    const o = i * 3
+    out[o] = Math.round(base[o] * (1 - t) + next[o] * t)
+    out[o + 1] = Math.round(base[o + 1] * (1 - t) + next[o + 1] * t)
+    out[o + 2] = Math.round(base[o + 2] * (1 - t) + next[o + 2] * t)
+  }
+  const image = await sharp(out, { raw: { width, height, channels: 3 } }).jpeg({ quality: 90 }).toBuffer()
+  return { image, changedFraction: changed / alpha.length }
+}
+
 function wordmark(width: number) {
   const height = Math.round(width * 0.18)
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">

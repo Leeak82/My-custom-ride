@@ -60,9 +60,11 @@ See `.env.example`. The important ones:
 
 ## Image pipeline
 
-Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, detects the part, calls the provider, composites protected pixels back onto the original, and retries once when the masked area barely changes or the edit leaks outside it.
+Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, calls the provider, then composites. Live providers use change-gated compositing: the model output is kept only where it actually differs from the original, holes inside that changed region are filled, and every other pixel is restored from the photo. Demo mode still composites with the detected mask so the preview stays local to the part. SegFormer masks are not sent to the model. Set `OPENAI_SEND_MASK=1` to opt back in. `COMPOSITE_MODE=changed` forces change-gated compositing; `COMPOSITE_MODE=mask` forces the mask path.
 
-Part detection uses a local SegFormer model (`Xenova/segformer-b0-finetuned-ade-512-512` via transformers.js) for the vehicle and glass, then places wheels from the tires in the photo. No image API key is required. Set `SEGMENT_MODEL=0` to skip the download and use the color pass. A flat photo, or a failed model load, falls back to a geometric region. With an image key and `IMAGE_PROVIDER` other than `demo`, a vision call can still return polygons. Fitment is not checked.
+Each click makes two versions and charges one credit. If the second call fails, the first is kept and the credit stays spent. A head-on photo warns before a wheel swap, because the face is barely visible.
+
+Part detection still runs locally (`Xenova/segformer-b0-finetuned-ade-512-512` via transformers.js) for QA drift, not for the model request. Set `SEGMENT_MODEL=0` to skip the download and use the color pass. A flat photo, or a failed model load, falls back to a geometric region. Fitment is not checked.
 
 Wheel edits also send a generated reference of that catalog face (spoke count and finish) to Gemini and OpenAI. FLUX Kontext takes one image, so it gets the same face described in the prompt.
 
@@ -90,6 +92,14 @@ Providers without a key are skipped and listed in the report.
 ```bash
 npm run eval:real
 # or: npx tsx --tsconfig tsconfig.json scripts/eval-real.ts evals/jobs.json evals/out/real
+```
+
+### Budget eval
+
+`scripts/eval-budget.ts` runs OpenAI jobs one at a time and stops before a call that could push spend over `BUDGET_USD` (default $4.50). The jobs file is a JSON array of `{ id, photo, product, options }`. It writes a ledger after every billed call. Do not point it at `evals/jobs.json` (that file is `{ jobs: [...] }` with `productId`). Re-composite saved raw frames with `scripts/composite-changed.ts <dir>` when each `<id>.raw.jpg` has a matching `<id>.orig.jpg`.
+
+```bash
+npm run eval:budget -- jobs.json evals/out/budget
 ```
 
 ## Stripe test mode
@@ -128,7 +138,8 @@ Shop billing is not implemented.
 ## Honest limits
 
 - Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.
-- Detection can miss a black car, a steering wheel, or glass that matches the sky. Those cases use a geometric fallback, and pixels outside the mask are restored from the original.
+- SegFormer masks on real cars were wrong often enough (wheels missed, glass on walls, people inside a wrap) that they are not sent to the model. Change-gated compositing keeps a pixel from the model only where the photo actually changed.
+- Two versions of the same edit can still disagree. The studio shows both so you can keep the better one.
 - No bolt-pattern, offset, or brake-clearance check.
 - Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
 - Prices in the catalog are approximate notes, not quotes.

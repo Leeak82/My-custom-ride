@@ -5,6 +5,8 @@ const IDENTITY = [
   "Preserve the exact vehicle identity, camera angle, lens, background, lighting, shadows, license plate, badges, and body lines.",
   "Do not invent a different car, do not flip the view, and do not restyle the photo.",
   "Change only the requested part. Every other pixel should stay as close to the original as possible.",
+  "This is the owner's own car: keep the same make, model, generation, trim, and color unless the color is the requested change.",
+  "Keep the license plate text identical character for character (or keep it blurred if it is blurred), and keep the sun direction, cast shadows, and weather.",
 ].join(" ")
 
 export function buildEditPrompt(input: {
@@ -38,7 +40,8 @@ export function buildEditPrompt(input: {
     lines.push(
       `Change only the exterior paint to ${title}.`,
       `The film looks like: ${product.visual}. Hex reference ${product.hex ?? "n/a"} is a swatch, not a flat fill.`,
-      "Keep panel gaps, badges, glass, lights, wheels, and the background. Reflections should follow the original body.",
+      "Wrap every painted body panel, including body-colored mirror caps, bumpers, and door handles. Wrap only painted panels. Do not wrap or darken the windows, windshield, headlights, taillights, grille, plate, badges, black plastic trim, wheels, tires, or brakes; they stay exactly as they are.",
+      "Keep panel gaps, badges, and the background. Keep the same sunlight and environment reflections on the body, adjusted for the new finish.",
     )
   } else if (product.category === "tint") {
     lines.push(
@@ -49,16 +52,23 @@ export function buildEditPrompt(input: {
   } else if (product.category === "stance") {
     const direction = (product.inches ?? 0) < 0 ? "lower" : "raise"
     lines.push(
-      `${direction === "lower" ? "Lower" : "Lift"} the vehicle by about ${Math.abs(product.inches ?? 0)} inches, as a preview of ${title}.`,
+      direction === "lower"
+        ? `Show this same car on lowered suspension (${title}): the body sits about ${Math.abs(product.inches ?? 0)} inches lower, so the gap between the top of each tire and its wheel arch shrinks by that much.`
+        : `Show this same vehicle lifted about ${Math.abs(product.inches ?? 0)} inches (${title}): the gap between the top of each tire and its wheel arch grows by that much.`,
       product.visual,
-      "Keep the tires on the ground, the contact patches believable, and the body shape unchanged.",
-      "Do not change wheels, paint, glass, or the background.",
+      direction === "lower"
+        ? "Move the whole body straight down relative to the wheels: doors, fenders, bumpers, side skirts, mirrors, glass and roof all shift down together while the wheels and tires stay exactly where they are. After the edit, the fender lip sits only about a finger-width (1 inch) above the top of each tire, with no large dark gap left inside the wheel arch. The front lip and side skirts sit visibly closer to the pavement, and the shadow under the car gets thinner. This change must be obvious at a glance in a side-by-side comparison; a subtle or invisible drop is a failure."
+        : "The lift must be clearly visible: more air between the tire tops and the fender lips, and more ground clearance under the body.",
+      "Only the body moves vertically. The wheels and tires stay the same design and size and stay planted in the same spots on the ground. The body shape, paint, glass, badges, and plate are unchanged.",
+      "Do not replace the car with another model, and do not change the background.",
     )
   } else {
     lines.push(
       `This is an interior photograph. Change only this part: ${title}${chosen ? ` (${chosen})` : ""}.`,
       product.visual,
       "Keep the dashboard layout, the view through the glass, and every part that was not requested.",
+      "Keep the part in its real position (for a steering wheel, exactly where the current wheel is, same size and angle, mounted on the same column).",
+      "For seat covers or upholstery, re-cover the existing seats only: keep each seat's exact shape, bolsters, headrests, stitching layout and position, and do not change the center console, armrest, or door cards.",
     )
   }
 
