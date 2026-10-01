@@ -76,7 +76,7 @@ export function AudioFitPanel({
           Sub size
           <select
             aria-label="Sub size"
-            className="h-11 rounded-lg border bg-background px-3"
+            className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
             value={inches}
             onChange={(event) => setInches(Number(event.target.value) as SubInches)}
           >
@@ -91,7 +91,7 @@ export function AudioFitPanel({
           Enclosure
           <select
             aria-label="Enclosure"
-            className="h-11 rounded-lg border bg-background px-3"
+            className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
             value={enclosure}
             onChange={(event) => setEnclosure(event.target.value as EnclosureType)}
           >
@@ -107,7 +107,7 @@ export function AudioFitPanel({
         Cargo opening to check
         <select
           aria-label="Cargo opening"
-          className="h-11 rounded-lg border bg-background px-3"
+          className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
           value={bayChoice}
           onChange={(event) => setBayChoice(event.target.value as CargoBayId | "auto")}
         >

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
@@ -89,10 +89,12 @@ export function ProductBrowser({
     return allowed.includes(item.id)
   })
   const inCategory = catalog.products.filter((item) => item.category === category && productMatchesVehicle(item, vehicle))
-  const [section, setSection] = useState<InteriorSection | "all">("all")
-  useEffect(() => {
-    if (focusSection) setSection(focusSection)
-  }, [focusSection])
+  const [section, setSection] = useState<InteriorSection | "all">(focusSection ?? "all")
+  const [seenFocus, setSeenFocus] = useState(focusSection)
+  if (focusSection && focusSection !== seenFocus) {
+    setSeenFocus(focusSection)
+    setSection(focusSection)
+  }
   const sectioned = productsForSection(category, section, vehicle, inCategory)
   const sectionKey = `${category}:${section}`
   const brands = brandsForSection(sectioned, "all")
@@ -195,7 +197,13 @@ export function ProductBrowser({
       ) : null}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
         {products.length ? null : (
-          <p className="text-sm text-muted-foreground">No catalog parts for this vehicle in this category.</p>
+          <p className="text-sm text-muted-foreground">
+            {category === "bodykit"
+              ? "No body kit is listed for this car yet. A shop can still quote one once a kit is in the catalog."
+              : category === "lights"
+                ? "No lamp kit is listed for this car yet. The lights stay as they are until a kit is in the catalog."
+                : "No catalog parts for this vehicle in this category."}
+          </p>
         )}
         {products.map((item) => {
           const selected = product?.id === item.id
@@ -256,10 +264,10 @@ export function ProductBrowser({
             />
           ) : null}
           {product.sizes?.length ? (
-            <label className="grid gap-1 text-sm">
+            <label className="grid min-w-0 gap-1 text-sm">
               Size
               <select
-                className="h-11 rounded-lg border bg-background px-3"
+                className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
                 value={options.size || product.sizes[0]}
                 onChange={(event) => onOptions({ ...options, size: event.target.value })}
               >
@@ -270,10 +278,10 @@ export function ProductBrowser({
             </label>
           ) : null}
           {product.films?.length ? (
-            <label className="grid gap-1 text-sm">
+            <label className="grid min-w-0 gap-1 text-sm">
               Film line
               <select
-                className="h-11 rounded-lg border bg-background px-3"
+                className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
                 value={options.film || product.films[0]}
                 onChange={(event) => onOptions({ ...options, film: event.target.value })}
               >
@@ -281,6 +289,16 @@ export function ProductBrowser({
                   <option key={film}>{film}</option>
                 ))}
               </select>
+            </label>
+          ) : null}
+          {product.category === "tint" ? (
+            <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={Boolean(options.visor)}
+                onChange={(event) => onOptions({ ...options, visor: event.target.checked })}
+              />
+              Visor strip on the windshield
             </label>
           ) : null}
           {product.category === "paint" && product.id === "paint-custom" ? (
@@ -362,7 +380,7 @@ export function ProductBrowser({
                 <input
                   maxLength={16}
                   aria-label="Caliper decal"
-                  className="h-11 rounded-lg border bg-background px-3"
+                  className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
                   value={options.text || ""}
                   placeholder="Optional word"
                   onChange={(event) => onOptions({ ...options, text: event.target.value })}
@@ -447,7 +465,7 @@ export function ProductBrowser({
                 <input
                   maxLength={32}
                   aria-label="Decal text"
-                  className="h-11 rounded-lg border bg-background px-3"
+                  className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
                   value={options.text || ""}
                   placeholder="Optional lettering"
                   onChange={(event) => onOptions({ ...options, text: event.target.value })}

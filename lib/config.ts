@@ -4,9 +4,14 @@ export function appUrl() {
 }
 
 export function sessionSecret() {
-  return new TextEncoder().encode(
-    process.env.SESSION_SECRET || "dev-only-car-modz-secret-change-me",
-  )
+  const secret = process.env.SESSION_SECRET
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Refusing to start: SESSION_SECRET is required in production.")
+    }
+    return new TextEncoder().encode("dev-only-car-modz-secret-change-me")
+  }
+  return new TextEncoder().encode(secret)
 }
 
 export function cookieBase() {

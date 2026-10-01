@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useReducer, useState, type ReactNode } from "react"
+import { useEffect, useId, useReducer, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { bodyStyleFor, sampleFor, type BodyStyle } from "@/lib/vehicles/samples"
 import { catalogReady, missingSampleCopy, parseVehicleYear, pickerReducer, trimMenuLabel, type PickerFields } from "@/lib/vehicles/picker-state"
@@ -48,10 +48,15 @@ export function VehiclePicker({
   const [freeFile, setFreeFile] = useState<File | null>(null)
   const [freeError, setFreeError] = useState("")
 
-  useEffect(() => {
-    let cancel = false
+  const [loadedClass, setLoadedClass] = useState(vehicleClass)
+  if (vehicleClass !== loadedClass) {
+    setLoadedClass(vehicleClass)
     setLoading("makes")
     setError("")
+  }
+
+  useEffect(() => {
+    let cancel = false
     void fetch(`/api/vehicles?class=${vehicleClass}`)
       .then((response) => response.json())
       .then((body) => {
@@ -71,13 +76,17 @@ export function VehiclePicker({
     }
   }, [vehicleClass])
 
+  const modelKey = year && make ? `${vehicleClass}|${year}|${make}` : ""
+  const [loadedModelKey, setLoadedModelKey] = useState(modelKey)
+  if (modelKey !== loadedModelKey) {
+    setLoadedModelKey(modelKey)
+    setModels([])
+    setLoading(modelKey ? "models" : "")
+  }
+
   useEffect(() => {
-    if (!year || !make) {
-      setModels([])
-      return
-    }
+    if (!modelKey) return
     let cancel = false
-    setLoading("models")
     void fetch(`/api/vehicles?class=${vehicleClass}&year=${year}&make=${encodeURIComponent(make)}`)
       .then((response) => response.json())
       .then((body) => {
@@ -93,14 +102,18 @@ export function VehiclePicker({
     return () => {
       cancel = true
     }
-  }, [year, make, vehicleClass])
+  }, [modelKey, vehicleClass, year, make])
+
+  const trimKey = year && make && model && vehicleClass !== "motorcycle" ? `${vehicleClass}|${year}|${make}|${model}` : ""
+  const [loadedTrimKey, setLoadedTrimKey] = useState(trimKey)
+  if (trimKey !== loadedTrimKey) {
+    setLoadedTrimKey(trimKey)
+    setTrims([])
+    if (!trimKey) dispatch({ type: "trims-ready" })
+  }
 
   useEffect(() => {
-    if (!year || !make || !model || vehicleClass === "motorcycle") {
-      setTrims([])
-      dispatch({ type: "trims-ready" })
-      return
-    }
+    if (!trimKey) return
     let cancel = false
     void fetch(`/api/vehicles?class=${vehicleClass}&year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`)
       .then((response) => response.json())
@@ -118,7 +131,7 @@ export function VehiclePicker({
     return () => {
       cancel = true
     }
-  }, [year, make, model, vehicleClass])
+  }, [trimKey, vehicleClass, year, make, model])
 
   const selected = models.find((item) => item.name === model)
   const body = bodyStyleFor({
@@ -160,7 +173,7 @@ export function VehiclePicker({
       <div>
         <p className="font-heading text-xl">Pick a vehicle</p>
         <p className="text-sm text-muted-foreground">
-          Makes and models come from the free NHTSA vPIC list. Motorcycle uses vehicleType=motorcycle. Trims come from Canadian spec rows when NHTSA has them for a car or truck.
+          Makes and models come from the free NHTSA vPIC list. Motorcycles use the motorcycle list. Trims come from Canadian spec rows when NHTSA has them for a car or truck.
         </p>
       </div>
       <div className="flex gap-2" role="group" aria-label="Vehicle type">
@@ -201,7 +214,7 @@ export function VehiclePicker({
           }}
           disabled={!years.length}
         >
-          <option value="">{loading === "makes" ? "Loading…" : "Year"}</option>
+          <option value="">{loading === "makes" ? "Loading…" : "Select"}</option>
           {years.map((item) => <option key={item} value={item}>{item}</option>)}
         </Select>
         <Select
@@ -214,7 +227,7 @@ export function VehiclePicker({
           }}
           disabled={!year}
         >
-          <option value="">Make</option>
+          <option value="">Select</option>
           {popular.length ? (
             <optgroup label="Popular">
               {popular.map((item) => <option key={`popular-${item.id}`} value={item.name}>{item.name}</option>)}
@@ -235,7 +248,7 @@ export function VehiclePicker({
           }}
           disabled={!make || loading === "models"}
         >
-          <option value="">{loading === "models" ? "Loading models…" : "Model"}</option>
+          <option value="">{loading === "models" ? "Loading models…" : "Select"}</option>
           {models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
         </Select>
         {vehicleClass === "car" ? (
@@ -263,7 +276,7 @@ export function VehiclePicker({
       ) : null}
       <div className="border-t pt-3">
         <button type="button" className="text-sm underline" onClick={() => setUnlisted((open) => !open)}>
-          My vehicle isn't listed
+          My vehicle is not listed
         </button>
         {unlisted ? (
           <form
@@ -338,12 +351,13 @@ function Select({
   disabled?: boolean
   children: ReactNode
 }) {
+  const id = useId()
   return (
-    <label className="grid gap-1 text-sm">
-      {label}
-      <select className="h-11 rounded-lg border bg-background px-3" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+    <div className="grid min-w-0 gap-1 text-sm">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="h-11 w-full min-w-0 rounded-lg border bg-background px-3" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
         {children}
       </select>
-    </label>
+    </div>
   )
 }

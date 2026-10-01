@@ -158,8 +158,11 @@ describe("qa and leads", () => {
 describe("affiliates and providers", () => {
   it("builds placeholder affiliate urls", () => {
     const links = affiliateLinks(getProduct("enkei-rpf1")!)
-    expect(links.some((link) => link.href.includes("CARMODZ_CARID_PLACEHOLDER"))).toBe(true)
-    expect(links.every((link) => link.placeholder)).toBe(true)
+    const carid = links.find((link) => link.retailer === "CARiD")
+    expect(carid?.href).toContain("https://www.carid.com/search.html?q=")
+    expect(carid?.href).not.toContain("AID=")
+    expect(carid?.href).not.toContain("CARMODZ_")
+    expect(links.every((link) => link.placeholder === false)).toBe(true)
   })
 
   it("picks gpt-image-2.5-sunburst when an OpenAI key is present", () => {

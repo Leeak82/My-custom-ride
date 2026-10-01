@@ -25,8 +25,22 @@ export function AccountPanel() {
     setSession(await response.json())
   }
 
+  const queryNote =
+    params.get("error") === "link"
+      ? "That sign-in link expired. Request another."
+      : params.get("error") === "google"
+        ? "Google sign-in is not configured, or the attempt was rejected."
+        : params.get("error") === "ref"
+          ? "That invite link is not valid."
+          : ""
+
   useEffect(() => {
-    void refresh()
+    let cancel = false
+    void fetch("/api/session")
+      .then((response) => response.json())
+      .then((body) => {
+        if (!cancel) setSession(body)
+      })
     const sessionId = params.get("session_id")
     if (params.get("checkout") === "success" && sessionId) {
       void fetch("/api/checkout/confirm", {
@@ -35,13 +49,15 @@ export function AccountPanel() {
         body: JSON.stringify({ sessionId }),
       }).then(async (response) => {
         const body = await response.json()
+        if (cancel) return
         setMessage(response.ok ? "Checkout confirmed. The plan or top-up is on the account." : body.error?.message)
-        await refresh()
+        const again = await fetch("/api/session")
+        if (!cancel) setSession(await again.json())
       })
     }
-    if (params.get("error") === "link") setMessage("That sign-in link expired. Request another.")
-    if (params.get("error") === "google") setMessage("Google sign-in is not configured, or the attempt was rejected.")
-    if (params.get("error") === "ref") setMessage("That invite link is not valid.")
+    return () => {
+      cancel = true
+    }
   }, [params])
 
   async function sendLink(event: React.FormEvent) {
@@ -105,7 +121,7 @@ export function AccountPanel() {
           )}
         </form>
       )}
-      {message ? <p role="status">{message}</p> : null}
+      {message || queryNote ? <p role="status">{message || queryNote}</p> : null}
       {devLink ? (
         <p className="rounded-xl border border-[var(--line)] bg-card p-3 text-sm break-all">
           Dev inbox: <a className="underline" href={devLink}>{devLink}</a>

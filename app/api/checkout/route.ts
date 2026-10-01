@@ -60,7 +60,7 @@ export async function POST(request: Request) {
         throw new JobError(
           503,
           "shop_unpriced",
-          "Shop mode is its own B2B plan. Set STRIPE_SHOP_PRICE_ID to open Checkout. No price is listed here.",
+          "Shop checkout is not open yet. No monthly price is listed.",
         )
       }
       if (!stripe) {

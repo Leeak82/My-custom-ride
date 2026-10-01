@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { appUrl } from "@/lib/config"
+import { sendResend } from "@/lib/mail"
 import { prisma } from "@/lib/db"
 import { getActor } from "@/lib/actor"
 import { newMagicToken } from "@/lib/session"
@@ -42,26 +43,17 @@ export async function POST(request: Request) {
 }
 
 async function deliver(email: string, link: string) {
-  const key = process.env.RESEND_API_KEY
-  if (!key) {
-    if (process.env.NODE_ENV === "production" && process.env.DEMO_MAGIC_LINKS !== "1") {
+  const sent = await sendResend({
+    to: email,
+    subject: "Your My Custom Ride sign-in link",
+    text: `Sign in to My Custom Ride:\n${link}\n\nThis link expires in 20 minutes.`,
+  })
+  if (sent === "skipped") {
+    if (process.env.NODE_ENV === "production") {
       throw new JobError(503, "email_unconfigured", "Email sign-in is not configured yet.")
     }
     return "dev" as const
   }
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM || "My Custom Ride <renders@mycustomride.app>",
-      to: email,
-      subject: "Your My Custom Ride sign-in link",
-      text: `Sign in to My Custom Ride:\n${link}\n\nThis link expires in 20 minutes.`,
-    }),
-  })
-  if (!response.ok) throw new JobError(502, "email_failed", "Could not send the sign-in email.")
+  if (sent === "failed") throw new JobError(502, "email_failed", "Could not send the sign-in email.")
   return "email" as const
 }

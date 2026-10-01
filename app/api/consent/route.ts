@@ -40,6 +40,10 @@ export async function POST(request: Request) {
   const response = json
     ? NextResponse.json({ choice })
     : NextResponse.redirect(new URL(request.headers.get("referer") || "/", request.url), 303)
-  response.cookies.set(CONSENT_COOKIE, choice, { ...cookieBase(), maxAge: 60 * 60 * 24 * 365 })
+  response.cookies.set(CONSENT_COOKIE, choice, consentCookieOptions())
   return withDevice(response, actor.deviceId, actor.needsDeviceCookie)
+}
+
+export function consentCookieOptions() {
+  return { ...cookieBase(), httpOnly: false as const, maxAge: 60 * 60 * 24 * 365 }
 }

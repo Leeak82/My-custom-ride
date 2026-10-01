@@ -54,7 +54,7 @@ export function DetectCard({
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           Photo
-          <select className="h-11 rounded-lg border bg-background px-3" value={kind} onChange={(event) => setKind(event.target.value as "exterior" | "interior")}>
+          <select className="h-11 w-full min-w-0 rounded-lg border bg-background px-3" value={kind} onChange={(event) => setKind(event.target.value as "exterior" | "interior")}>
             <option value="exterior">Exterior</option>
             <option value="interior">Interior</option>
           </select>
@@ -62,7 +62,7 @@ export function DetectCard({
         <label className="grid gap-1 text-sm">
           Vehicle
           <select
-            className="h-11 rounded-lg border bg-background px-3"
+            className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
             value={vehicleClass}
             onChange={(event) => setVehicleClass(event.target.value as "car" | "motorcycle" | "")}
           >

@@ -1,4 +1,5 @@
 import sharp from "sharp"
+import { locateTires } from "@/lib/locate"
 
 export type Quad = [[number, number], [number, number], [number, number], [number, number]]
 
@@ -36,11 +37,48 @@ export async function stampLogo(
   const width = meta.width!
   const height = meta.height!
   const card = await logoCard(input.logo, input.lines)
+  const quads =
+    input.placement === "doors" || input.placement === "fleet"
+      ? [await doorPanelQuad(image, width, height)]
+      : quadsFor(input.placement)
   const layers = []
-  for (const quad of quadsFor(input.placement)) {
+  for (const quad of quads) {
     layers.push({ input: await warpOnto(card, width, height, quad), top: 0, left: 0 })
   }
   return sharp(image).composite(layers).jpeg({ quality: 92 }).toBuffer()
+}
+
+/** Door skin between the wheel arches, below the window line, warped as a trapezoid. */
+export async function doorPanelQuad(image: Buffer, width: number, height: number): Promise<Quad> {
+  const spots = [...(await locateTires(image, width, height))].sort((a, b) => a.x - b.x)
+  const front = spots[0]
+  const rear = spots[spots.length - 1]
+  const left = (front.x + front.r * 1.12) / width
+  const right = (rear.x - rear.r * 1.12) / width
+  if (!(right - left > 0.06)) {
+    return [
+      [0.4, 0.4],
+      [0.6, 0.39],
+      [0.64, 0.62],
+      [0.36, 0.63],
+    ]
+  }
+  const belt = (Math.min(front.y, rear.y) - Math.max(front.r, rear.r) * 0.7) / height
+  const rocker = (Math.min(front.y, rear.y) - Math.max(front.r, rear.r) * 0.04) / height
+  const span = right - left
+  const inset = span * 0.08
+  const top = clamp01(belt)
+  const bottom = clamp01(Math.max(belt + 0.12, rocker))
+  return [
+    [clamp01(left + inset), top],
+    [clamp01(right - inset), clamp01(top + 0.012)],
+    [clamp01(right), bottom],
+    [clamp01(left), clamp01(bottom + 0.012)],
+  ]
+}
+
+function clamp01(value: number) {
+  return Math.min(0.98, Math.max(0.02, value))
 }
 
 async function logoCard(logo: Buffer, lines: string[]) {

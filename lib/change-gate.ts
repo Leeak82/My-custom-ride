@@ -1,6 +1,6 @@
 import type { Product, RenderOptions } from "@/lib/catalog"
 import type { EditMask } from "@/lib/mask"
-import { caliperMask, detectEditMask, groundMask, nightMask } from "@/lib/segment"
+import { detectEditMask, groundMask, lowerVehicleMask, nightMask, tintMask } from "@/lib/segment"
 
 /**
  * Live compositing passes `limit` only for calipers and underglow.
@@ -14,7 +14,11 @@ export async function editGate(
   options: RenderOptions = {},
 ): Promise<{ mask: EditMask; limit: Uint8Array | null }> {
   if (product.category === "calipers") {
-    const mask = await caliperMask(image, width, height)
+    const mask = await lowerVehicleMask(image, width, height)
+    return { mask, limit: mask.edit }
+  }
+  if (product.category === "tint") {
+    const mask = await tintMask(image, width, height, Boolean(options.visor))
     return { mask, limit: mask.edit }
   }
   if (product.category === "underglow") {

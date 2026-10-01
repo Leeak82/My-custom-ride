@@ -29,6 +29,9 @@ export function SiteHeader() {
               {label}
             </Link>
           ))}
+          <Link href="/account" className="inline-flex min-h-11 items-center px-2 text-[var(--muted-ink)] underline-offset-4 hover:text-[var(--ink)] hover:underline">
+            Sign in
+          </Link>
           <Link
             href="/studio"
             className="ml-2 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-primary-foreground shadow-[0_0_24px_-8px_#c6ff00]"
@@ -36,17 +39,21 @@ export function SiteHeader() {
             Open studio
           </Link>
         </nav>
-        <Link href="/studio" className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm text-primary-foreground md:hidden">
-          Studio
-        </Link>
+        <details className="relative md:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-full border border-[var(--line)] px-4 text-sm text-[var(--ink)] [&::-webkit-details-marker]:hidden">
+            Menu
+          </summary>
+          <nav className="absolute right-0 z-50 mt-2 grid min-w-52 rounded-2xl border border-[var(--line)] bg-card p-2 shadow-lg" aria-label="Sections">
+            {LINKS.map(([label, href]) => (
+              <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">
+                {label}
+              </Link>
+            ))}
+            <Link href="/referrals" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Referrals</Link>
+            <Link href="/account" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Sign in</Link>
+          </nav>
+        </details>
       </div>
-      <nav className="flex gap-1 overflow-x-auto px-3 pb-2 text-sm md:hidden" aria-label="Sections">
-        {LINKS.filter(([, href]) => href !== "/studio").map(([label, href]) => (
-          <Link key={href} href={href} className="inline-flex min-h-11 shrink-0 items-center px-2 text-[var(--muted-ink)]">
-            {label}
-          </Link>
-        ))}
-      </nav>
     </header>
   )
 }
@@ -57,7 +64,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-[var(--muted-ink)] sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Wordmark size="sm" />
-          <p className="mt-3 max-w-md">Previews parts on your photo. It does not check fitment, and it does not replace the car.</p>
+          <p className="mt-3 max-w-md">Previews show a part on your photo. Fitment badges, when they appear, are estimates: Fits, Check with shop, or Won&apos;t fit. A preview is not a guarantee, and it does not replace the car.</p>
         </div>
         <div className="flex flex-wrap gap-1">
           <Link href="/referrals" className="inline-flex min-h-11 items-center px-2 underline-offset-4 hover:text-[var(--ink)] hover:underline">Referrals</Link>

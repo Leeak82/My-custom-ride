@@ -1,0 +1,111 @@
+import { ensureReady } from "@/lib/bootstrap"
+import { prisma } from "@/lib/db"
+import { sendResend } from "@/lib/mail"
+
+const AUSTIN_ZIP = /^787\d{2}$/
+
+const CATEGORY_TAGS: Record<string, string[]> = {
+  wheels: ["wheels"],
+  mwheels: ["wheels"],
+  wrap: ["wrap"],
+  paint: ["wrap"],
+  decal: ["wrap"],
+  fleet: ["wrap"],
+  tint: ["tint"],
+}
+
+export type LeadRoute = {
+  shopSlug: string | null
+  emailed: boolean
+  notice: string
+}
+
+export async function routeLead(input: {
+  shopSlug?: string | null
+  category: string
+  zip: string
+  name: string
+  email: string
+  phone: string
+  car: string
+  summary: string
+}): Promise<LeadRoute> {
+  await ensureReady()
+  if (input.shopSlug) {
+    const shop = await prisma.shop.findFirst({ where: { slug: input.shopSlug, active: true } })
+    if (!shop) {
+      return {
+        shopSlug: null,
+        emailed: false,
+        notice: "That shop is not active. The request is saved, and it was not emailed.",
+      }
+    }
+    const emailed = await emailShop(shop.notifyEmail, shop.name, input)
+    return {
+      shopSlug: shop.slug,
+      emailed,
+      notice: emailed
+        ? `Sent to ${shop.name}.`
+        : `Saved for ${shop.name}. Email is not configured, so the shop was not notified.`,
+    }
+  }
+
+  const shops = await prisma.shop.findMany({ where: { active: true } })
+  const matches = shops.filter(
+    (shop) => shopCovers(shop.categories, input.category) && shopServesZip(shop.city, input.zip),
+  )
+  if (!matches.length) {
+    return {
+      shopSlug: null,
+      emailed: false,
+      notice: "No partner shop is in your area yet. The request is saved, and it was not sent to a shop.",
+    }
+  }
+  let emailed = false
+  for (const shop of matches) {
+    if (await emailShop(shop.notifyEmail, shop.name, input)) emailed = true
+  }
+  const names = matches.map((shop) => shop.name).join(", ")
+  return {
+    shopSlug: matches[0].slug,
+    emailed,
+    notice: emailed
+      ? `Sent to ${names}.`
+      : `A partner shop is in range (${names}), but email is not configured, so they were not notified. The request is saved.`,
+  }
+}
+
+function shopCovers(categories: string, renderCategory: string) {
+  const tags = categories.split(",").map((item) => item.trim()).filter(Boolean)
+  const wanted = CATEGORY_TAGS[renderCategory]
+  if (!wanted) return false
+  return wanted.some((tag) => tags.includes(tag))
+}
+
+function shopServesZip(city: string, zip: string) {
+  if (/austin/i.test(city) && AUSTIN_ZIP.test(zip.slice(0, 5))) return true
+  return false
+}
+
+async function emailShop(
+  to: string,
+  shopName: string,
+  input: { name: string; email: string; phone: string; car: string; zip: string; summary: string },
+) {
+  if (!to) return false
+  const result = await sendResend({
+    to,
+    subject: `Quote request for ${shopName}`,
+    text: [
+      `${input.name} asked ${shopName} about a My Custom Ride preview.`,
+      `Car: ${input.car}`,
+      `ZIP: ${input.zip}`,
+      input.email ? `Email: ${input.email}` : "",
+      input.phone ? `Phone: ${input.phone}` : "",
+      `Parts: ${input.summary}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  })
+  return result === "email"
+}

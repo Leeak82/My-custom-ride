@@ -86,7 +86,7 @@ export async function findShops(input: { zip?: string | null; kind?: string | nu
 function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip: string) {
   if (kind === "motorcycle") {
     if (situation === "no-key") {
-      return "No partner shop is tagged as a motorcycle dealer or custom shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+      return "No partner shop is tagged as a motorcycle dealer or custom shop. Nearby search is off, so none are searched. No businesses are invented."
     }
     if (situation === "bad-zip") {
       return "Add a 5-digit ZIP to search for a motorcycle dealer and a motorcycle custom shop. No partner motorcycle shop is seeded."
@@ -95,7 +95,7 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
   }
   if (kind === "upholstery") {
     if (situation === "no-key") {
-      return "No partner shop is tagged as an upholstery shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+      return "No partner shop is tagged as an upholstery shop. Nearby search is off, so none are searched. No businesses are invented."
     }
     if (situation === "bad-zip") {
       return "Add a 5-digit ZIP to search for an auto upholstery shop. No partner upholstery shop is seeded."
@@ -104,7 +104,7 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
   }
   if (kind === "calipers") {
     if (situation === "no-key") {
-      return "No partner shop is tagged as a brake shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+      return "No partner shop is tagged as a brake shop. Nearby search is off, so none are searched. No businesses are invented."
     }
     if (situation === "bad-zip") {
       return "Add a 5-digit ZIP to search for a brake shop. No partner brake shop is seeded. No businesses are invented."
@@ -113,7 +113,7 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
   }
   if (kind === "underglow") {
     if (situation === "no-key") {
-      return "No partner shop is tagged for underglow. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+      return "No partner shop is tagged for underglow. Nearby search is off, so none are searched. No businesses are invented."
     }
     if (situation === "bad-zip") {
       return "Add a 5-digit ZIP to search for an underglow install. No partner underglow shop is seeded. No businesses are invented."
@@ -122,7 +122,7 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
   }
   if (kind === "audio") {
     if (situation === "no-key") {
-      return "No partner shop is tagged as a car audio shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+      return "No partner shop is tagged as a car audio shop. Nearby search is off, so none are searched. No businesses are invented."
     }
     if (situation === "bad-zip") {
       return "Add a 5-digit ZIP to search for a car audio shop. No partner car audio shop is seeded. No businesses are invented."
@@ -131,8 +131,8 @@ function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip:
   }
   if (situation === "no-key") {
     return zip
-      ? "GOOGLE_PLACES_API_KEY is not set, so this list is partner shops only. No other businesses are shown."
-      : "Partner shops only. Add a ZIP and GOOGLE_PLACES_API_KEY to search nearby shops."
+      ? "Nearby search is off, so this list is partner shops only. No other businesses are shown."
+      : "Partner shops only. Add a ZIP to search nearby shops."
   }
   if (situation === "bad-zip") {
     return "Add a 5-digit ZIP to search Google Places. Partner shops are listed without a location search."

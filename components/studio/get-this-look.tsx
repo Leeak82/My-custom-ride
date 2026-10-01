@@ -50,7 +50,7 @@ export function GetThisLook({
       return
     }
     setStatus("saved")
-    setMessage(shopName ? `${shopName} has the preview and your details.` : "Quote request saved.")
+    setMessage(body.notice || (shopName ? `${shopName} has the preview and your details.` : "Quote request saved."))
   }
 
   if (!render) {
@@ -64,9 +64,7 @@ export function GetThisLook({
         <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Get this look</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {render.demo
-            ? "Demo preview. Links are real search pages with placeholder affiliate IDs."
-            : "Affiliate links use the IDs in your environment. Prices on those sites are the live ones."}
+          Links open a search for this part. Prices on those sites are the live ones.
         </p>
       </div>
       <ul className="grid gap-2">
@@ -97,7 +95,6 @@ export function GetThisLook({
               onClick={() => trackClient("buy_link_clicked", { part: render.productId, retailer: link.retailer })}
             >
               <span>Search on {link.retailer}</span>
-              {link.placeholder ? <span className="text-xs text-muted-foreground">Placeholder ID</span> : null}
             </a>
           ))}
         </div>

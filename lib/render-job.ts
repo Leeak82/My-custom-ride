@@ -12,6 +12,7 @@ import {
 import { affiliateLinks } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
+import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
 import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
@@ -34,6 +35,14 @@ export class JobError extends Error {
   }
 }
 
+/** Device and signed-in session stay at 12 per 10 minutes. Shared wifi gets a looser IP cap. */
+export async function uploadRateLimited(input: { deviceId: string; userId: string | null; ip: string }) {
+  if (await hitRateLimit(`upload:device:${input.deviceId}`, 12, 10 * 60)) return "device" as const
+  if (input.userId && (await hitRateLimit(`upload:session:${input.userId}`, 12, 10 * 60))) return "session" as const
+  if (await hitRateLimit(`upload:ip:${input.ip}`, 60, 10 * 60)) return "ip" as const
+  return null
+}
+
 export async function saveUpload(input: {
   deviceId: string
   userId: string | null
@@ -44,7 +53,11 @@ export async function saveUpload(input: {
 }) {
   const meta = validateUploadMeta({ size: input.bytes.length, mime: input.mime })
   if (!meta.ok) throw new JobError(400, "bad_upload", meta.message)
-  if (await hitRateLimit(`upload:${input.ip}`, 12, 10 * 60)) {
+  const limited = await uploadRateLimited({ deviceId: input.deviceId, userId: input.userId, ip: input.ip })
+  if (limited === "device" || limited === "session") {
+    throw new JobError(429, "rate_limited", "Too many uploads from this device. Try again in a few minutes.")
+  }
+  if (limited === "ip") {
     throw new JobError(429, "rate_limited", "Too many uploads from this network. Try again in a few minutes.")
   }
   let normalized
@@ -159,12 +172,16 @@ export async function createRender(input: {
     demo: choice.demo,
   })
   if (charge.source === "none") {
+    const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null
+    const capped = Boolean(snap && snap.introRemaining > 0)
     throw new JobError(
       charge.code === "auth_required" ? 401 : 402,
       charge.code,
       charge.code === "auth_required"
         ? "Sign in to render. The first five renders include every feature, and the saved file is not watermarked."
-        : "Those five renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
+        : capped
+          ? "Today's free renders are full. A plan or a $4.99 top-up still works. Driver is $9.99 a month, Pro is $19.99, and Business is $49."
+          : "Those five renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
     )
   }
   const entitled = charge
@@ -298,6 +315,9 @@ export async function createRender(input: {
   } catch (error) {
     await refundCharge({ source: charge.source, deviceId: input.deviceId, userId: input.userId })
     if (error instanceof JobError) throw error
+    if (error instanceof NoVisibleChangeError) {
+      throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
+    }
     console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
   }

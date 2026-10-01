@@ -1,3 +1,4 @@
+import { assertBootConfig } from "@/lib/boot"
 import { prisma } from "@/lib/db"
 
 let pending: Promise<void> | null = null
@@ -11,9 +12,7 @@ export function ensureReady() {
 }
 
 async function seed() {
-  if (process.env.NODE_ENV === "production" && !process.env.SESSION_SECRET) {
-    console.warn(JSON.stringify({ event: "insecure_session_secret" }))
-  }
+  assertBootConfig()
   await prisma.shop.upsert({
     where: { slug: "northline" },
     update: {},

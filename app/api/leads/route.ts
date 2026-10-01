@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
+import { routeLead } from "@/lib/lead-route"
 import { validateLead, type LeadInput } from "@/lib/leads"
 import { prisma } from "@/lib/db"
 import { fail, withDevice } from "@/lib/respond"
@@ -28,6 +29,20 @@ export async function POST(request: Request) {
       { category: render.category, city: typeof raw.city === "string" ? raw.city : "" },
       actor.deviceId,
     )
+    const mods =
+      parsed.data.mods.length
+        ? parsed.data.mods
+        : [{ productId: render.productId, label: render.label, option: render.optionLabel }]
+    const routed = await routeLead({
+      shopSlug: parsed.data.shopSlug || render.shopSlug,
+      category: render.category,
+      zip: parsed.data.zip,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      phone: parsed.data.phone,
+      car: parsed.data.car,
+      summary: mods.map((mod) => [mod.label, mod.option].filter(Boolean).join(" ")).join("; "),
+    })
     const lead = await prisma.lead.create({
       data: {
         name: parsed.data.name,
@@ -36,16 +51,12 @@ export async function POST(request: Request) {
         zip: parsed.data.zip,
         car: parsed.data.car,
         renderId: render.id,
-        shopSlug: parsed.data.shopSlug || render.shopSlug,
-        modsJson: JSON.stringify(
-          parsed.data.mods.length
-            ? parsed.data.mods
-            : [{ productId: render.productId, label: render.label, option: render.optionLabel }],
-        ),
+        shopSlug: routed.shopSlug,
+        modsJson: JSON.stringify(mods),
       },
     })
     return withDevice(
-      NextResponse.json({ lead: { id: lead.id } }),
+      NextResponse.json({ lead: { id: lead.id }, notice: routed.notice }),
       actor.deviceId,
       actor.needsDeviceCookie,
     )

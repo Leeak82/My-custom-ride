@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { ChevronsLeftRight } from "lucide-react"
 
 export function BeforeAfter({
@@ -16,10 +16,6 @@ export function BeforeAfter({
 }) {
   const [value, setValue] = useState(50)
   const frame = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setValue(50)
-  }, [before, after])
 
   function setFromClientX(clientX: number) {
     const rect = frame.current?.getBoundingClientRect()

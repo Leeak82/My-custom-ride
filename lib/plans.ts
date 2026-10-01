@@ -73,7 +73,7 @@ export const TOPUP = {
   detail: "One-time top-up after the monthly allowance. It does not renew.",
 } as const
 
-/** B2B embed and lead inbox. Checkout uses STRIPE_SHOP_PRICE_ID when that price exists. */
+/** B2B embed and lead inbox. Checkout stays off until a shop price is configured. */
 export const SHOP_PLAN = {
   id: "shop",
   name: "Shop",

@@ -18,7 +18,7 @@ Date: 2026-10-01. Method: every `<img>`, `next/image`, and generated icon on a p
 | `public/samples/motorcycle-mt07.jpg` (1400×1108) | Studio tile; motorcycle stand-in except sportbikes | “Yamaha MT-07 stand-in” by Trougnouf, CC BY 4.0 | Mean absolute difference 2.09 versus Wikimedia `Yellow Yamaha MT-07 (side-view).jpg`. Same mean RGB 136,131,119. | Yes | Kept. Credit line now says the bike is yellow, which is the matched file. |
 | `public/samples/motorcycle-r1.jpg` (1400×840) | Studio tile for YZF-R, R1, Ninja, CBR, GSX-R, Panigale | “2008 YZF-R1 stand-in” by PekePON, CC BY-SA 3.0 and GFDL | Mean absolute difference 2.72 versus Wikimedia `YAMAHA YZF-R1 2008 right side.jpg` (same 5:3 frame). OCR on the fairing returned “AMAHA”. | Yes | Kept. |
 | `evals/photos/cabin.jpg` | Not referenced by any page. Tests forbid it as the public cabin sample. | None on a page | Older cabin JPEG, different file from the Golf photo (sha256 differs). | n/a | Left off the site. |
-| `evals/out/real/*/display.jpg`, `clean.jpg`, `raw.jpg` | Not referenced by any page. Jobs: Enkei RPF1 Gold 18×9.5, 3M 2080-G12, tint 20% 3M Ceramic IR, Coverking black, TE37 Bronze 18×9.5. | None on a page | Report says provider `demo`, model `stillframe-demo`. | Would not match a “real render” caption | Not published. Landing lists a TODO for each of those five parts. |
+| `evals/out/real/*/display.jpg`, `clean.jpg`, `raw.jpg` | Not referenced by any page. Jobs: Enkei RPF1 Gold 18×9.5, 3M 2080-G12, tint 20% 3M Ceramic IR, Coverking black, TE37 Bronze 18×9.5. | None on a page | Report says provider `demo`, model `stillframe-demo`. | Would not match a “real render” caption | Not published. The landing hero is a graphic, not these frames. |
 | `evals/out/demo/*.jpg` | Not on a page. `evals/out/report.json` is a demo A/B from 2026-09-30. | None | Demo provider. | n/a | Not published. |
 | `app/opengraph-image.tsx` (also `app/twitter-image.tsx`) | Open Graph and Twitter card, 1200×630 | Was “CAR-MODz”. Now the My Custom Ride lockup: chrome MC, lime R, and MY CUSTOM RIDE between magenta and cyan bars. | Typeset card. No photo. | Yes | Rebranded with the product. |
 | `app/icon.tsx` | Favicon | Letter C | Lime `#C6FF00` on asphalt `#0c0d0f`. No photo. | Yes | Unchanged. |
@@ -31,15 +31,9 @@ Date: 2026-10-01. Method: every `<img>`, `next/image`, and generated icon on a p
 
 The landing no longer shows `sedan.jpg` beside “The part changes.” That file is an unmodified stand-in, not a named part.
 
-In its place, a dashed TODO panel lists the live renders that would be allowed:
+In its place, the hero is a text and graphic panel. It does not list TODO lines and it does not show demo frames.
 
-- Enkei RPF1, Gold, 18×9.5
-- 3M 2080-G12 gloss black wrap
-- 20% VLT tint, 3M Ceramic IR
-- RAYS Volk Racing TE37, Bronze, 18×9.5
-- Coverking black seat covers
-
-Each line says the caption has to name that part on that photo. Demo frames from `evals/out/real` are not used.
+A live-provider before/after is still missing. Do not fill the hero with `evals/out/real` or `evals/out/demo`.
 
 ## Copy
 
@@ -52,7 +46,7 @@ Each line says the caption has to name that part on that photo. Demo frames from
 | Volk TE37, Enkei RPF1, 3M 2080-G12, Avery SW900-190-O, tint 5/20/35/50/70 | Landing and `/wheels`, `/wraps`, `/tint` | Those rows exist in `data/catalog.json`. Kept. |
 | Driver $9.99, Pro $19.99, Business $49, annual 10×, top-up $4.99/25, five intro renders | Pricing, JSON-LD, OG card | Matches `lib/plans.ts`. No shop monthly price is stated. Kept. |
 | Mask leak is sent back | Landing | `lib/qa.ts` rejects an identity leak and the prompt asks for a retry. Kept. |
-| Affiliate “Placeholder ID”, demo billing, demo preview | Studio, pricing, terms | Labeled as placeholders or demo. Kept. |
+| Affiliate search links, demo billing, demo preview | Studio, pricing, terms | Search links stay plain until a program id is set. Demo mode stays labeled. |
 | Phone field hint `555 010 0142`, ZIP, “Optional word” | Forms | Input hints, not stock results. Kept. |
 | “Placeholder for counsel. Not legal advice.” | `/privacy`, `/terms` | True warning that counsel has not signed the pages. Kept. |
 | Northline Tint & Wrap, Austin, `hello@northline.example` | `/shops`, seed | The page says it is a seeded shop. Kept. |
@@ -62,4 +56,4 @@ Each line says the caption has to name that part on that photo. Demo frames from
 
 ## Still open
 
-A live-provider before/after is still missing for the five parts in the landing TODO. Do not fill those slots with `evals/out/real` or `evals/out/demo`.
+A live-provider before/after is still missing for the landing hero. Do not fill it with `evals/out/real` or `evals/out/demo`.

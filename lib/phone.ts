@@ -21,7 +21,7 @@ export function twilioConfigured() {
 
 export function devPhoneCodesAllowed() {
   if (twilioConfigured()) return false
-  if (process.env.NODE_ENV === "production" && process.env.DEMO_PHONE_CODES !== "1") return false
+  if (process.env.NODE_ENV === "production") return false
   return true
 }
 

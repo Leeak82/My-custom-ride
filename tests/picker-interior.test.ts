@@ -301,4 +301,27 @@ describe("interior build assistant", () => {
     const suggestions = events.find((event) => event.type === "suggestions")
     expect(suggestions && suggestions.type === "suggestions" ? suggestions.suggestions : []).toHaveLength(4)
   })
+
+  it("keeps an exterior budget request out of the cabin build", async () => {
+    expect(isInteriorBuildRequest("aggressive JDM under $1500")).toBe(false)
+    const previous = process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_API_KEY
+    const events = []
+    for await (const event of runAssistant({
+      messages: [{ role: "user", content: "aggressive JDM under $1500" }],
+      kind: "exterior",
+    })) {
+      events.push(event)
+    }
+    for await (const event of runAssistant({
+      messages: [{ role: "user", content: "sporty red-accent interior under $800" }],
+      kind: "exterior",
+    })) {
+      events.push(event)
+    }
+    if (previous) process.env.OPENAI_API_KEY = previous
+    const text = events.filter((event) => event.type === "text").map((event) => (event.type === "text" ? event.delta : "")).join(" ")
+    expect(text).not.toContain("Listed floors add up to $425")
+    expect(text.toLowerCase()).not.toContain("steering wheel")
+  })
 })

@@ -93,9 +93,13 @@ export function buildEditPrompt(input: {
     )
   } else if (product.category === "tint") {
     lines.push(
-      `Tint only the glass to ${product.vlt}% VLT (${title}${options.film ? `, ${options.film}` : ""}).`,
+      `Tint only the side windows and the rear glass to ${product.vlt}% VLT (${title}${options.film ? `, ${options.film}` : ""}).`,
       `The glass should look like: ${product.visual}.`,
+      options.visor
+        ? "Also tint a narrow visor strip across the top of the windshield only. Leave the rest of the windshield clear."
+        : "Do not tint the windshield. Leave the windshield clear, including the view through it.",
       "Do not darken the paint, wheels, headlights, or sky. Lower VLT means darker glass.",
+      "Windshield tint is banned or limited to a small visor strip in many states, and side-window limits vary. This preview is not legal advice.",
     )
   } else if (product.category === "bodykit") {
     lines.push(
@@ -200,6 +204,13 @@ export function buildEditPrompt(input: {
     )
   }
 
+  if (product.region === "seats") {
+    lines.push(
+      "Cover the entire seat surface on both front seats. Replace the center inserts, the plaid or patterned cloth, the bolsters, and both cushion tops so the original fabric does not show through on the driver cushion or the passenger cushion.",
+      "Do not leave a band of the original seat cloth. Do not change the dashboard, the center console, or the glass.",
+    )
+  }
+
   if (input.logoReference) {
     lines.push(
       "A logo file is attached as a placement reference only. Do not redraw the logo or any company text.",
@@ -279,10 +290,10 @@ function underglowLines(product: Product, options: RenderOptions, title: string)
   return [
     `Add underglow in color ${hex}: ${title}.`,
     strength,
-    "Render a realistic glow under the car and the colored reflection of that glow on the ground. The light falls off across the pavement.",
+    "Render a realistic glow under the car and the colored reflection of that glow on the pavement directly beneath the rockers. Keep the glow off the grass, the wheels, and the paint.",
     "Do not recolor the paint, wheels, rotors, glass, lamps, badges, or the license plate.",
     options.night
-      ? "Night mode: darken the scene to dusk. Keep the car identical, including paint, wheels, glass, badges, and the plate. Only the surroundings and the ground glow may change."
+      ? "Night mode: set a balanced dusk exposure, not a black frame. Keep the car identical, including paint, wheels, glass, badges, and the plate. Only the surroundings and the ground glow may change."
       : "Keep the existing daylight on the car and the sky. Do not turn the photo into night.",
     "Underglow laws vary by state. This preview is not legal advice.",
     product.visual,

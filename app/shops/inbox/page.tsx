@@ -19,7 +19,7 @@ export default async function InboxPage({
       <main id="content" className="mx-auto max-w-6xl px-4 py-12">
         <h1 className="text-5xl">Lead inbox</h1>
         {!allowed ? (
-          <p className="mt-4">Set SHOP_INBOX_KEY and open this page with ?key=.</p>
+          <p className="mt-4">This inbox is locked. Open it with the private key from your shop setup.</p>
         ) : (
           <Inbox />
         )}

@@ -10,10 +10,12 @@ type Line = { role: "user" | "assistant"; content: string }
 export function AssistantPanel({
   vehicle,
   zip,
+  kind,
   onApply,
 }: {
   vehicle: VehicleQuery | null
   zip: string
+  kind: "exterior" | "interior"
   onApply: (productId: string) => void
 }) {
   const [lines, setLines] = useState<Line[]>([])
@@ -38,7 +40,7 @@ export function AssistantPanel({
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next, vehicle, zip }),
+        body: JSON.stringify({ messages: next, vehicle, zip, kind }),
       })
       if (!response.ok || !response.body) throw new Error("The assistant did not answer.")
       const reader = response.body.getReader()
@@ -121,7 +123,7 @@ export function AssistantPanel({
         }}
       >
         <input
-          className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm"
+          className="h-11 w-0 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Aggressive JDM, under $1500"

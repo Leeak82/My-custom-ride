@@ -89,6 +89,7 @@ export type RenderOptions = {
   logoId?: string
   intensity?: "low" | "medium" | "high"
   night?: boolean
+  visor?: boolean
 }
 
 export const catalog = catalogJson as Catalog
@@ -278,7 +279,7 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
   if (product.category === "tint") {
     const film =
       input.film && product.films?.includes(input.film) ? input.film : product.films?.[0]
-    return film ? { film } : {}
+    return { ...(film ? { film } : {}), ...(input.visor ? { visor: true } : {}) }
   }
   if (product.category === "calipers") {
     const custom = product.id === "caliper-custom"
@@ -345,6 +346,7 @@ export function optionLabel(product: Product, options: RenderOptions) {
   if (options.company) parts.push(options.company)
   if (options.size) parts.push(options.size)
   if (options.film) parts.push(options.film)
+  if (options.visor) parts.push("visor strip")
   if (typeof product.vlt === "number") parts.push(`${product.vlt}% VLT`)
   if (typeof product.inches === "number") {
     const sign = product.inches > 0 ? "+" : ""

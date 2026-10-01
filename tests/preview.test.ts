@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { buildEditPrompt } from "@/lib/prompt"
 import { getProduct, productMatchesVehicle } from "@/lib/catalog"
 import { proofPdf } from "@/lib/proof-pdf"
-import { rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
+import { doorPanelQuad, rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
 import { prisma } from "@/lib/db"
 import { createRender, saveUpload, JobError } from "@/lib/render-job"
 import { grantDemoPlan } from "@/lib/billing"
@@ -67,10 +67,15 @@ describe("paint, decals, and fleet proofs", () => {
     const before = await sharp(base).raw().toBuffer()
     const after = await sharp(stamped).raw().toBuffer()
     expect(Math.abs(before[0] - after[0])).toBeLessThan(8)
+    const quad = await doorPanelQuad(base, 400, 300)
+    const minX = Math.round(Math.min(...quad.map((point) => point[0])) * 400)
+    const maxX = Math.round(Math.max(...quad.map((point) => point[0])) * 400)
+    const minY = Math.round(Math.min(...quad.map((point) => point[1])) * 300)
+    const maxY = Math.round(Math.max(...quad.map((point) => point[1])) * 300)
     let changed = 0
     const width = 400
-    for (let y = 110; y < 170; y++) {
-      for (let x = 100; x < 180; x++) {
+    for (let y = minY; y < maxY; y++) {
+      for (let x = minX; x < maxX; x++) {
         const i = (y * width + x) * 3
         if (before[i] !== after[i]) changed += 1
       }
@@ -142,11 +147,13 @@ describe("paint, decals, and fleet proofs", () => {
     const original = await sharp(upload.path).resize(clean.info.width, clean.info.height, { fit: "fill" }).raw().toBuffer()
     expect(Math.abs(original[0] - clean.data[0])).toBeLessThan(12)
     const width = clean.info.width
+    const height = clean.info.height
+    const quad = await doorPanelQuad(fs.readFileSync(upload.path), width, height)
+    const x0 = Math.round(Math.min(...quad.map((point) => point[0])) * width)
+    const x1 = Math.round(Math.max(...quad.map((point) => point[0])) * width)
+    const y0 = Math.round(Math.min(...quad.map((point) => point[1])) * height)
+    const y1 = Math.round(Math.max(...quad.map((point) => point[1])) * height)
     let changed = 0
-    const x0 = Math.round(width * 0.24)
-    const x1 = Math.round(width * 0.48)
-    const y0 = Math.round(clean.info.height * 0.38)
-    const y1 = Math.round(clean.info.height * 0.58)
     for (let y = y0; y < y1; y += 2) {
       for (let x = x0; x < x1; x += 2) {
         const i = (y * width + x) * clean.info.channels

@@ -51,7 +51,7 @@ export async function lookupFitment(input: VehicleFitmentInput): Promise<Fitment
       return empty(`Wheel-Size request failed and this vehicle is not in the local list.`)
     }
   }
-  return lookupLocalFitment(input) ?? empty("No fitment record for this vehicle. Set WHEEL_SIZE_API_KEY for a live lookup.")
+  return lookupLocalFitment(input) ?? empty("No fitment record for this vehicle. A live lookup is not available right now.")
 }
 
 function empty(note: string): FitmentSpec {

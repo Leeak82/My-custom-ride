@@ -1,7 +1,7 @@
 import sharp from "sharp"
 import type { Product, RenderOptions } from "@/lib/catalog"
 import { locateTires } from "@/lib/locate"
-import { caliperRegions } from "@/lib/segment"
+import { caliperRegions, tintMask } from "@/lib/segment"
 
 const BIKE_BANDS: Record<string, { hex: string; y: number; h: number }> = {
   exhaust: { hex: "#2c2c2c", y: 0.55, h: 0.32 },
@@ -30,7 +30,7 @@ export async function demoEdit(
   if (product.category === "decal") return drawDecal(image, product, options, width, height)
   if (product.category === "fleet") return colorizeBand(image, "#d9d4c8", 0.3, 0.4, 0.12)
   if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
-  if (product.category === "tint") return darken(image, brightnessForVlt(product.vlt ?? 35))
+  if (product.category === "tint") return demoTint(image, product, options, width, height)
   if (product.category === "wheels" || product.category === "mwheels") {
     return drawWheels(image, width, height, options.finish || "Silver", product.visual)
   }
@@ -77,6 +77,23 @@ async function colorizeBand(image: Buffer, hex: string, y0: number, heightRatio:
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
     .jpeg({ quality: 88 })
     .toBuffer()
+}
+
+async function demoTint(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
+  const mask = await tintMask(image, width, height, Boolean(options.visor))
+  const factor = brightnessForVlt(product.vlt ?? 35)
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const index = y * info.width + x
+      if (mask.edit[Math.min(mask.edit.length - 1, index)] < 128) continue
+      const pixel = index * 4
+      data[pixel] = Math.round(data[pixel] * factor)
+      data[pixel + 1] = Math.round(data[pixel + 1] * factor)
+      data[pixel + 2] = Math.round(data[pixel + 2] * factor)
+    }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).jpeg({ quality: 88 }).toBuffer()
 }
 
 async function darken(image: Buffer, factor: number) {
@@ -314,10 +331,18 @@ async function demoCalipers(image: Buffer, product: Product, options: RenderOpti
 }
 
 async function demoUnderglow(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
-  const base = options.night ? await darken(image, 0.58) : image
+  const spots = await locateTires(image, width, height)
+  const base = options.night ? await darken(image, 0.82) : image
   const hex = options.hex || product.hex || "#7C3AED"
   const amount = options.intensity === "high" ? 0.72 : options.intensity === "low" ? 0.28 : 0.48
-  const glow = `<ellipse cx="${(width * 0.5).toFixed(1)}" cy="${(height * 0.9).toFixed(1)}" rx="${(width * 0.42).toFixed(1)}" ry="${(height * 0.14).toFixed(1)}" fill="${hex}" opacity="${amount}" />`
+  const contact = Math.max(...spots.map((spot) => spot.y + spot.r * 0.92))
+  const cy = Math.min(height * 0.97, contact - height * 0.01)
+  const left = Math.min(...spots.map((spot) => spot.x + spot.r))
+  const right = Math.max(...spots.map((spot) => spot.x - spot.r))
+  const cx = (left + right) / 2
+  const rx = Math.max(width * 0.08, Math.abs(right - left) * 0.42)
+  const ry = Math.max(6, height * 0.035)
+  const glow = `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${hex}" opacity="${amount}" />`
   return overlaySvg(base, width, height, glow)
 }
 

@@ -8,7 +8,7 @@ const PART_HINT: Record<string, string> = {
   glass: "the side and rear glass only. Do not include the open-door cabin, the paint, the lights, or the sky.",
   wrap: "the painted exterior panels only. Exclude wheels, glass, lights, badges, the license plate, the open-door cabin, and the background.",
   stance: "the whole vehicle silhouette, including the wheels. Exclude the background.",
-  seats: "the seat upholstery only. Exclude the dashboard, the steering wheel, and the view through the glass.",
+  seats: "both front seat cushions, bolsters, and center inserts. Exclude the dashboard, the center console, the steering wheel, and the glass.",
   steering: "the steering wheel only.",
   ambient: "the interior trim that would catch ambient light. Exclude the view through the glass.",
   bodykit: "the bumpers, side skirts, and fender flares only. Exclude glass, wheels, and the background.",
@@ -249,6 +249,28 @@ export async function caliperRegions(image: Buffer, width: number, height: numbe
   })
 }
 
+/** Lower body and wheels, down to the tire contact. Not the grass past the contact patch. */
+export async function lowerVehicleMask(image: Buffer, width: number, height: number) {
+  const spots = await locateTires(image, width, height)
+  const wheels = await wheelMask(image, width, height)
+  const body = await detectEditMask(image, width, height, "wrap")
+  const contact = Math.max(...spots.map((spot) => spot.y + spot.r * 0.92))
+  const top = Math.min(...spots.map((spot) => spot.y - spot.r * 1.35))
+  const left = Math.min(...spots.map((spot) => spot.x - spot.r * 0.15))
+  const right = Math.max(...spots.map((spot) => spot.x + spot.r * 0.15))
+  const edit = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    if (y < top || y > contact) continue
+    for (let x = 0; x < width; x++) {
+      if (x < left || x > right) continue
+      const index = y * width + x
+      if (wheels.edit[index] >= 128 || body.edit[index] >= 128) edit[index] = 255
+    }
+  }
+  if (coverage(edit) < 0.004) return wheels
+  return { width, height, edit }
+}
+
 /** Small pockets behind the spokes. Not the rim, the tire, or the rotor disc. */
 export async function caliperMask(image: Buffer, width: number, height: number) {
   return rasterRegions(width, height, await caliperRegions(image, width, height))
@@ -265,22 +287,101 @@ export async function groundMask(image: Buffer, width: number, height: number) {
   const body = await detectEditMask(image, width, height, "wrap")
   const left = Math.min(...spots.map((spot) => spot.x - spot.r * 1.6))
   const right = Math.max(...spots.map((spot) => spot.x + spot.r * 1.6))
-  const top = Math.min(...spots.map((spot) => spot.y + spot.r * 0.05))
-  const bottom = Math.min(height, Math.max(...spots.map((spot) => spot.y + spot.r * 2.2)) + height * 0.02)
+  const top = Math.min(...spots.map((spot) => spot.y + spot.r * 0.2))
+  const contact = Math.max(...spots.map((spot) => spot.y + spot.r * 0.98))
+  const bottom = Math.min(height - 1, contact + Math.round(height * 0.03))
   const band = rasterRegions(width, height, [
     {
       type: "band",
       x: Math.max(0, left / width),
       y: Math.max(0, top / height),
       w: Math.min(1, Math.max(0.05, (right - left) / width)),
-      h: Math.max(0.05, (bottom - top) / height),
+      h: Math.max(0.02, (bottom - top) / height),
     },
   ])
+  const rgb = await sharp(image).resize(width, height, { fit: "fill" }).removeAlpha().raw().toBuffer()
   const edit = new Uint8Array(band.edit)
-  for (let i = 0; i < edit.length; i++) {
-    if (wheels.edit[i] >= 128 || body.edit[i] >= 128) edit[i] = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      if (y > contact) {
+        edit[index] = 0
+        continue
+      }
+      if (wheels.edit[index] >= 128 || body.edit[index] >= 128) {
+        edit[index] = 0
+        continue
+      }
+      const pixel = index * 3
+      const r = rgb[pixel]
+      const g = rgb[pixel + 1]
+      const b = rgb[pixel + 2]
+      if (g > r + 12 && g > b + 8 && g > 36) edit[index] = 0
+    }
   }
   return { width, height, edit }
+}
+
+/**
+ * Side and rear glass. The windshield stays clear except an optional visor strip.
+ * The taller glass cap outside the wheel arches is treated as the windshield.
+ */
+export async function tintMask(image: Buffer, width: number, height: number, visor: boolean) {
+  const glass = await detectEditMask(image, width, height, "glass")
+  const spots = [...(await locateTires(image, width, height))].sort((a, b) => a.x - b.x)
+  const front = spots[0]
+  const rear = spots[spots.length - 1]
+  const cabinLeft = front.x + front.r * 0.55
+  const cabinRight = rear.x - rear.r * 0.55
+  let leftTop = height
+  let rightTop = height
+  let leftCount = 0
+  let rightCount = 0
+  let glassTop = height
+  let glassBottom = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (glass.edit[y * width + x] < 128) continue
+      if (y < glassTop) glassTop = y
+      if (y > glassBottom) glassBottom = y
+      if (x < cabinLeft) {
+        leftCount += 1
+        if (y < leftTop) leftTop = y
+      } else if (x > cabinRight) {
+        rightCount += 1
+        if (y < rightTop) rightTop = y
+      }
+    }
+  }
+  const windshieldLeft = leftTop < rightTop - height * 0.02 || (leftCount > rightCount * 1.4 && leftTop <= rightTop)
+  const visorBottom = glassTop + Math.max(2, Math.round(Math.max(1, glassBottom - glassTop) * 0.12))
+  const edit = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      if (glass.edit[index] < 128) continue
+      const endCap = x < cabinLeft || x > cabinRight
+      const windshield = endCap && (windshieldLeft ? x < cabinLeft : x > cabinRight)
+      if (!windshield) {
+        edit[index] = 255
+        continue
+      }
+      if (visor && y <= visorBottom) edit[index] = 255
+    }
+  }
+  if (coverage(edit) >= 0.003) return { width, height, edit }
+  const top = Math.min(...spots.map((spot) => spot.y - spot.r * 1.7))
+  const bottom = Math.min(...spots.map((spot) => spot.y - spot.r * 0.25))
+  const fallback = rasterRegions(width, height, [
+    {
+      type: "band",
+      x: Math.max(0, cabinLeft / width),
+      y: Math.max(0, top / height),
+      w: Math.min(1, Math.max(0.05, (cabinRight - cabinLeft) / width)),
+      h: Math.max(0.04, (bottom - top) / height),
+    },
+  ])
+  return fallback
 }
 
 /**
@@ -505,6 +606,9 @@ async function interiorMask(
       if (regionKey === "ambient") {
         const edge = ny > 0.28 && (ny < 0.42 || ny > 0.78 || x < gw * 0.12 || x > gw * 0.88)
         if (edge) seats[index] = 255
+      } else if (regionKey === "seats") {
+        const side = x < gw * 0.46 || x > gw * 0.54
+        if (side && ny > 0.18 && ny < 0.94) seats[index] = 255
       } else if (ny > 0.38) {
         seats[index] = 255
       }

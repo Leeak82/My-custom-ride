@@ -32,6 +32,7 @@ export async function POST(request: Request) {
           messages,
           vehicle: (body.vehicle ?? null) as VehicleQuery | null,
           zip: body.zip,
+          kind: body.kind,
         })) send(event)
         send({ type: "done" })
       } catch (error) {

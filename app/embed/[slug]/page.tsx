@@ -9,9 +9,10 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
   const shop = await getShop(slug)
   if (!shop) notFound()
   return (
-    <StudioApp
-      embed
-      shop={{
+    <main id="content">
+      <StudioApp
+        embed
+        shop={{
         slug: shop.slug,
         name: shop.name,
         accent: shop.accent,
@@ -19,5 +20,6 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
         categories: shop.categories.split(","),
       }}
     />
+    </main>
   )
 }

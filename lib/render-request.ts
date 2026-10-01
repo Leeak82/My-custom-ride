@@ -27,4 +27,5 @@ export const assistantRequestSchema = z.object({
     .optional(),
   vehicle: z.unknown().nullable().optional(),
   zip: z.string().max(16).nullable().optional(),
+  kind: z.enum(["exterior", "interior"]).nullable().optional(),
 })

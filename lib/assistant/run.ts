@@ -76,26 +76,28 @@ export async function* runAssistant(input: {
   messages: ChatMessage[]
   vehicle?: VehicleQuery | null
   zip?: string | null
+  kind?: "exterior" | "interior" | null
 }): AsyncGenerator<AssistantEvent> {
   const history = input.messages.filter((message) => message.content.trim()).slice(-8)
   if (!process.env.OPENAI_API_KEY) {
-    yield* localAssistant(history, input.vehicle, input.zip)
+    yield* localAssistant(history, input.vehicle, input.zip, input.kind)
     return
   }
-  yield* openaiAssistant(history, input.vehicle, input.zip)
+  yield* openaiAssistant(history, input.vehicle, input.zip, input.kind)
 }
 
 async function* localAssistant(
   messages: ChatMessage[],
   vehicle?: VehicleQuery | null,
   zip?: string | null,
+  kind?: "exterior" | "interior" | null,
 ): AsyncGenerator<AssistantEvent> {
   yield { type: "meta", source: "local", model: null }
   logCostEvent("assistant_cost", { source: "local", model: null, usd: 0, note: "local catalog, no provider call" })
   const last = messages.filter((message) => message.role === "user").at(-1)?.content ?? ""
   const budget = Number(last.match(/\$\s?([0-9,]+)/)?.[1]?.replace(/,/g, ""))
   const text = last.toLowerCase()
-  if (isInteriorBuildRequest(last) && Number.isFinite(budget) && budget > 0) {
+  if (kind !== "exterior" && isInteriorBuildRequest(last) && Number.isFinite(budget) && budget > 0) {
     const build = planInteriorBuild({ query: last, budgetUsd: budget, vehicle })
     const shops = await suggestShops({ zip, kind: "interior" })
     const lines = [
@@ -151,6 +153,7 @@ async function* openaiAssistant(
   messages: ChatMessage[],
   vehicle?: VehicleQuery | null,
   zip?: string | null,
+  kind?: "exterior" | "interior" | null,
 ): AsyncGenerator<AssistantEvent> {
   const model = process.env.OPENAI_ASSISTANT_MODEL || "gpt-4.1-mini"
   yield { type: "meta", source: "openai", model }
@@ -159,8 +162,10 @@ async function* openaiAssistant(
     "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
     "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
     "Do not invent caliper or underglow prices. G2's standard Gold is not Brembo gold. A screen hex is not a G2 custom kit. Underglow laws vary by state.",
-    "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
-    "When the user wants an interior or cabin build under a budget, call plan_interior_build. Recommend one listed part from each of steering wheel, shift knob, seats, and lighting when their published floors fit. Show every line and the total of those floors. Do not stop at seat covers.",
+    "If fitment source is estimated, say estimated. If shops source is partners, say nearby search is not available and only partner shops are listed.",
+    kind === "exterior"
+      ? "The studio is in exterior mode. Do not call plan_interior_build. Search wheels, wraps, tint, stance, and other exterior parts. A request such as aggressive JDM is an exterior build."
+      : "When the user wants an interior or cabin build under a budget, call plan_interior_build. Recommend one listed part from each of steering wheel, shift knob, seats, and lighting when their published floors fit. Show every line and the total of those floors. Do not stop at seat covers.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",
     vehicle?.make ? `Confirmed vehicle: ${[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ")}${vehicle.class === "motorcycle" ? " (motorcycle, same plan as a car, no extra fee)" : ""}${vehicle.listed === false ? " (typed in, not from NHTSA; do not claim fitment badges or model-specific parts)" : ""}.` : "No vehicle is confirmed yet.",
@@ -198,7 +203,7 @@ async function* openaiAssistant(
     }
     convo.push({ role: "assistant", content: turn.text || null, tool_calls: turn.calls })
     for (const call of turn.calls) {
-      const result = await runTool(call.function.name, parseArgs(call.function.arguments), vehicle, zip, suggestions)
+      const result = await runTool(call.function.name, parseArgs(call.function.arguments), vehicle, zip, suggestions, kind)
       convo.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) })
     }
     if (suggestions.length) yield { type: "suggestions", suggestions }
@@ -276,6 +281,7 @@ async function runTool(
   vehicle: VehicleQuery | null | undefined,
   zip: string | null | undefined,
   suggestions: Suggestion[],
+  kind?: "exterior" | "interior" | null,
 ) {
   if (name === "search_catalog") {
     const found = await searchCatalog({
@@ -297,6 +303,9 @@ async function runTool(
     })
   }
   if (name === "plan_interior_build") {
+    if (kind === "exterior") {
+      return { error: "The studio is in exterior mode, so this stays an exterior build." }
+    }
     const budgetUsd = typeof args.budgetUsd === "number" ? args.budgetUsd : 0
     const build = planInteriorBuild({
       query: typeof args.query === "string" ? args.query : "",

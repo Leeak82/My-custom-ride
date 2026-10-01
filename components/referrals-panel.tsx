@@ -31,6 +31,7 @@ export function ReferralsPanel() {
   const [code, setCode] = useState("")
   const [devCode, setDevCode] = useState("")
   const [sent, setSent] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   async function refresh() {
     const response = await fetch("/api/referrals")
@@ -49,7 +50,29 @@ export function ReferralsPanel() {
   }
 
   useEffect(() => {
-    void refresh().finally(() => setLoading(false))
+    let cancel = false
+    void fetch("/api/referrals")
+      .then((response) => response.json().then((body) => ({ response, body })))
+      .then(({ response, body }) => {
+        if (cancel) return
+        if (response.status === 401 || body.signedOut) {
+          setSignedOut(true)
+          setSummary(null)
+          return
+        }
+        if (!response.ok) {
+          setNote(body.error?.message || "Could not load referrals.")
+          return
+        }
+        setSignedOut(false)
+        setSummary(body)
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false)
+      })
+    return () => {
+      cancel = true
+    }
   }, [])
 
   async function share() {
@@ -75,6 +98,8 @@ export function ReferralsPanel() {
     await navigator.clipboard.writeText(summary.link)
     trackClient("referral_sent", { channel: "copy" })
     setNote("Link copied.")
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
   }
 
   async function sendCode(event: React.FormEvent) {
@@ -146,7 +171,7 @@ export function ReferralsPanel() {
         <p className="mt-2 break-all text-sm">{summary.link}</p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <Button type="button" className="h-11" onClick={() => void share()}>Share</Button>
-          <Button type="button" variant="outline" className="h-11" onClick={() => void copyLink()}>Copy link</Button>
+          <Button type="button" variant="outline" className="h-11" onClick={() => void copyLink()}>{copied ? "Copied!" : "Copy link"}</Button>
           <a href={smsHref} className="inline-flex h-11 items-center justify-center rounded-lg border px-4" onClick={() => trackClient("referral_sent", { channel: "sms" })}>Text the link</a>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { assessQa, LEAK_OUTSIDE, measureDrift, type Drift } from "@/lib/qa"
 import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
+import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
 import { STANDARD_EDGE } from "@/lib/plans"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
@@ -125,6 +126,9 @@ export async function runEditPipeline(input: {
       placement: input.logo.placement,
       lines: input.logo.lines,
     })
+  }
+  if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
+    throw new NoVisibleChangeError()
   }
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
   const passed = acceptEditQa(lastDrift, input.product.category).ok || demo

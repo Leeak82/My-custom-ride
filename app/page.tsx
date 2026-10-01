@@ -4,14 +4,6 @@ import { Reveal } from "@/components/marketing/reveal"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 import { productsIn } from "@/lib/catalog"
 
-const EXAMPLE_TODOS = [
-  "Enkei RPF1, finish Gold, size 18x9.5, on the photo the caption names.",
-  "3M 2080-G12 gloss black wrap, on the photo the caption names.",
-  "20% VLT tint with 3M Ceramic IR film, on the glass in the photo the caption names.",
-  "RAYS Volk Racing TE37, finish Bronze, size 18x9.5, on the photo the caption names.",
-  "Coverking black seat covers, on the cabin photo the caption names.",
-]
-
 export default function HomePage() {
   const wheels = productsIn("wheels").slice(0, 4)
   return (
@@ -36,17 +28,19 @@ export default function HomePage() {
               </Link>
             </div>
           </Reveal>
-          <aside className="spray relative rounded-[1.7rem] border border-dashed border-[#C6FF00]/50 bg-card p-6">
-            <p className="sticker">TODO</p>
-            <h2 className="mt-4 text-3xl">No example render on this page</h2>
+          <aside className="relative overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-6">
+            <div className="pointer-events-none absolute inset-x-8 top-16 h-24 rounded-full bg-[#C6FF00]/10 blur-2xl" />
+            <div className="relative mx-auto mt-2 h-40 w-full max-w-sm">
+              <div className="absolute inset-x-6 top-6 h-16 rounded-t-[2rem] border border-[#22E6FF]/50 bg-[#121418]" />
+              <div className="absolute inset-x-0 top-16 h-14 rounded-3xl border border-[#FF2BD6]/40 bg-[#181b20]" />
+              <div className="absolute bottom-2 left-6 size-14 rounded-full border-4 border-[#C6FF00] bg-[#0c0d0f]" />
+              <div className="absolute right-6 bottom-2 size-14 rounded-full border-4 border-[#C6FF00] bg-[#0c0d0f]" />
+            </div>
+            <p className="sticker mt-4">Your photo</p>
+            <h2 className="mt-4 text-3xl">The part you pick is the only thing that moves.</h2>
             <p className="mt-3 text-sm leading-relaxed text-[var(--muted-ink)]">
-              A before/after here has to be a live-provider render, and the caption has to name the exact part in that photo. The saved eval run had no image key, so those frames stay off this page.
+              Wheels, wrap, and tint stay on the photo you upload. Example renders will go here when they are real before-and-afters of a named part.
             </p>
-            <ul className="mt-4 grid gap-2 text-sm text-[var(--muted-ink)]">
-              {EXAMPLE_TODOS.map((item) => (
-                <li key={item} className="rounded-xl border border-[var(--line)] px-3 py-2">TODO: {item}</li>
-              ))}
-            </ul>
           </aside>
         </section>
         <section className="border-y border-[var(--line)]">

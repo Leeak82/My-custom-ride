@@ -22,6 +22,14 @@ export type Charge =
     }
   | { source: "none"; code: "auth_required" | "payment_required" }
 
+export function freeRenderDailyCap() {
+  const raw = process.env.FREE_RENDER_DAILY_CAP
+  if (raw === undefined || raw.trim() === "") return 250
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) return 250
+  return Math.floor(value)
+}
+
 const INTRO_FEATURES = {
   variants: 2 as const,
   hd: true,
@@ -114,7 +122,21 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: input.userId! }, include: { subscription: true } })
     if (!user) return { source: "none" as const, code: "auth_required" as const }
-    if (user.introUsed < INTRO_RENDERS) {
+    const cap = freeRenderDailyCap()
+    let introOpen = false
+    if (user.introUsed < INTRO_RENDERS && cap > 0) {
+      const start = new Date()
+      start.setUTCHours(0, 0, 0, 0)
+      const used = await tx.render.count({
+        where: {
+          demo: false,
+          createdAt: { gte: start },
+          OR: [{ entitlement: "intro" }, { watermarked: true }],
+        },
+      })
+      introOpen = used < cap
+    }
+    if (introOpen) {
       const updated = await tx.user.updateMany({
         where: { id: user.id, introUsed: { lt: INTRO_RENDERS } },
         data: { introUsed: { increment: 1 } },
