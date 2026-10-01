@@ -1,6 +1,6 @@
 # CAR-MODz
 
-Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, or a lift/lower preset. Interior parts (seat covers, steering wheels, ambient light) and an upholstery catalog (leather, Alcantara, suede, vinyl, stitch, headliner, door cards, dash wrap) need a cabin photo.
+Upload a photo of your car and preview a real part on that photo: wheels, a 3M 2080 or Avery SW900 wrap, window tint, a lift/lower preset, caliper paint, or underglow. Interior parts (seat covers, steering wheels, ambient light) and an upholstery catalog (leather, Alcantara, suede, vinyl, stitch, headliner, door cards, dash wrap) need a cabin photo.
 
 Sign in for five renders with every feature. The saved file is not watermarked; a shared link still carries the CAR-MODz mark. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
@@ -149,7 +149,7 @@ The build assistant is a side panel. With `OPENAI_API_KEY` it streams `gpt-4.1-m
 
 Fitment uses the Wheel-Size.com v2 search when `WHEEL_SIZE_API_KEY` is set. Otherwise a curated list for a few common models is labeled estimated, and unknown vehicles get no badge. Badges are Fits, Check with shop, and Won't fit.
 
-Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. A motorcycle part searches for a motorcycle dealer and a motorcycle custom shop, and only partners tagged `motorcycle` are included. None are seeded. Without the key, only those partners are shown, plus the quote form after a render. No shop is invented.
+Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. A motorcycle part searches for a motorcycle dealer and a motorcycle custom shop, and only partners tagged `motorcycle` are included. None are seeded. Caliper paint searches for a brake shop, and underglow searches for an underglow install. No partner is tagged for either, so a wrap shop is not listed as one. Without the key, only those partners are shown, plus the quote form after a render. No shop is invented.
 
 ## Honest limits
 
@@ -163,3 +163,5 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - Google sign-in and real email delivery stay off until their keys exist.
 - Shop Checkout stays off until `STRIPE_SHOP_PRICE_ID` is set. The inbox is a simple table, not a CRM.
 - Paint codes in the catalog are the ones body shops publish for Nardo Grey (LY7C), Porsche Chalk (M9A / 3H), Renault Liquid Yellow (TEJ37), and Honda Championship White (NH-0). Swatches are screen colors, not formulas. Decals and fleet marks are previews, not retail products.
+- Caliper paint changes only the visible caliper behind the spokes. Wheels and rotors stay pixel-locked. A head-on photo, or a photo with no readable tire, warns you to use a side shot. The G2 kit is $84 and includes Red, Yellow, and Gold; G2 says those standard colors do not match Brembo gold. Brembo-style gold and a custom hex are screen colors. G2's custom page lists $129.99, and G2's FAQ says a color-code match is $99.99 plus shipping. MGP covers are $249.99–$299.99 for many front-and-rear sets on a listed vehicle (Classics $249, MGP logo $259, licensed $299), not a universal cover. A typed word is preview lettering, not a licensed badge.
+- Underglow is a glow under the car and a reflection on the ground. You pick a color and an intensity. Night mode darkens the scene to dusk and keeps the car the same. Laws vary by state. OPT7 AURA aluminum is list $229.99 and page sale $114.99. XKmax underbody (MX-CAR-STA) is $341.99. Night mode and intensity are preview controls, not those SKUs. Same credit cost as any other render.

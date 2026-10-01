@@ -2,7 +2,7 @@ import fs from "fs"
 import path from "path"
 import { buildEditPrompt } from "@/lib/prompt"
 import { openaiMaskPng } from "@/lib/mask"
-import { detectEditMask } from "@/lib/segment"
+import { editGate } from "@/lib/change-gate"
 import { wheelReferenceJpeg } from "@/lib/wheel-reference"
 import { assessQa, LEAK_OUTSIDE, measureDrift } from "@/lib/qa"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
@@ -48,8 +48,8 @@ export async function runEditPipeline(input: {
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
 }): Promise<PipelineResult> {
   const normalized = await normalizePhoto(input.image, input.maxEdge ?? STANDARD_EDGE)
-  const regionKey = input.product.region || input.product.category
-  const mask = await detectEditMask(normalized.jpeg, normalized.width, normalized.height, regionKey)
+  const gate = await editGate(normalized.jpeg, normalized.width, normalized.height, input.product, input.options)
+  const mask = gate.mask
   const referenceImage =
     input.product.category === "wheels" ? await wheelReferenceJpeg(input.product, input.options) : undefined
   const choice = chooseProvider(input.provider)
@@ -119,7 +119,7 @@ export async function runEditPipeline(input: {
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
   let clean = changedMode
-    ? (await compositeChanged(normalized.jpeg, lastImage)).image
+    ? (await compositeChanged(normalized.jpeg, lastImage, gate.limit ? { limit: gate.limit } : {})).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
   if (input.logo) {
     clean = await stampLogo(clean, {

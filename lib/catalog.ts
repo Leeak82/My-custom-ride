@@ -21,6 +21,8 @@ export type CategoryId =
   | "decal"
   | "fleet"
   | "upholstery"
+  | "calipers"
+  | "underglow"
 export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
 export type Retailer = "carid" | "tirerack" | "metro" | "direct"
 export type PhotoKind = "exterior" | "interior"
@@ -84,6 +86,8 @@ export type RenderOptions = {
   phone?: string
   website?: string
   logoId?: string
+  intensity?: "low" | "medium" | "high"
+  night?: boolean
 }
 
 export const catalog = catalogJson as Catalog
@@ -121,6 +125,9 @@ export function validateCatalog(data: Catalog = catalog) {
     }
     if (product.category === "paint" && (!product.hex || !product.finishes?.length)) {
       errors.push(`${product.id} needs a swatch and finishes`)
+    }
+    if ((product.category === "calipers" || product.category === "underglow") && (!product.priceNote || !product.sourceUrl || !product.hex)) {
+      errors.push(`${product.id} needs a published price note, a source page, and a swatch`)
     }
     if (product.category === "decal" && !product.hex) errors.push(`${product.id} needs a swatch`)
     const audience = data.categories.find((category) => category.id === product.category)?.audience ?? "car"
@@ -260,6 +267,22 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
       input.film && product.films?.includes(input.film) ? input.film : product.films?.[0]
     return film ? { film } : {}
   }
+  if (product.category === "calipers") {
+    const custom = product.id === "caliper-custom"
+    const finish =
+      input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0]
+    const hex = custom ? cleanHex(input.hex) || product.hex || "#E10600" : caliperFinishHex(finish, product.hex)
+    const text = product.id === "mgp-caliper-covers" ? "" : clip(input.text, 16)
+    return { finish, hex, ...(text ? { text } : {}) }
+  }
+  if (product.category === "underglow") {
+    const intensity = input.intensity === "low" || input.intensity === "high" ? input.intensity : "medium"
+    return {
+      hex: cleanHex(input.hex) || product.hex || "#7C3AED",
+      intensity,
+      night: Boolean(input.night),
+    }
+  }
   if (product.category === "upholstery") {
     const finish =
       input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0]
@@ -291,9 +314,18 @@ export function productTitle(product: Product) {
 export function optionLabel(product: Product, options: RenderOptions) {
   const parts: string[] = []
   if (options.finish) parts.push(options.finish)
-  if (options.hex && (product.category === "paint" || product.category === "decal" || product.stitch)) {
+  if (
+    options.hex &&
+    (product.category === "paint" ||
+      product.category === "decal" ||
+      product.category === "calipers" ||
+      product.category === "underglow" ||
+      product.stitch)
+  ) {
     parts.push(options.hex)
   }
+  if (options.intensity) parts.push(options.intensity)
+  if (options.night) parts.push("night")
   if (options.text) parts.push(options.text)
   if (options.placement) parts.push(options.placement)
   if (options.company) parts.push(options.company)
@@ -305,6 +337,19 @@ export function optionLabel(product: Product, options: RenderOptions) {
     parts.push(`${sign}${product.inches} in`)
   }
   return parts.join(" · ")
+}
+
+const CALIPER_FINISH_HEX: Record<string, string> = {
+  Red: "#E10600",
+  Yellow: "#F5D000",
+  Gold: "#C6A15B",
+  Black: "#1A1A1A",
+}
+
+/** Screen swatches for named caliper finishes. Not a paint formula. */
+export function caliperFinishHex(finish?: string, fallback = "#E10600") {
+  if (!finish) return fallback || "#E10600"
+  return CALIPER_FINISH_HEX[finish] || fallback || "#E10600"
 }
 
 function cleanHex(value: string | undefined) {

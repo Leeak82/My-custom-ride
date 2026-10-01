@@ -131,6 +131,18 @@
       "kind": "exterior",
       "audience": "any",
       "blurb": "Door, hood, rear, and full-fleet logo previews. Included with Business and the five renders after sign-in."
+    },
+    {
+      "id": "calipers",
+      "label": "Calipers",
+      "kind": "exterior",
+      "blurb": "Paint only the visible caliper behind the spokes. Wheels, rotors, and the rest of the photo stay as they are. If the caliper is hidden, use a side or front-corner shot. Kit and cover links use published prices. A screen color is not a Brembo formula, and G2 says its standard Gold is not Brembo gold."
+    },
+    {
+      "id": "underglow",
+      "label": "Underglow",
+      "kind": "exterior",
+      "blurb": "A glow under the car and its reflection on the ground. You pick the color and the intensity. Night mode darkens the scene to dusk and leaves the car the same. Underglow laws vary by state. Kit prices are the pages' list and sale prices, not a quote."
     }
   ],
   "products": [
@@ -1675,6 +1687,98 @@
       "retailers": ["direct"],
       "sourceUrl": "https://accentdistributing.com/products/3m-wrap-film-2080-matte-black-m12",
       "visual": "matte black 3M 2080 film on the dashboard top only, vents and screen unchanged"
+    },
+    {
+      "id": "g2-caliper-paint",
+      "category": "calipers",
+      "region": "calipers",
+      "brand": "G2",
+      "model": "Brake Caliper Paint System",
+      "phase": 1,
+      "hex": "#E10600",
+      "finishes": ["Red", "Yellow", "Gold"],
+      "about": "G2's original kit paints four standard calipers or two drums and includes a color decal. The same kit is sold in 14 standard colors, including Red, Yellow, and Gold, at one price. G2 says those standard colors do not match Brembo gold, Ferrari yellow, or other OEM colors. Heat rating on the page is 980°F. The word you type is preview lettering, not a licensed badge.",
+      "priceNote": "$84 at G2 for one kit, four standard calipers. G2 says these standard colors, including Gold, do not match Brembo gold.",
+      "searchQuery": "G2 original brake caliper paint system",
+      "retailers": ["direct"],
+      "sourceUrl": "https://g2usa.com/products/g2-original-brake-caliper-paint-system%E2%84%A2",
+      "visual": "high-gloss caliper paint on the visible caliper body behind the spokes only, wheels and rotors unchanged"
+    },
+    {
+      "id": "caliper-brembo-style",
+      "category": "calipers",
+      "region": "calipers",
+      "brand": "Preview",
+      "model": "Brembo-style gold",
+      "phase": 1,
+      "hex": "#C4A35A",
+      "about": "A screen swatch for the yellow-gold people mean by a Brembo-style caliper. It is not a Brembo product and not a G2 color. G2's own Gold is a separate $84 standard color that G2 says is not a Brembo match. Optional lettering is preview text, not a licensed badge.",
+      "priceNote": "Screen swatch, not a kit. G2's custom page lists $129.99. G2's FAQ says a color-code match is $99.99 plus shipping. This swatch is not that kit.",
+      "searchQuery": "G2 custom color match brake caliper paint",
+      "retailers": ["direct"],
+      "sourceUrl": "https://g2usa.com/products/g2-custom-color-match-brake-caliper-paint",
+      "visual": "yellow-gold caliper paint on the visible caliper body behind the spokes only, wheels and rotors unchanged"
+    },
+    {
+      "id": "caliper-custom",
+      "category": "calipers",
+      "region": "calipers",
+      "brand": "Preview",
+      "model": "Custom caliper color",
+      "phase": 1,
+      "hex": "#E10600",
+      "about": "Any screen hex on the visible caliper. G2's custom page lists $129.99. G2's FAQ says a color-code match is $99.99 plus shipping, and a non-OEM custom color is $99.99–$129.99 a kit in case counts of 12. This picker is not that kit.",
+      "priceNote": "Screen hex, not a G2 SKU. Custom page lists $129.99. FAQ: color-code match $99.99 plus shipping; non-OEM custom colors $99.99–$129.99 a kit, minimum 12.",
+      "searchQuery": "G2 custom color match brake caliper paint",
+      "retailers": ["direct"],
+      "sourceUrl": "https://g2usa.com/products/g2-custom-color-match-brake-caliper-paint",
+      "visual": "the chosen screen color on the visible caliper body behind the spokes only, wheels and rotors unchanged"
+    },
+    {
+      "id": "mgp-caliper-covers",
+      "category": "calipers",
+      "region": "calipers",
+      "brand": "MGP",
+      "model": "Caliper covers",
+      "phase": 1,
+      "hex": "#E10600",
+      "finishes": ["Red", "Yellow", "Black"],
+      "about": "MGP caliper covers, the licensed cover line for several makes. A set is for a listed vehicle, not a universal cover. Classics in plain red, yellow, or black are $249. An MGP logo set is $259. A non-custom licensed set is $299. Custom engraving starts at $324, and full custom starts at $389. This preview is the cover look, not a confirmed fit for your car.",
+      "priceNote": "$249.99–$299.99 for many front-and-rear sets. Classics $249, MGP logo $259, licensed $299. Per vehicle, not a universal cover.",
+      "searchQuery": "MGP caliper covers",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.calipercovers.com/price-chart-tester/",
+      "visual": "a caliper cover in the chosen color on the visible caliper behind the spokes, wheels and rotors unchanged"
+    },
+    {
+      "id": "opt7-aura",
+      "category": "underglow",
+      "region": "underglow",
+      "brand": "OPT7",
+      "model": "AURA aluminum underglow",
+      "phase": 1,
+      "hex": "#7C3AED",
+      "about": "OPT7 AURA aluminum underglow with a wireless remote and a full color spectrum. The page lists $229.99 and shows a sale price of $114.99. Night mode and intensity are preview controls, not a feature of this SKU. Underglow laws vary by state.",
+      "priceNote": "List $229.99, page sale $114.99, full color spectrum, wireless remote. Sale price is what that page shows.",
+      "searchQuery": "OPT7 AURA aluminum underglow kit",
+      "retailers": ["direct"],
+      "sourceUrl": "https://www.opt-7.com/products/aura-car-led-aluminum-underglow-lighting-kit-wireless-remote-control-full-color-spectrum",
+      "visual": "a colored glow under the car and a soft reflection of that glow on the pavement"
+    },
+    {
+      "id": "xkglow-xkmax",
+      "category": "underglow",
+      "region": "underglow",
+      "brand": "XKGLOW",
+      "model": "XKmax underbody",
+      "phase": 1,
+      "hex": "#22D3EE",
+      "about": "XKmax RGBW underbody kit, MX-CAR-STA, $341.99 at XKGLOW. The same family lists interior MX-CAR-MINI at $179.99, interior plus underbody MX-CAR-ADV at $449.99, and interior plus underbody plus wheel MX-CAR-PRO at $587.99. This row is the underbody kit. Night mode and intensity are preview controls. Underglow laws vary by state.",
+      "priceNote": "$341.99 for the XKmax underbody kit, MX-CAR-STA. Other XKmax kits are priced separately.",
+      "searchQuery": "XKGLOW XKmax underbody LED kit MX-CAR-STA",
+      "retailers": ["direct"],
+      "sourceUrl": "https://store.xkglow.com/catalog/product/car-led-lights/xkmax-rgbw-addressable-led-underglow-light-kit",
+      "visual": "a colored glow under the car and a soft reflection of that glow on the pavement"
     }
   ]
 }

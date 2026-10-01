@@ -44,6 +44,8 @@ export const REGIONS: Record<string, Region> = {
   headliner: { type: "band", x: 0.08, y: 0.02, w: 0.84, h: 0.22 },
   doorcards: { type: "band", x: 0.02, y: 0.28, w: 0.28, h: 0.55 },
   dash: { type: "band", x: 0.16, y: 0.18, w: 0.68, h: 0.22 },
+  calipers: { type: "ellipse", cx: 0.3, cy: 0.74, rx: 0.028, ry: 0.04 },
+  underglow: { type: "band", x: 0.04, y: 0.72, w: 0.92, h: 0.26 },
 }
 
 export type EditMask = {

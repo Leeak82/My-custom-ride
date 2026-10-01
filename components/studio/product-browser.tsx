@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { fitmentBadge } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
@@ -13,6 +13,8 @@ const SWATCH: Record<string, string> = {
   "Satin Bronze": "#8C5A32",
   "Matte Bronze": "#7A5340",
   Gold: "#C6A15B",
+  Red: "#E10600",
+  Yellow: "#F5D000",
   Silver: "#D5D7DC",
   "Gloss Silver": "#D5D7DC",
   "Championship White": "#F3F1EA",
@@ -203,7 +205,7 @@ export function ProductBrowser({
           )
         })}
       </div>
-      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.stitch) ? (
+      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.category === "calipers" || product.category === "underglow" || product.stitch) ? (
         <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
           {product.finishes?.length ? (
@@ -211,7 +213,13 @@ export function ProductBrowser({
               label="Finish"
               value={options.finish || product.finishes[0]}
               choices={product.finishes}
-              onChange={(finish) => onOptions({ ...options, finish })}
+              onChange={(finish) =>
+                onOptions(
+                  product.category === "calipers"
+                    ? { ...options, finish, hex: caliperFinishHex(finish, product.hex) }
+                    : { ...options, finish },
+                )
+              }
             />
           ) : null}
           {product.sizes?.length ? (
@@ -270,6 +278,119 @@ export function ProductBrowser({
               />
               <span className="text-xs text-muted-foreground">Screen color, not a brand color name.</span>
             </label>
+          ) : null}
+          {product.category === "calipers" && product.id === "caliper-custom" ? (
+            <label className="grid gap-1 text-sm">
+              Caliper color
+              <input
+                type="color"
+                aria-label="Caliper color"
+                className="h-11 w-full rounded-lg border bg-background"
+                value={options.hex || product.hex || "#E10600"}
+                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+              />
+              <span className="text-xs text-muted-foreground">
+                Screen color. G2 lists a custom kit at $129.99. Their FAQ says a color-code match is $99.99 plus shipping. This hex is not that kit.
+              </span>
+            </label>
+          ) : null}
+          {product.category === "calipers" && product.id === "caliper-brembo-style" ? (
+            <p className="text-xs text-muted-foreground">
+              Screen swatch for a Brembo-style gold. It is not a Brembo part. G2&apos;s own Gold is a separate $84 color, and G2 says that Gold is not a Brembo match.
+            </p>
+          ) : null}
+          {product.category === "calipers" && product.id === "g2-caliper-paint" && options.finish === "Gold" ? (
+            <p className="text-xs text-muted-foreground">G2 Gold is a standard kit color. G2 says it does not match Brembo gold.</p>
+          ) : null}
+          {product.category === "calipers" && product.id !== "mgp-caliper-covers" ? (
+            <div className="grid gap-2">
+              <span className="text-sm">Brand decal</span>
+              <div className="flex flex-wrap gap-2">
+                {["None", "Brembo", "Wilwood", "StopTech"].map((name) => {
+                  const pressed = name === "None" ? !options.text : options.text === name
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={pressed}
+                      className={cn(
+                        "min-h-10 rounded-full border px-3 text-sm",
+                        pressed ? "border-primary" : "border-border",
+                      )}
+                      onClick={() => onOptions({ ...options, text: name === "None" ? "" : name })}
+                    >
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
+              <label className="grid gap-1 text-sm">
+                Decal text
+                <input
+                  maxLength={16}
+                  aria-label="Caliper decal"
+                  className="h-11 rounded-lg border bg-background px-3"
+                  value={options.text || ""}
+                  placeholder="Optional word"
+                  onChange={(event) => onOptions({ ...options, text: event.target.value })}
+                />
+              </label>
+              <span className="text-xs text-muted-foreground">
+                Preview lettering only. Painting a word does not make the caliper that brand.
+              </span>
+            </div>
+          ) : null}
+          {product.category === "calipers" && product.sourceUrl ? (
+            <a className="text-sm underline" href={product.sourceUrl} target="_blank" rel="noreferrer">
+              {product.id === "mgp-caliper-covers"
+                ? "MGP price chart"
+                : product.id === "g2-caliper-paint"
+                  ? "G2 product page"
+                  : "G2 custom color page"}
+            </a>
+          ) : null}
+          {product.category === "underglow" ? (
+            <>
+              <label className="grid gap-1 text-sm">
+                Glow color
+                <input
+                  type="color"
+                  aria-label="Underglow color"
+                  className="h-11 w-full rounded-lg border bg-background"
+                  value={options.hex || product.hex || "#7C3AED"}
+                  onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+                />
+                <span className="text-xs text-muted-foreground">RGB screen color for the preview, not a controller profile.</span>
+              </label>
+              <Choice
+                label="Intensity"
+                value={(options.intensity || "medium").slice(0, 1).toUpperCase() + (options.intensity || "medium").slice(1)}
+                choices={["Low", "Medium", "High"]}
+                onChange={(value) =>
+                  onOptions({
+                    ...options,
+                    intensity: value.toLowerCase() as RenderOptions["intensity"],
+                  })
+                }
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  aria-label="Night mode"
+                  checked={Boolean(options.night)}
+                  onChange={(event) => onOptions({ ...options, night: event.target.checked })}
+                />
+                Night mode
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Night mode darkens the scene to dusk and keeps the car the same. Underglow laws vary by state.
+              </p>
+              {product.sourceUrl ? (
+                <a className="text-sm underline" href={product.sourceUrl} target="_blank" rel="noreferrer">
+                  {product.brand} kit page
+                </a>
+              ) : null}
+            </>
           ) : null}
           {product.category === "decal" ? (
             <>

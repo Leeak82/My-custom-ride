@@ -182,6 +182,10 @@ export function buildEditPrompt(input: {
       product.visual,
       "Keep the tank paint, logos, seat, and bars.",
     )
+  } else if (product.category === "calipers") {
+    lines.push(...caliperLines(product, options, title))
+  } else if (product.category === "underglow") {
+    lines.push(...underglowLines(product, options, title))
   } else if (product.category === "upholstery") {
     lines.push(...upholsteryLines(product, options, title, chosen))
   } else {
@@ -235,6 +239,52 @@ function regionName(region: string) {
     paint: "painted body",
   }
   return names[region] || region
+}
+
+function caliperLines(product: Product, options: RenderOptions, title: string) {
+  const hex = options.hex || product.hex || "the chosen screen color"
+  const word = options.text?.trim()
+  const lines = [
+    `Paint only the visible brake caliper behind the spokes in ${hex}: ${title}${options.finish ? `, ${options.finish}` : ""}.`,
+    "Change only that caliper body. Keep the wheels, the rotors, the tires, the hubs, and every other pixel locked to the original photograph.",
+    "Do not recolor the rim, the spoke faces, the rotor, or the lug nuts.",
+    word
+      ? `Paint only this word on the caliper: "${word}". Do not invent other words. The word is preview lettering, not a licensed badge, and painting it does not make the caliper that brand.`
+      : "Do not add lettering, a logo, or a brand mark.",
+  ]
+  if (product.id === "g2-caliper-paint" && options.finish === "Gold") {
+    lines.push("This Gold is a screen stand-in for G2's standard Gold. It is not Brembo gold.")
+  }
+  if (product.id === "caliper-brembo-style") {
+    lines.push("The color is a screen approximation people mean by a Brembo-style gold caliper. It is not a Brembo part and not a G2 formula.")
+  }
+  if (product.id === "caliper-custom") {
+    lines.push("The hex is a screen color, not a paint formula and not a G2 stock-keeping unit.")
+  }
+  lines.push("If the caliper is not visible through the spokes, do not invent one on the fender or the rim.")
+  return lines
+}
+
+function underglowLines(product: Product, options: RenderOptions, title: string) {
+  const hex = options.hex || product.hex || "the chosen color"
+  const level = options.intensity || "medium"
+  const strength =
+    level === "low"
+      ? "Intensity is low: a faint glow that dies out within a short distance of the rocker."
+      : level === "high"
+        ? "Intensity is high: a strong glow under the car, still falling off before the edge of the frame."
+        : "Intensity is medium: a clear glow under the car and a softer reflection on the ground."
+  return [
+    `Add underglow in color ${hex}: ${title}.`,
+    strength,
+    "Render a realistic glow under the car and the colored reflection of that glow on the ground. The light falls off across the pavement.",
+    "Do not recolor the paint, wheels, rotors, glass, lamps, badges, or the license plate.",
+    options.night
+      ? "Night mode: darken the scene to dusk. Keep the car identical, including paint, wheels, glass, badges, and the plate. Only the surroundings and the ground glow may change."
+      : "Keep the existing daylight on the car and the sky. Do not turn the photo into night.",
+    "Underglow laws vary by state. This preview is not legal advice.",
+    product.visual,
+  ]
 }
 
 function upholsteryLines(product: Product, options: RenderOptions, title: string, chosen: string) {

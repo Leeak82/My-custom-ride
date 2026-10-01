@@ -38,6 +38,8 @@ const PART_HINT: Record<string, string> = {
   headliner: "the headliner fabric on the roof only. Exclude the seats, visor hardware, and the view through the glass.",
   doorcards: "the door card upholstery only. Exclude the switches, handle, window switches, and the seats.",
   dash: "the dashboard top skin only. Exclude the vents, screen, steering wheel, and the windshield.",
+  calipers: "the brake caliper body visible through the spokes only. Exclude the rim, spokes, rotor, tire, and the body.",
+  underglow: "the pavement under the car only. Exclude the body, wheels, and the sky.",
 }
 
 const GEOMETRIC_REGIONS = new Set([
@@ -76,6 +78,8 @@ type Pix = { r: number; g: number; b: number }
  * A flat photo with nothing to separate falls back to the geometric region.
  */
 export async function detectEditMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask> {
+  if (regionKey === "calipers") return caliperMask(image, width, height)
+  if (regionKey === "underglow") return groundMask(image, width, height)
   const key = regionKey in PART_HINT ? regionKey : "wrap"
   if (key === "wheels" || key === "glass" || key === "wrap" || key === "stance") {
     const segments = await segmentPhoto(image)
@@ -221,6 +225,80 @@ async function localMask(image: Buffer, width: number, height: number, regionKey
   }
   const body = await upsample(labels.body, sample.gw, sample.gh, width, height)
   return refineBody(body, image, width, height)
+}
+
+export async function caliperRegions(image: Buffer, width: number, height: number): Promise<Region[]> {
+  const spots = await locateTires(image, width, height)
+  return spots.map((spot) => {
+    const inward = spot.x < width * 0.5 ? 1 : -1
+    return {
+      type: "ellipse" as const,
+      cx: (spot.x + inward * spot.r * 0.12) / width,
+      cy: (spot.y - spot.r * 0.06) / height,
+      rx: Math.max(0.012, (spot.r * 0.22) / width),
+      ry: Math.max(0.016, (spot.r * 0.3) / height),
+    }
+  })
+}
+
+/** Small pockets behind the spokes. Not the rim, the tire, or the rotor disc. */
+export async function caliperMask(image: Buffer, width: number, height: number) {
+  return rasterRegions(width, height, await caliperRegions(image, width, height))
+}
+
+/**
+ * Pavement under the car, from the rocker line to just past the tire contact.
+ * Wheels and painted panels stay locked. A loose vehicle blob is not used here,
+ * because it often swallows the ground the glow has to land on.
+ */
+export async function groundMask(image: Buffer, width: number, height: number) {
+  const spots = await locateTires(image, width, height)
+  const wheels = await wheelMask(image, width, height)
+  const body = await detectEditMask(image, width, height, "wrap")
+  const left = Math.min(...spots.map((spot) => spot.x - spot.r * 1.6))
+  const right = Math.max(...spots.map((spot) => spot.x + spot.r * 1.6))
+  const top = Math.min(...spots.map((spot) => spot.y + spot.r * 0.05))
+  const bottom = Math.min(height, Math.max(...spots.map((spot) => spot.y + spot.r * 2.2)) + height * 0.02)
+  const band = rasterRegions(width, height, [
+    {
+      type: "band",
+      x: Math.max(0, left / width),
+      y: Math.max(0, top / height),
+      w: Math.min(1, Math.max(0.05, (right - left) / width)),
+      h: Math.max(0.05, (bottom - top) / height),
+    },
+  ])
+  const edit = new Uint8Array(band.edit)
+  for (let i = 0; i < edit.length; i++) {
+    if (wheels.edit[i] >= 128 || body.edit[i] >= 128) edit[i] = 0
+  }
+  return { width, height, edit }
+}
+
+/**
+ * Everything except the car, so a dusk grade cannot repaint the vehicle.
+ * Pixels below the tire contact stay open even when a loose foreground mask
+ * called them part of the car. Those pixels are the ground the glow reflects on.
+ */
+export async function nightMask(image: Buffer, width: number, height: number) {
+  const vehicle = await detectEditMask(image, width, height, "stance")
+  const body = await detectEditMask(image, width, height, "wrap")
+  const wheels = await wheelMask(image, width, height)
+  const spots = await locateTires(image, width, height)
+  const cut = Math.max(...spots.map((spot) => spot.y + spot.r * 1.02))
+  const edit = new Uint8Array(width * height)
+  edit.fill(255)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      const car =
+        wheels.edit[index] >= 128 ||
+        body.edit[index] >= 128 ||
+        (vehicle.edit[index] >= 128 && y < cut)
+      if (car) edit[index] = 0
+    }
+  }
+  return { width, height, edit }
 }
 
 async function wheelMask(image: Buffer, width: number, height: number) {

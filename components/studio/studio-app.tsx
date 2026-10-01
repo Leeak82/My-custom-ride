@@ -24,7 +24,15 @@ import type { FitmentSpec } from "@/lib/fitment/types"
 const sheetClass =
   "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
 
-type UploadState = { id: string; url: string; kind: PhotoKind; width: number; height: number; headOn?: boolean }
+type UploadState = {
+  id: string
+  url: string
+  kind: PhotoKind
+  width: number
+  height: number
+  headOn?: boolean
+  calipersHidden?: boolean
+}
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
 
 export function StudioApp({
@@ -378,6 +386,11 @@ export function StudioApp({
                   This photo looks head-on, so a wheel face is barely visible. A side or front-corner shot shows the face.
                 </p>
               ) : null}
+              {upload.calipersHidden && (product ? product.category === "calipers" : category === "calipers") ? (
+                <p className="rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-sm" role="status">
+                  The calipers are not visible in this photo. A side or front-corner shot shows the caliper through the spokes.
+                </p>
+              ) : null}
               {variants.length > 1 && variants.some((item) => item.id === active?.id) ? (
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
                   {variants.map((item, index) => (
@@ -563,6 +576,8 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product && audienceOf(product.category) === "motorcycle") return "motorcycle"
   if (!product && vehicle?.class === "motorcycle") return "motorcycle"
   if (product?.category === "upholstery") return "upholstery"
+  if (product?.category === "calipers") return "calipers"
+  if (product?.category === "underglow") return "underglow"
   if (product?.category === "interior") return "interior"
   if (product?.category === "tint") return "tint"
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"

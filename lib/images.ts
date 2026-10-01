@@ -133,7 +133,8 @@ export async function compositeChanged(
   const out = Buffer.alloc(width * height * 3)
   let changed = 0
   for (let i = 0; i < alpha.length; i++) {
-    const t = alpha[i] / 255
+    let t = alpha[i] / 255
+    if (options.limit && options.limit[i] < 128) t = 0
     if (t > 0.5) changed++
     const o = i * 3
     out[o] = Math.round(base[o] * (1 - t) + next[o] * t)

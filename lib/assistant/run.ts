@@ -18,7 +18,7 @@ const TOOLS = [
         type: "object",
         properties: {
           query: { type: "string" },
-          category: { type: "string", description: "wheels, wrap, tint, stance, bodykit, lights, interior, or upholstery" },
+          category: { type: "string", description: "wheels, wrap, tint, stance, bodykit, lights, interior, upholstery, calipers, or underglow" },
           budgetUsd: { type: "number" },
         },
       },
@@ -47,7 +47,7 @@ const TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          kind: { type: "string", description: "wrap, tint, wheels, interior, or upholstery" },
+          kind: { type: "string", description: "wrap, tint, wheels, interior, upholstery, calipers, or underglow" },
         },
       },
     },
@@ -85,7 +85,11 @@ async function* localAssistant(
     ? "motorcycle"
     : /upholstery|alcantara|suedezkin|headliner|door card|reupholster/.test(text)
       ? "upholstery"
-      : text.includes("tint")
+      : /caliper|brembo|wilwood|stoptech/.test(text)
+        ? "calipers"
+        : /underglow|under glow|accent lighting/.test(text)
+          ? "underglow"
+          : text.includes("tint")
         ? "tint"
         : text.includes("wrap")
           ? "wrap"
@@ -102,7 +106,7 @@ async function* localAssistant(
       ? `Catalog matches: ${suggestions.map((item) => `${item.label} (${item.priceNote || "price not listed"})`).join("; ")}.`
       : "Nothing in the catalog matched that description for this vehicle.",
     shops.note,
-    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : shopKind === "upholstery" ? "No upholstery shop is listed." : "No partner shops are seeded.",
+    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : shopKind === "upholstery" ? "No upholstery shop is listed." : shopKind === "calipers" ? "No brake shop is listed." : shopKind === "underglow" ? "No underglow shop is listed." : "No partner shops are seeded.",
   ]
   if (missing.length) lines.push(`To narrow it, tell me ${missing.join(" and ")}.`)
   yield { type: "suggestions", suggestions }
@@ -120,6 +124,7 @@ async function* openaiAssistant(
     "You are the CAR-MODz build assistant. Use the tools for catalog parts, fitment, and shops.",
     "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
     "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
+    "Do not invent caliper or underglow prices. G2's standard Gold is not Brembo gold. A screen hex is not a G2 custom kit. Underglow laws vary by state.",
     "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",

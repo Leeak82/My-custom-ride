@@ -37,6 +37,7 @@ export async function POST(request: Request) {
           kind: upload.kind,
           url: `/api/uploads/${upload.id}`,
           headOn: upload.headOn,
+          calipersHidden: upload.calipersHidden,
         },
       }),
       actor.deviceId,

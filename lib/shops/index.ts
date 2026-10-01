@@ -19,6 +19,8 @@ const QUERIES: Record<string, string[]> = {
   interior: ["auto upholstery shop"],
   upholstery: ["auto upholstery shop", "automotive upholstery"],
   motorcycle: ["motorcycle dealer", "motorcycle custom shop"],
+  calipers: ["brake shop"],
+  underglow: ["underglow install", "car LED lighting shop"],
 }
 
 export async function listPartnerShops(): Promise<ShopHit[]> {
@@ -54,49 +56,78 @@ export async function findShops(input: { zip?: string | null; kind?: string | nu
 }> {
   const allPartners = await listPartnerShops()
   const kind = input.kind && QUERIES[input.kind] ? input.kind : "wheels"
-  const partners =
-    kind === "motorcycle" || kind === "upholstery"
-      ? allPartners.filter((shop) => shop.kinds.includes(kind))
-      : allPartners
+  const tagged = kind === "motorcycle" || kind === "upholstery" || kind === "calipers" || kind === "underglow"
+  const partners = tagged ? allPartners.filter((shop) => shop.kinds.includes(kind)) : allPartners
   const zip = input.zip?.trim() ?? ""
   const key = process.env.GOOGLE_PLACES_API_KEY
   if (!key) {
     return {
       shops: partners,
       source: "partners",
-      note:
-        kind === "motorcycle"
-          ? "No partner shop is tagged as a motorcycle dealer or custom shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
-          : kind === "upholstery"
-            ? "No partner shop is tagged as an upholstery shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
-            : zip
-            ? "GOOGLE_PLACES_API_KEY is not set, so this list is partner shops only. No other businesses are shown."
-            : "Partner shops only. Add a ZIP and GOOGLE_PLACES_API_KEY to search nearby shops.",
+      note: shopNote(kind, "no-key", zip),
     }
   }
   if (!/^\d{5}(-\d{4})?$/.test(zip)) {
     return {
       shops: partners,
       source: "partners",
-      note:
-        kind === "motorcycle"
-          ? "Add a 5-digit ZIP to search for a motorcycle dealer and a motorcycle custom shop. No partner motorcycle shop is seeded."
-          : kind === "upholstery"
-            ? "Add a 5-digit ZIP to search for an auto upholstery shop. No partner upholstery shop is seeded."
-            : "Add a 5-digit ZIP to search Google Places. Partner shops are listed without a location search.",
+      note: shopNote(kind, "bad-zip", zip),
     }
   }
   const places = await searchPlaces({ zip, kind, key })
   return {
     shops: mergeShops(partners, places),
     source: "partners+places",
-    note:
-      kind === "motorcycle"
-        ? "Partner motorcycle shops are listed first. The rest are Google Places results for a motorcycle dealer and a motorcycle custom shop in this ZIP."
-        : kind === "upholstery"
-          ? "Partner upholstery shops are listed first. The rest are Google Places results for an auto upholstery shop in this ZIP."
-          : "Partner shops are listed first. The rest are Google Places results for this ZIP.",
+    note: shopNote(kind, "places", zip),
   }
+}
+
+function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip: string) {
+  if (kind === "motorcycle") {
+    if (situation === "no-key") {
+      return "No partner shop is tagged as a motorcycle dealer or custom shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+    }
+    if (situation === "bad-zip") {
+      return "Add a 5-digit ZIP to search for a motorcycle dealer and a motorcycle custom shop. No partner motorcycle shop is seeded."
+    }
+    return "Partner motorcycle shops are listed first. The rest are Google Places results for a motorcycle dealer and a motorcycle custom shop in this ZIP."
+  }
+  if (kind === "upholstery") {
+    if (situation === "no-key") {
+      return "No partner shop is tagged as an upholstery shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+    }
+    if (situation === "bad-zip") {
+      return "Add a 5-digit ZIP to search for an auto upholstery shop. No partner upholstery shop is seeded."
+    }
+    return "Partner upholstery shops are listed first. The rest are Google Places results for an auto upholstery shop in this ZIP."
+  }
+  if (kind === "calipers") {
+    if (situation === "no-key") {
+      return "No partner shop is tagged as a brake shop. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+    }
+    if (situation === "bad-zip") {
+      return "Add a 5-digit ZIP to search for a brake shop. No partner brake shop is seeded. No businesses are invented."
+    }
+    return "Partner brake shops are listed first. The rest are Google Places results for a brake shop in this ZIP."
+  }
+  if (kind === "underglow") {
+    if (situation === "no-key") {
+      return "No partner shop is tagged for underglow. GOOGLE_PLACES_API_KEY is not set, so none are searched. No businesses are invented."
+    }
+    if (situation === "bad-zip") {
+      return "Add a 5-digit ZIP to search for an underglow install. No partner underglow shop is seeded. No businesses are invented."
+    }
+    return "Partner underglow shops are listed first. The rest are Google Places results for an underglow install in this ZIP."
+  }
+  if (situation === "no-key") {
+    return zip
+      ? "GOOGLE_PLACES_API_KEY is not set, so this list is partner shops only. No other businesses are shown."
+      : "Partner shops only. Add a ZIP and GOOGLE_PLACES_API_KEY to search nearby shops."
+  }
+  if (situation === "bad-zip") {
+    return "Add a 5-digit ZIP to search Google Places. Partner shops are listed without a location search."
+  }
+  return "Partner shops are listed first. The rest are Google Places results for this ZIP."
 }
 
 async function searchPlaces(input: { zip: string; kind: string; key: string }): Promise<ShopHit[]> {

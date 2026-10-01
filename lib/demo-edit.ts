@@ -1,6 +1,7 @@
 import sharp from "sharp"
 import type { Product, RenderOptions } from "@/lib/catalog"
 import { locateTires } from "@/lib/locate"
+import { caliperRegions } from "@/lib/segment"
 
 const BIKE_BANDS: Record<string, { hex: string; y: number; h: number }> = {
   exhaust: { hex: "#2c2c2c", y: 0.55, h: 0.32 },
@@ -22,6 +23,8 @@ export async function demoEdit(
   height: number,
 ) {
   if (product.category === "paint") return colorize(image, options.hex || product.hex || "#6B6E70", 0.4)
+  if (product.category === "calipers") return demoCalipers(image, product, options, width, height)
+  if (product.category === "underglow") return demoUnderglow(image, product, options, width, height)
   if (product.category === "upholstery") return demoUpholstery(image, product, options, width, height)
   if (product.category === "decal") return drawDecal(image, product, options, width, height)
   if (product.category === "fleet") return colorizeBand(image, "#d9d4c8", 0.3, 0.4, 0.12)
@@ -268,6 +271,33 @@ async function drawPerforation(image: Buffer, width: number, height: number) {
 function overlaySvg(image: Buffer, width: number, height: number, shapes: string) {
   const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`
   return sharp(image).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).jpeg({ quality: 88 }).toBuffer()
+}
+
+async function demoCalipers(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
+  const hex = options.hex || product.hex || "#E10600"
+  const regions = await caliperRegions(image, width, height)
+  const word = escapeXml(options.text || "")
+  const shapes = regions
+    .map((region) => {
+      const cx = region.type === "ellipse" ? region.cx * width : 0
+      const cy = region.type === "ellipse" ? region.cy * height : 0
+      const rx = region.type === "ellipse" ? region.rx * width : 0
+      const ry = region.type === "ellipse" ? region.ry * height : 0
+      const label = word
+        ? `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="#111" font-family="Arial, Helvetica, sans-serif" font-size="${Math.max(8, ry * 0.45).toFixed(1)}" font-weight="700">${word}</text>`
+        : ""
+      return `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${hex}" />${label}`
+    })
+    .join("")
+  return overlaySvg(image, width, height, shapes)
+}
+
+async function demoUnderglow(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
+  const base = options.night ? await darken(image, 0.58) : image
+  const hex = options.hex || product.hex || "#7C3AED"
+  const amount = options.intensity === "high" ? 0.72 : options.intensity === "low" ? 0.28 : 0.48
+  const glow = `<ellipse cx="${(width * 0.5).toFixed(1)}" cy="${(height * 0.9).toFixed(1)}" rx="${(width * 0.42).toFixed(1)}" ry="${(height * 0.14).toFixed(1)}" fill="${hex}" opacity="${amount}" />`
+  return overlaySvg(base, width, height, glow)
 }
 
 function escapeXml(value: string) {

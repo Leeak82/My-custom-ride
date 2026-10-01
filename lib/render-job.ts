@@ -17,7 +17,7 @@ import { prisma } from "@/lib/db"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { normalizePhoto } from "@/lib/images"
-import { looksHeadOn } from "@/lib/framing"
+import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { HD_EDGE } from "@/lib/plans"
 import { withRenderSlot } from "@/lib/render-slot"
@@ -66,12 +66,15 @@ export async function saveUpload(input: {
   fs.writeFileSync(file, normalized.jpeg)
   const saved = await prisma.upload.update({ where: { id: row.id }, data: { path: file } })
   let headOn = false
+  let calipersHiddenFlag = false
   try {
     headOn = (await looksHeadOn(normalized.jpeg)).headOn
+    calipersHiddenFlag = (await calipersHidden(normalized.jpeg)).hidden
   } catch {
     headOn = false
+    calipersHiddenFlag = false
   }
-  return { ...saved, headOn }
+  return { ...saved, headOn, calipersHidden: calipersHiddenFlag }
 }
 
 export async function createRender(input: {

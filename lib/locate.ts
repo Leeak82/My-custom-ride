@@ -4,6 +4,15 @@ export type TireSpot = { x: number; y: number; r: number }
 
 /** Dark masses in the lower band. Falls back to a pair of typical axle positions. */
 export async function locateTires(image: Buffer, width: number, height: number): Promise<TireSpot[]> {
+  return (await scanTires(image, width, height)).spots
+}
+
+/** False when the spots are the axle fallback, not dark masses in the photo. */
+export async function tiresResolved(image: Buffer, width: number, height: number) {
+  return (await scanTires(image, width, height)).resolved
+}
+
+async function scanTires(image: Buffer, width: number, height: number): Promise<{ spots: TireSpot[]; resolved: boolean }> {
   const gw = 140
   const gh = Math.max(48, Math.round((gw * height) / width))
   const gray = await sharp(image).resize(gw, gh, { fit: "fill" }).grayscale().raw().toBuffer()
@@ -32,7 +41,7 @@ export async function locateTires(image: Buffer, width: number, height: number):
     { x: Math.round(width * 0.28), y: Math.round(height * 0.78), r: Math.round(Math.min(width, height) * 0.1) },
     { x: Math.round(width * 0.74), y: Math.round(height * 0.78), r: Math.round(Math.min(width, height) * 0.1) },
   ]
-  if (max < 40) return fallback
+  if (max < 40) return { spots: fallback, resolved: false }
 
   const thresh = max * 0.42
   const runs: Array<{ start: number; end: number; mass: number }> = []
@@ -49,7 +58,7 @@ export async function locateTires(image: Buffer, width: number, height: number):
   }
   runs.sort((a, b) => b.mass - a.mass)
   const chosen = runs.filter((run) => run.end - run.start > 2).slice(0, 2)
-  if (!chosen.length) return fallback
+  if (!chosen.length) return { spots: fallback, resolved: false }
 
   const spots: TireSpot[] = []
   const ordered = [...chosen].sort((a, b) => a.start - b.start)
@@ -84,6 +93,8 @@ export async function locateTires(image: Buffer, width: number, height: number):
     }
   }
   const unique = spots.filter((spot, index) => spots.findIndex((other) => Math.abs(other.x - spot.x) < width * 0.12) === index)
-  return unique.length >= 2 ? unique.slice(0, 2) : fallback
+  return unique.length >= 2
+    ? { spots: unique.slice(0, 2), resolved: true }
+    : { spots: fallback, resolved: false }
 }
 
