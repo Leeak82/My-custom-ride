@@ -136,7 +136,7 @@ export function ProductBrowser({
       </p>
       {unlisted ? (
         <p className="shrink-0 text-sm text-muted-foreground">
-          This year, make, and model were typed in. Parts sold for one model stay out, and a generic option is listed instead. Fitment badges are estimates.
+          This vehicle was entered by hand. General options are listed here, and fitment notes are estimates.
         </p>
       ) : null}
       {category === "interior" || category === "upholstery" ? (
@@ -534,7 +534,7 @@ function FleetFields({
       return
     }
     onOptions({ ...options, logoId: payload.id })
-    setNote("Logo uploaded. It is stamped from the file, not redrawn.")
+    setNote("Logo uploaded. We will place this file on the vehicle.")
   }
   return (
     <fieldset className="grid shrink-0 gap-3 border-t pt-3">

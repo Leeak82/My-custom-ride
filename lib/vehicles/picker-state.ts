@@ -62,9 +62,9 @@ export function trimMenuLabel(input: { loading: boolean; count: number }) {
 }
 
 export function missingSampleCopy(body: string) {
-  if (!body || body === "unknown") return "No stock photo for this body. Upload a photo of this car."
+  if (!body || body === "unknown") return "No sample photo for this vehicle. Upload a photo of yours."
   const label = body === "van" ? "minivan" : body
-  return `No stock photo for a ${label} body. Upload a photo of this car.`
+  return `No sample photo for a ${label}. Upload a photo of yours.`
 }
 
 /** Empty and 0 are missing. A cleared year must not save as year 0. */

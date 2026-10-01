@@ -43,8 +43,8 @@ export function ShopPanel({
   return (
     <section className="grid gap-3 rounded-2xl border p-4">
       <div>
-        <p className="font-heading text-xl">Local shops</p>
-        <p className="text-sm text-muted-foreground">Partner shops are listed from shop mode. A nearby search runs when you enter a ZIP.</p>
+        <p className="font-heading text-xl">Shops near you</p>
+        <p className="text-sm text-muted-foreground">Find shops near you that can install this build.</p>
       </div>
       <form
         className="flex gap-2"
@@ -62,7 +62,7 @@ export function ShopPanel({
           aria-label="ZIP code"
         />
         <Button type="submit" variant="outline" className="h-11" disabled={busy}>
-          {busy ? "…" : "Find"}
+          {busy ? "…" : "Find shops"}
         </Button>
       </form>
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
@@ -87,10 +87,16 @@ export function ShopPanel({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No shops returned.</p>
+          <p className="text-sm text-muted-foreground">No shops found for that ZIP.</p>
         )
       ) : null}
-      <p className="text-xs text-muted-foreground">Request a quote from Get this look after a render. That form only saves what you type.</p>
+      <Button
+        type="button"
+        className="h-11"
+        onClick={() => document.getElementById("studio-quote")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      >
+        Get a quote
+      </Button>
     </section>
   )
 }

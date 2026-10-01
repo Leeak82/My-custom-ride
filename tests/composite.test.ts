@@ -61,7 +61,7 @@ describe("looksHeadOn", () => {
     const jpeg = await sharp(mirror, { raw: { width, height, channels: 3 } }).jpeg().toBuffer()
     expect((await looksHeadOn(jpeg)).headOn).toBe(true)
 
-    const side = fs.readFileSync("public/samples/ram-side.jpg")
+    const side = fs.readFileSync("evals/photos/ram-side.jpg")
     const framing = await looksHeadOn(side)
     expect(framing.symmetry).toBeGreaterThan(22)
     expect(framing.headOn).toBe(false)
@@ -83,7 +83,7 @@ describe("calipersHidden", () => {
     const jpeg = await sharp(mirror, { raw: { width, height, channels: 3 } }).jpeg().toBuffer()
     expect((await calipersHidden(jpeg)).hidden).toBe(true)
 
-    const side = fs.readFileSync("public/samples/ram-side.jpg")
+    const side = fs.readFileSync("evals/photos/ram-side.jpg")
     const framing = await calipersHidden(side)
     expect(framing.hidden).toBe(false)
     expect(framing.reason).toBe("visible")

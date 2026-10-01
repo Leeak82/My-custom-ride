@@ -21,7 +21,8 @@ describe("vehicle catalog and fitment", () => {
     expect(trims[0]?.body).toBe("coupe")
     expect(bodyFromSpec("CIVIC DX/LX/EX 4DR SEDAN")).toBe("sedan")
     expect(sampleFor("suv", "exterior")).toBeNull()
-    expect(sampleFor(bodyStyleFor({ vehicleType: "truck", model: "1500" }), "exterior")?.src).toBe("/samples/ram-side.jpg")
+    expect(sampleFor(bodyStyleFor({ vehicleType: "truck", model: "1500" }), "exterior")).toBeNull()
+    expect(sampleFor("sedan", "interior")?.note).toContain("CC BY-SA 4.0")
     expect(sampleFor(bodyStyleFor({ vehicleType: "motorcycle", model: "MT-07" }), "exterior")?.src).toBe("/samples/motorcycle-mt07.jpg")
     expect(sampleFor("motorcycle", "exterior", "YZF-R1")?.src).toBe("/samples/motorcycle-r1.jpg")
     expect(sampleFor("motorcycle", "exterior", "YZF-R1")?.note).toContain("CC BY-SA 3.0")
@@ -146,7 +147,7 @@ describe("vehicle catalog and fitment", () => {
   })
 
   it("change-gates calipers and night mode, and leaves wheel edits unlimited", async () => {
-    const side = fs.readFileSync("public/samples/ram-side.jpg")
+    const side = fs.readFileSync("evals/photos/ram-side.jpg")
     const meta = await sharp(side).metadata()
     const w = meta.width!
     const h = meta.height!
@@ -177,18 +178,18 @@ describe("vehicle catalog and fitment", () => {
     expect(shops.shops.every((shop) => shop.source === "partner")).toBe(true)
     const bikes = await findShops({ zip: "78704", kind: "motorcycle" })
     expect(bikes.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(bikes.note).toContain("No businesses are invented")
+    expect(bikes.note).toContain("No motorcycle shops are listed yet")
     const upholstery = await findShops({ zip: "78704", kind: "upholstery" })
     expect(upholstery.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(upholstery.note).toContain("No businesses are invented")
+    expect(upholstery.note).toContain("Request a quote")
     expect(upholstery.note.toLowerCase()).toContain("upholstery")
     const calipers = await findShops({ zip: "78704", kind: "calipers" })
     expect(calipers.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(calipers.note).toContain("No businesses are invented")
+    expect(calipers.note).toContain("Request a quote")
     expect(calipers.note.toLowerCase()).toContain("brake")
     const underglow = await findShops({ zip: "78704", kind: "underglow" })
     expect(underglow.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(underglow.note).toContain("No businesses are invented")
+    expect(underglow.note).toContain("Request a quote")
     expect(underglow.note.toLowerCase()).toContain("underglow")
     const extra: ShopHit = {
       id: "place",

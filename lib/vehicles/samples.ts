@@ -8,8 +8,14 @@ export type BodySample = {
   note: string
 }
 
+export type StudioSample = {
+  src: string
+  label: string
+  credit: string
+}
+
 const CABIN_NOTE =
-  "A Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons. Recompressed for this app. It is a stand-in cabin, not the interior of the car you picked."
+  "A Volkswagen Golf V GTI Pirelli interior by Berlin tommy, CC BY-SA 4.0, via Wikimedia Commons. Recompressed for this app. It is a sample cabin, not the interior of the car you picked."
 
 const CABIN: Omit<BodySample, "body"> = {
   kind: "interior",
@@ -19,47 +25,20 @@ const CABIN: Omit<BodySample, "body"> = {
 }
 
 const SAMPLES: BodySample[] = [
-  {
-    body: "sedan",
-    kind: "exterior",
-    src: "/samples/sedan.jpg",
-    label: "Exterior stand-in",
-    note: "A stand-in offered for a sedan body. The pictured car is not identified, and it is not the car you picked.",
-  },
-  {
-    body: "coupe",
-    kind: "exterior",
-    src: "/samples/porsche.jpg",
-    label: "Another exterior stand-in",
-    note: "A stand-in offered for a coupe body. The pictured car is not identified, and it is not the car you picked.",
-  },
-  {
-    body: "truck",
-    kind: "exterior",
-    src: "/samples/ram-side.jpg",
-    label: "Catalog stand-in",
-    note: "A light catalog photo on a white background, offered for a pickup. The make is not readable. It is not a photo of the truck you picked.",
-  },
   { body: "sedan", ...CABIN },
   { body: "coupe", ...CABIN },
   { body: "hatch", ...CABIN },
   { body: "wagon", ...CABIN },
   { body: "suv", ...CABIN },
   { body: "van", ...CABIN },
+  { body: "truck", ...CABIN },
   { body: "convertible", ...CABIN },
-  {
-    body: "truck",
-    kind: "interior",
-    src: "/samples/ram-cabin.jpg",
-    label: "Cabin stand-in",
-    note: "A dark cabin photo offered for a pickup interior. The make is not readable. It is not the interior of the truck you picked.",
-  },
   {
     body: "motorcycle",
     kind: "exterior",
     src: "/samples/motorcycle-mt07.jpg",
     label: "Sample motorcycle",
-    note: "A side view of a Yamaha MT-07 by Trougnouf, CC BY 4.0, via Wikimedia Commons. It is a stand-in, not a photo of the motorcycle you picked.",
+    note: "A side view of a Yamaha MT-07 by Trougnouf, CC BY 4.0, via Wikimedia Commons. It is a sample, not a photo of the motorcycle you picked.",
   },
 ]
 
@@ -68,8 +47,27 @@ const SPORT_SAMPLE: BodySample = {
   kind: "exterior",
   src: "/samples/motorcycle-r1.jpg",
   label: "Sample sportbike",
-  note: "A 2008 Yamaha YZF-R1 by PekePON, CC BY-SA 3.0 and GFDL, via Wikimedia Commons. It is a stand-in, not a photo of the motorcycle you picked.",
+  note: "A 2008 Yamaha YZF-R1 by PekePON, CC BY-SA 3.0 and GFDL, via Wikimedia Commons. It is a sample, not a photo of the motorcycle you picked.",
 }
+
+/** Photos offered on step 1. Each one is a credited Wikimedia Commons file. */
+export const STUDIO_SAMPLES: StudioSample[] = [
+  {
+    src: "/samples/motorcycle-mt07.jpg",
+    label: "Yamaha MT-07",
+    credit: "Trougnouf, CC BY 4.0",
+  },
+  {
+    src: "/samples/motorcycle-r1.jpg",
+    label: "Yamaha YZF-R1",
+    credit: "PekePON, CC BY-SA 3.0",
+  },
+  {
+    src: "/samples/golf-gti-interior.jpg",
+    label: "Golf GTI cabin",
+    credit: "Berlin tommy, CC BY-SA 4.0",
+  },
+]
 
 const COUPE_MODELS = ["mustang", "camaro", "corvette", "brz", "gr86", "86", "supra", "mx-5", "miata", "911", "cayman"]
 const HATCH_MODELS = ["fit", "c-hr", "chr", "prius"]
@@ -101,15 +99,6 @@ export function bodyStyleFor(input: { vehicleType?: string | null; model?: strin
 export function sampleFor(body: BodyStyle, kind: "exterior" | "interior", model?: string | null): BodySample | null {
   if (body === "motorcycle" && kind === "exterior" && /yzf-r|r1|ninja|cbr|gsx-r|panigale/i.test(model || "")) {
     return SPORT_SAMPLE
-  }
-  if (body === "convertible" && kind === "exterior") {
-    const coupe = SAMPLES.find((sample) => sample.body === "coupe" && sample.kind === "exterior")
-    if (!coupe) return null
-    return {
-      ...coupe,
-      body: "convertible",
-      note: "An unidentified exterior stand-in for a convertible. It is not a photo of the car you picked.",
-    }
   }
   return SAMPLES.find((sample) => sample.body === body && sample.kind === kind) ?? null
 }

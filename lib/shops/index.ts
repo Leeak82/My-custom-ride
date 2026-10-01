@@ -83,61 +83,36 @@ export async function findShops(input: { zip?: string | null; kind?: string | nu
   }
 }
 
+const SHOP_JOB: Record<string, string> = {
+  motorcycle: "motorcycle",
+  upholstery: "upholstery",
+  calipers: "brake",
+  underglow: "underglow",
+  audio: "car audio",
+}
+
+function shopJob(kind: string) {
+  return SHOP_JOB[kind] ?? ""
+}
+
 function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip: string) {
-  if (kind === "motorcycle") {
-    if (situation === "no-key") {
-      return "No partner shop is tagged as a motorcycle dealer or custom shop. Nearby search is off, so none are searched. No businesses are invented."
-    }
-    if (situation === "bad-zip") {
-      return "Add a 5-digit ZIP to search for a motorcycle dealer and a motorcycle custom shop. No partner motorcycle shop is seeded."
-    }
-    return "Partner motorcycle shops are listed first. The rest are Google Places results for a motorcycle dealer and a motorcycle custom shop in this ZIP."
-  }
-  if (kind === "upholstery") {
-    if (situation === "no-key") {
-      return "No partner shop is tagged as an upholstery shop. Nearby search is off, so none are searched. No businesses are invented."
-    }
-    if (situation === "bad-zip") {
-      return "Add a 5-digit ZIP to search for an auto upholstery shop. No partner upholstery shop is seeded."
-    }
-    return "Partner upholstery shops are listed first. The rest are Google Places results for an auto upholstery shop in this ZIP."
-  }
-  if (kind === "calipers") {
-    if (situation === "no-key") {
-      return "No partner shop is tagged as a brake shop. Nearby search is off, so none are searched. No businesses are invented."
-    }
-    if (situation === "bad-zip") {
-      return "Add a 5-digit ZIP to search for a brake shop. No partner brake shop is seeded. No businesses are invented."
-    }
-    return "Partner brake shops are listed first. The rest are Google Places results for a brake shop in this ZIP."
-  }
-  if (kind === "underglow") {
-    if (situation === "no-key") {
-      return "No partner shop is tagged for underglow. Nearby search is off, so none are searched. No businesses are invented."
-    }
-    if (situation === "bad-zip") {
-      return "Add a 5-digit ZIP to search for an underglow install. No partner underglow shop is seeded. No businesses are invented."
-    }
-    return "Partner underglow shops are listed first. The rest are Google Places results for an underglow install in this ZIP."
-  }
-  if (kind === "audio") {
-    if (situation === "no-key") {
-      return "No partner shop is tagged as a car audio shop. Nearby search is off, so none are searched. No businesses are invented."
-    }
-    if (situation === "bad-zip") {
-      return "Add a 5-digit ZIP to search for a car audio shop. No partner car audio shop is seeded. No businesses are invented."
-    }
-    return "Partner car audio shops are listed first. The rest are Google Places results for a car audio shop in this ZIP."
+  const job = shopJob(kind)
+  if (situation === "no-key" && job) {
+    return `No ${job} shops are listed yet. Request a quote and we will help you find one.`
   }
   if (situation === "no-key") {
     return zip
-      ? "Nearby search is off, so this list is partner shops only. No other businesses are shown."
-      : "Partner shops only. Add a ZIP to search nearby shops."
+      ? "These are shops we work with. A search near you is not available right now."
+      : "These are shops we work with. Enter a ZIP to look nearby."
   }
   if (situation === "bad-zip") {
-    return "Add a 5-digit ZIP to search Google Places. Partner shops are listed without a location search."
+    return job
+      ? `Enter a 5-digit ZIP to find ${job} shops near you.`
+      : "Enter a 5-digit ZIP to find shops near you."
   }
-  return "Partner shops are listed first. The rest are Google Places results for this ZIP."
+  return job
+    ? `Shops we work with are listed first, then other ${job} shops near this ZIP.`
+    : "Shops we work with are listed first, then other shops near this ZIP."
 }
 
 async function searchPlaces(input: { zip: string; kind: string; key: string }): Promise<ShopHit[]> {

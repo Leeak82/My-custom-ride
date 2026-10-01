@@ -33,7 +33,7 @@ npm start
 1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser keeps the long edge at 2560px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass. Driver renders use a 1600px long edge. Pro, Business, and the five intro renders keep 2560.
 2. Pick a wheel, wrap, tint, or stance preset and render. Drag the before/after slider.
 3. Stack another part on that result, or pin two or three looks and compare them.
-4. Open Get this look for affiliate search links and the shop quote form.
+4. On Get parts & quotes, find shops near you and use Get a quote. Buy links open the retailer for each part.
 5. On Account, request a magic link. In development the link comes back in the response and on the page.
 6. On Pricing, start Driver, Pro, or Business, or buy the $4.99 top-up. With no Stripe keys this starts a labeled demo plan. With test keys it opens Stripe Checkout. Cancel and upgrade use the Customer Portal once Stripe has a customer.
 
@@ -151,7 +151,7 @@ The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), 
 
 ## Vehicle, fitment, and shops
 
-The studio can start from a photo or from a year, make, and model. An optional VIN asks the free NHTSA vPIC Decode VIN endpoint to fill year, make, model, and trim. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Stand-in photos exist for two unidentified exteriors, a catalog pickup, a cabin, a Golf cabin, and two motorcycles. The pickup and cabin files do not show a readable make. The Golf cabin is a Volkswagen Golf V GTI Pirelli interior by Berlin tommy (CC BY-SA 4.0). The MT-07 photo is by Trougnouf (CC BY 4.0). The 2008 YZF-R1 photo is by PekePON (CC BY-SA 3.0 and GFDL). Those three are Wikimedia Commons files, and the screen says the tiles are stand-ins.
+The studio can start from a photo or from a year, make, and model. An optional VIN asks the free NHTSA vPIC Decode VIN endpoint to fill year, make, model, and trim. A Car/Truck and Motorcycle toggle asks NHTSA vPIC for that class (`vehicleType=motorcycle` for bikes). Trims are the Canadian spec rows when vPIC has them for a car or truck. Sample photos on the studio are three Wikimedia Commons files, each with a credit on the tile: a Volkswagen Golf V GTI Pirelli interior by Berlin tommy (CC BY-SA 4.0), a Yamaha MT-07 by Trougnouf (CC BY 4.0), and a 2008 YZF-R1 by PekePON (CC BY-SA 3.0 and GFDL). Unlicensed catalog shots are not offered.
 
 "My vehicle isn't listed" takes a typed year, make, and model plus a photo. The render still runs on that photo, on the same plan. Fitment badges and parts that name a model stay hidden, with that reason on screen. Parts with no model list, such as the universal windscreen, still show.
 

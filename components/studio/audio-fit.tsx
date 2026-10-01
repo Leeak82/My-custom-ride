@@ -122,7 +122,7 @@ export function AudioFitPanel({
         {bayChoice === "auto"
           ? style === "sedan" || style === "hatch" || style === "wagon" || style === "suv" || style === "van" || style === "truck"
             ? `Using the ${style} estimate from the model name.`
-            : "This body has no curated cargo estimate. Pick a trunk or cab opening above."
+            : "We don't have a cargo size for this body. Pick a trunk or cab opening above."
           : "You picked this opening. The numbers below are still estimates."}
       </p>
       {bays.map((bay) => (

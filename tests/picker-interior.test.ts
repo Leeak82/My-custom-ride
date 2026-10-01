@@ -135,7 +135,8 @@ describe("body styles and the cabin sample", () => {
     expect(cabin?.note).toContain("Berlin tommy")
     expect(cabin?.note).toContain("Golf")
     expect(cabin?.src).not.toContain("cabin.jpg")
-    expect(sampleFor("convertible", "exterior")?.note).toContain("convertible")
+    expect(sampleFor("convertible", "exterior")).toBeNull()
+    expect(sampleFor("truck", "interior")?.src).toBe("/samples/golf-gti-interior.jpg")
   })
 })
 

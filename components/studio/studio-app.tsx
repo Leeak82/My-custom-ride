@@ -19,6 +19,7 @@ import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroups, type ModGroup } from "@/lib/mod-offers"
@@ -385,7 +386,7 @@ export function StudioApp({
       </header>
       {demo ? (
         <p className="bg-primary/15 px-4 py-2 text-sm">
-          Demo mode. No image API key is set, so renders are labeled previews, not model edits.
+          Preview mode. These pictures are previews, not a finished edit.
         </p>
       ) : null}
       <div className="mx-auto max-w-3xl px-4 pt-4 pb-40">
@@ -419,28 +420,30 @@ export function StudioApp({
         {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
 
         {step === 1 ? (
-          <div className="mt-4 grid gap-4">
-            <p className="text-sm text-muted-foreground">Start with a photo of your vehicle. The next step asks you to confirm what it is.</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className="grid min-h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-4 text-center">
+          <div className="mt-3 grid gap-3">
+            <p className="text-sm text-muted-foreground">Start with a photo of your vehicle, or try a sample below.</p>
+            <div>
+              <h2 className="text-sm font-medium">Try a sample</h2>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {STUDIO_SAMPLES.map((sample) => (
+                  <SampleButton key={sample.src} label={sample.label} credit={sample.credit} src={sample.src} onClick={() => void useSample(sample.src)} />
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">
                 <span className="text-sm">{busy === "upload" ? "Preparing…" : "Take a photo"}</span>
                 <input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file) }} />
               </label>
-              <label className="grid min-h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#22E6FF]/40 p-4 text-center">
+              <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">
                 <span className="text-sm">{busy === "upload" ? "Preparing…" : "Choose from library"}</span>
                 <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file) }} />
               </label>
             </div>
             {upload ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={upload.url} alt="Your uploaded vehicle" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+              <img src={upload.url} alt="Your uploaded vehicle" className="h-28 w-full rounded-2xl bg-black object-contain" />
             ) : null}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <SampleButton label="Catalog stand-in" src="/samples/ram-side.jpg" onClick={() => void useSample("/samples/ram-side.jpg")} />
-              <SampleButton label="Cabin stand-in" src="/samples/ram-cabin.jpg" onClick={() => void useSample("/samples/ram-cabin.jpg")} />
-              <SampleButton label="Exterior stand-in" src="/samples/sedan.jpg" onClick={() => void useSample("/samples/sedan.jpg")} />
-              <SampleButton label="Yamaha MT-07 stand-in" src="/samples/motorcycle-mt07.jpg" onClick={() => void useSample("/samples/motorcycle-mt07.jpg")} />
-            </div>
           </div>
         ) : null}
 
@@ -478,7 +481,7 @@ export function StudioApp({
 
         {step === 3 ? (
           <div className="mt-4 grid gap-4">
-            <p className="text-sm text-muted-foreground">Nothing is selected. Open any category and add as many mods as you want. Fitment badges are information, not a block.</p>
+            <p className="text-sm text-muted-foreground">Nothing is selected yet. Open any category and add as many mods as you want. Fitment notes are estimates, and they do not stop you from adding a mod.</p>
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
               {build.length ? (
@@ -536,16 +539,16 @@ export function StudioApp({
                 Compare to the original photo
               </label>
             ) : null}
-            {active?.demo ? <p className="text-xs text-muted-foreground">Demo preview. The saved file is not watermarked. A shared link still says Made with My Custom Ride.</p> : null}
+            {active?.demo ? <p className="text-xs text-muted-foreground">This is a preview. The saved file has no watermark. A shared link still says Made with My Custom Ride.</p> : null}
           </div>
         ) : null}
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} />
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} />
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
@@ -673,12 +676,13 @@ function isShown(value: string | null, confidence: number) {
   return Boolean(value) && confidence >= 0.6
 }
 
-function SampleButton({ label, src, onClick }: { label: string; src: string; onClick: () => void }) {
+function SampleButton({ label, credit, src, onClick }: { label: string; credit: string; src: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="overflow-hidden rounded-xl border text-left">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className="aspect-[16/10] w-full object-cover" />
-      <span className="block px-3 py-2 text-sm">{label}</span>
+      <img src={src} alt="" className="h-16 w-full object-cover" />
+      <span className="block px-1.5 pt-1 text-[11px] leading-tight">{label}</span>
+      <span className="block px-1.5 pb-1.5 text-[10px] leading-tight text-muted-foreground">{credit}</span>
     </button>
   )
 }

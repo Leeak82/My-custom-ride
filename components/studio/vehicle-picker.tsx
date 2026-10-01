@@ -254,7 +254,7 @@ export function VehiclePicker({
       <div>
         <p className="font-heading text-xl">Pick a vehicle</p>
         <p className="text-sm text-muted-foreground">
-          Makes and models come from the free NHTSA vPIC list. Motorcycles use the motorcycle list. Trims come from Canadian spec rows when NHTSA has them for a car or truck.
+          Pick a year, make, and model. Cars, trucks, and motorcycles are all in the list.
         </p>
       </div>
       <div className="flex gap-2" role="group" aria-label="Vehicle type">
@@ -369,7 +369,7 @@ export function VehiclePicker({
         ) : (
           <p className="text-sm text-muted-foreground">
             {vehicleClass === "motorcycle" && kind === "interior"
-              ? "No stand-in photo for a cabin. Upload a photo of this motorcycle."
+              ? "No sample photo for a motorcycle cabin. Upload a photo of this motorcycle."
               : missingSampleCopy(body)}
           </p>
         )
@@ -398,7 +398,7 @@ export function VehiclePicker({
           {vinBusy ? "Looking up the VIN…" : "Fill year, make, and model"}
         </button>
         <p className="text-xs text-muted-foreground">
-          Optional. A VIN asks the free NHTSA lookup to fill the year, make, model, and trim. You can still pick them yourself.
+          Optional. A VIN can fill in the year, make, model, and trim. You can also pick them yourself.
         </p>
         {vinNote ? <p className="text-sm" role="status">{vinNote}</p> : null}
       </form>
@@ -432,7 +432,7 @@ export function VehiclePicker({
             }}
           >
             <p className="text-sm text-muted-foreground">
-              Type the year, make, and model, then add a photo. The render still uses that photo and the same plan. Fitment badges and parts sold for one model stay hidden, because this vehicle was not chosen from NHTSA.
+              Type the year, make, and model, then add a photo. We render that photo. Fitment notes stay off until this vehicle is on the list.
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               <label className="grid gap-1 text-sm">

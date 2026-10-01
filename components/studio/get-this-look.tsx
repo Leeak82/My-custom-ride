@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,7 +22,6 @@ export function GetThisLook({
   carLabel: string
   city?: string
 }) {
-  const formId = useId()
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [message, setMessage] = useState("")
 
@@ -55,14 +54,18 @@ export function GetThisLook({
   }
 
   if (!render) {
-    return <p className="text-sm text-muted-foreground">Render a look and the buy links show up here.</p>
+    return (
+      <p id="studio-quote" className="text-sm text-muted-foreground">
+        Render your build to see where to buy the parts and to request a quote.
+      </p>
+    )
   }
 
   const headline = lookTitle(mods)
   return (
     <div className="grid gap-5 pb-24">
       <div>
-        <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Get this look</p>
+        <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Your parts</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Links open this part at the retailer, on that vehicle when the site can filter for it. Prices on those sites are the live ones.
@@ -101,9 +104,9 @@ export function GetThisLook({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Tint is a local install. The quote form is the handoff.</p>
+        <p className="text-sm text-muted-foreground">Window tint is installed by a local shop. Request a quote and they can price the job.</p>
       )}
-      <form id={formId} action={onSubmit} className="grid gap-3">
+      <form id="studio-quote" action={onSubmit} className="grid gap-3 scroll-mt-4">
         <div className="grid gap-1.5">
           <Label htmlFor="lead-name">Name</Label>
           <Input id="lead-name" name="name" required autoComplete="name" className="h-11" />
@@ -130,16 +133,11 @@ export function GetThisLook({
           {status === "idle" ? "Email or phone is enough, plus a ZIP. A quote is not a charge." : message}
         </p>
       </form>
-      <div className="sticky bottom-0 -mx-1 border-t bg-background/95 px-1 py-3 backdrop-blur">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] tracking-wide text-muted-foreground uppercase">Parts note</p>
-            <p className="text-sm leading-snug">{render.priceNote || "Price is on the retailer, not a quote."}</p>
-          </div>
-          <Button type="submit" form={formId} className="h-11 shrink-0" disabled={status === "saving"}>
-            {shopName ? "Get a quote" : "Continue"}
-          </Button>
-        </div>
+      <div className="grid gap-3 border-t pt-3">
+        <p className="text-sm leading-snug text-muted-foreground">{render.priceNote || "Prices are on the retailer site. A quote is a separate request."}</p>
+        <Button type="submit" form="studio-quote" className="h-11" disabled={status === "saving"}>
+          Get a quote
+        </Button>
       </div>
     </div>
   )

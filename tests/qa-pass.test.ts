@@ -40,7 +40,7 @@ describe("qa pass", () => {
   })
 
   it("places a fleet logo on the door, clear of both wheels", async () => {
-    const side = fs.readFileSync("public/samples/ram-side.jpg")
+    const side = fs.readFileSync("evals/photos/ram-side.jpg")
     const meta = await sharp(side).metadata()
     const width = meta.width!
     const height = meta.height!
@@ -184,7 +184,7 @@ describe("qa pass", () => {
   })
 
   it("keeps the caliper gate on the lower vehicle and the tint gate off the sky", async () => {
-    const side = fs.readFileSync("public/samples/ram-side.jpg")
+    const side = fs.readFileSync("evals/photos/ram-side.jpg")
     const meta = await sharp(side).metadata()
     const tint = await editGate(side, meta.width!, meta.height!, getProduct("tint-20")!, {})
     expect(tint.limit).toBe(tint.mask.edit)
