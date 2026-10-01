@@ -2,11 +2,9 @@ import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
 import { Reveal } from "@/components/marketing/reveal"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
-import { productsIn } from "@/lib/catalog"
 import { BRAND_TAGLINE } from "@/lib/brand"
 
 export default function HomePage() {
-  const wheels = productsIn("wheels").slice(0, 4)
   return (
     <>
       <SiteHeader />
@@ -43,36 +41,7 @@ export default function HomePage() {
             </p>
           </aside>
         </section>
-        <section className="border-y border-[var(--line)]">
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-3">
-            {[
-              ["Five clear steps", "Photo, vehicle, mods, render, then parts. Each step has one next button and tells you why it is waiting."],
-              ["Named products", "Volk TE37, Enkei RPF1, 3M 2080-G12, Avery SW900-190-O, tint at 5/20/35/50/70%."],
-              ["Then buy or book", "Affiliate search links, plus a quote form a wrap shop can receive with the preview."],
-            ].map(([title, copy]) => (
-              <div key={title}>
-                <h2 className="text-2xl">{title}</h2>
-                <p className="mt-2 text-[var(--muted-ink)]">{copy}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="mx-auto max-w-6xl px-4 py-12">
-          <div className="flex items-end justify-between gap-4">
-            <h2 className="text-4xl">Wheels people actually ask for</h2>
-            <Link href="/wheels" className="inline-flex min-h-11 items-center text-sm underline">See wheels on your car</Link>
-          </div>
-          <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {wheels.map((wheel) => (
-              <li key={wheel.id} className="rounded-2xl border border-[var(--line)] bg-card p-4 shadow-[0_18px_40px_-28px_rgb(198_255_0_/_18%)]">
-                <div className="text-xs tracking-wide uppercase text-[var(--muted-ink)]">{wheel.brand}</div>
-                <div className="mt-1 text-lg">{wheel.model}</div>
-                <p className="mt-2 text-sm text-[var(--muted-ink)]">{wheel.priceNote}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="border-y border-[var(--line)] bg-card">
+        <section className="border-t border-[var(--line)] bg-card">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-3xl">Run it on your shop site</h2>
