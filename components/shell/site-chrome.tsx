@@ -69,7 +69,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-[var(--muted-ink)] sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Wordmark size="sm" />
-          <p className="mt-3 max-w-md">Your car. Your build. Fitment badges, when they appear, are estimates: Fits, Fits with spacers or mods, or Won&apos;t fit. A preview is not a fitment guarantee.</p>
+          <p className="mt-3 max-w-md">Previews are AI renders. Always confirm fitment with your shop.</p>
           <p className="mt-2">
             <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </p>

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
 import { Reveal } from "@/components/marketing/reveal"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
+import { BeforeAfter } from "@/components/studio/before-after"
 import { BRAND_TAGLINE } from "@/lib/brand"
 
 export default function HomePage() {
@@ -26,27 +27,19 @@ export default function HomePage() {
               </Link>
             </div>
           </Reveal>
-          <aside className="relative overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-6">
-            <div className="pointer-events-none absolute inset-x-8 top-16 h-24 rounded-full bg-[#C6FF00]/10 blur-2xl" />
-            <div className="relative mx-auto mt-2 h-40 w-full max-w-sm">
-              <div className="absolute inset-x-6 top-6 h-16 rounded-t-[2rem] border border-[#22E6FF]/50 bg-[#121418]" />
-              <div className="absolute inset-x-0 top-16 h-14 rounded-3xl border border-[#FF2BD6]/40 bg-[#181b20]" />
-              <div className="absolute bottom-2 left-6 size-14 rounded-full border-4 border-[#C6FF00] bg-[#0c0d0f]" />
-              <div className="absolute right-6 bottom-2 size-14 rounded-full border-4 border-[#C6FF00] bg-[#0c0d0f]" />
-            </div>
-            <p className="sticker mt-4">Your photo</p>
-            <h2 className="mt-4 text-3xl">{BRAND_TAGLINE}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--muted-ink)]">
-              Five steps: photo, vehicle, mods, render, then parts and quotes.
+          <aside className="overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-3 sm:p-4">
+            <BeforeAfter before="/samples/motorcycle-mt07.jpg" after="/samples/motorcycle-mt07-after.jpg" />
+            <p className="mt-3 px-1 text-xs leading-relaxed text-[var(--muted-ink)]">
+              Yamaha MT-07 by Trougnouf, CC BY 4.0, via Wikimedia Commons. After: black wheels and a lower ride height. AI preview.
             </p>
           </aside>
         </section>
         <section className="border-t border-[var(--line)] bg-card">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-3xl">Run it on your shop site</h2>
+              <h2 className="text-3xl">Get more customers for your shop.</h2>
               <p className="mt-2 max-w-xl text-[var(--muted-ink)]">
-                A white-label page and an embed for wrap, tint, and wheel shops. Leads land with the preview attached. Shop mode is its own plan, separate from Driver, Pro, and Business.
+                Show customers your work on their own car and get quote requests with the preview attached.
               </p>
             </div>
             <Link href="/shops" className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-primary-foreground">
