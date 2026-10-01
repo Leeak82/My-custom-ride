@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { prisma } from "@/lib/db"
 import { fitmentBadge } from "@/lib/fitment/badge"
-import { fitmentCacheKey, lookupFitment, parseWheelSizePayload, WHEEL_SIZE_CACHE_MS } from "@/lib/fitment"
+import { lookupFitment, parseList, parseWheelSizePayload, WHEEL_SIZE_LIST_CACHE_MS } from "@/lib/fitment"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { getProduct, productMatchesVehicle } from "@/lib/catalog"
 import { normalizeVin, parseVinValues } from "@/lib/vehicles/vpic"
@@ -50,22 +50,43 @@ describe("wheel-size lookup", () => {
     expect(fitmentBadge({ productId: "tire-size", size: "305/50R22", spec })?.status).toBe("wont")
   })
 
-  it("caches a live lookup and falls back to the curated estimate", async () => {
+  it("caches only make, model, year, and trim lists, and searches again on each action", async () => {
     const input = { year: 2018, make: "Honda", model: "Civic", trim: "LX" }
-    await prisma.fitmentCache.deleteMany({ where: { key: fitmentCacheKey(input) } })
+    await prisma.fitmentCache.deleteMany({ where: { key: { startsWith: "list:" } } })
     process.env.WHEEL_SIZE_API_KEY = "test-key"
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(liveBody), { status: 200 }))
+    const fetchMock = vi.fn(async (url: string) => {
+      const href = String(url)
+      if (href.includes("/search/by_model/")) return new Response(JSON.stringify(liveBody), { status: 200 })
+      if (href.includes("/makes/")) return new Response(JSON.stringify({ data: [{ slug: "honda", name: "Honda" }] }), { status: 200 })
+      if (href.includes("/models/")) return new Response(JSON.stringify({ data: [{ slug: "civic", name: "Civic" }] }), { status: 200 })
+      if (href.includes("/years/")) return new Response(JSON.stringify({ data: [{ slug: "2018", name: "2018" }] }), { status: 200 })
+      if (href.includes("/modifications/")) return new Response(JSON.stringify({ data: [{ slug: "lx", name: "LX" }] }), { status: 200 })
+      return new Response("no", { status: 404 })
+    })
     vi.stubGlobal("fetch", fetchMock)
     const first = await lookupFitment(input)
     const second = await lookupFitment(input)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const calls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(calls.filter((href) => href.includes("/search/by_model/"))).toHaveLength(2)
+    expect(calls.filter((href) => href.includes("/makes/"))).toHaveLength(1)
+    expect(calls.filter((href) => href.includes("/modifications/"))).toHaveLength(1)
     expect(first.boltPattern).toBe("5x114.3")
     expect(second.plusDiameters).toEqual([18])
-    const row = await prisma.fitmentCache.findUnique({ where: { key: fitmentCacheKey(input) } })
-    expect(row?.payload).not.toContain("test-key")
-    expect(row && row.expiresAt.getTime() - row.fetchedAt.getTime()).toBeGreaterThan(WHEEL_SIZE_CACHE_MS - 5000)
-    fetchMock.mockRejectedValueOnce(new Error("HTTP 500"))
-    await prisma.fitmentCache.deleteMany({ where: { key: fitmentCacheKey(input) } })
+    const rows = await prisma.fitmentCache.findMany({ where: { key: { startsWith: "list:" } } })
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.key.startsWith("list:"))).toBe(true)
+    for (const row of rows) {
+      expect(row.payload).not.toContain("test-key")
+      expect(row.payload).not.toContain("bolt_pattern")
+      expect(JSON.parse(row.payload).kind).toBe("list")
+      expect(row.expiresAt.getTime() - row.fetchedAt.getTime()).toBeGreaterThan(WHEEL_SIZE_LIST_CACHE_MS - 5000)
+    }
+    fetchMock.mockImplementation(async (url: string) => {
+      const href = String(url)
+      if (href.includes("/search/by_model/")) return new Response("no", { status: 500 })
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    })
+    await prisma.fitmentCache.deleteMany({ where: { key: { startsWith: "list:" } } })
     const fallback = await lookupFitment(input)
     expect(fallback.source).toBe("estimated")
     expect(fallback.boltPattern).toBe("5x114.3")
@@ -76,6 +97,17 @@ describe("wheel-size lookup", () => {
     const quiet = await lookupFitment({ year: 2018, make: "Honda", model: "S2000" })
     expect(quiet.source).toBe("none")
     expect(quiet.note).toContain("not available right now")
+  })
+
+  it("does not call Wheel-Size for a motorcycle", async () => {
+    process.env.WHEEL_SIZE_API_KEY = "test-key"
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const spec = await lookupFitment({ year: 2018, make: "Honda", model: "Civic", class: "motorcycle" })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(spec.source).toBe("estimated")
+    expect(spec.note.toLowerCase()).toContain("motorcycles")
+    expect(parseList({ data: [{ slug: "honda", name: "Honda" }] })).toEqual([{ slug: "honda", name: "Honda" }])
   })
 })
 

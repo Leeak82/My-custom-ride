@@ -4,6 +4,7 @@ import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { AFFILIATE_DISCLOSURE } from "@/lib/affiliates"
 import type { RenderDTO } from "@/lib/dto"
 import { lookTitle } from "@/lib/studio-layout"
 import { trackClient } from "@/lib/track-client"
@@ -64,7 +65,7 @@ export function GetThisLook({
         <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Get this look</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Links open a search for this part. Prices on those sites are the live ones.
+          Links open this part at the retailer, on that vehicle when the site can filter for it. Prices on those sites are the live ones.
         </p>
       </div>
       <ul className="grid gap-2">
@@ -85,6 +86,7 @@ export function GetThisLook({
       </ul>
       {render.links.length ? (
         <div className="grid gap-2">
+          <p className="text-xs text-muted-foreground">{AFFILIATE_DISCLOSURE}</p>
           {render.links.map((link) => (
             <a
               key={link.href}

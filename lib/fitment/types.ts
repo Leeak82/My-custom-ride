@@ -27,4 +27,5 @@ export type VehicleFitmentInput = {
   make?: string | null
   model?: string | null
   trim?: string | null
+  class?: "car" | "motorcycle" | null
 }

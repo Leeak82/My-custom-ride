@@ -38,6 +38,7 @@ export async function POST(request: Request) {
       options: body.options as RenderOptions | undefined,
       parentRenderId: body.stack ? body.parentRenderId : null,
       carLabel: body.carLabel,
+      vehicle: body.vehicle,
       shopSlug: body.shopSlug,
       photoKind: body.photoKind,
       ip: clientIp(request),

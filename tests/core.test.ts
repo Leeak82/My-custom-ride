@@ -156,13 +156,22 @@ describe("qa and leads", () => {
 })
 
 describe("affiliates and providers", () => {
-  it("builds placeholder affiliate urls", () => {
+  it("builds plain retailer urls until a network key is set", () => {
+    const previous = process.env.SOVRN_COMMERCE_KEY
+    const impact = process.env.IMPACT_CARID_BASE
+    delete process.env.SOVRN_COMMERCE_KEY
+    delete process.env.IMPACT_CARID_BASE
     const links = affiliateLinks(getProduct("enkei-rpf1")!)
     const carid = links.find((link) => link.retailer === "CARiD")
     expect(carid?.href).toContain("https://www.carid.com/search.html?q=")
     expect(carid?.href).not.toContain("AID=")
     expect(carid?.href).not.toContain("CARMODZ_")
+    expect(carid?.href).not.toContain("viglink.com")
     expect(links.every((link) => link.placeholder === false)).toBe(true)
+    if (previous === undefined) delete process.env.SOVRN_COMMERCE_KEY
+    else process.env.SOVRN_COMMERCE_KEY = previous
+    if (impact === undefined) delete process.env.IMPACT_CARID_BASE
+    else process.env.IMPACT_CARID_BASE = impact
   })
 
   it("picks gpt-image-2.5-sunburst when an OpenAI key is present", () => {

@@ -9,7 +9,7 @@ import {
   type PhotoKind,
   type RenderOptions,
 } from "@/lib/catalog"
-import { affiliateLinks } from "@/lib/affiliates"
+import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
 import { NoVisibleChangeError } from "@/lib/visible"
@@ -100,6 +100,7 @@ export async function createRender(input: {
   options?: RenderOptions
   parentRenderId?: string | null
   carLabel?: string
+  vehicle?: AffiliateVehicle | null
   shopSlug?: string | null
   photoKind?: PhotoKind
   ip: string
@@ -241,7 +242,7 @@ export async function createRender(input: {
         productId: part.id,
         label: productTitle(part),
         optionLabel: optionLabel(part, options),
-        optionsJson: JSON.stringify(options),
+        optionsJson: JSON.stringify(input.vehicle ? { ...options, _vehicle: input.vehicle } : options),
         prompt: result.prompt,
         provider: result.provider,
         model: result.model,
@@ -339,6 +340,18 @@ async function chainLabels(id: string) {
   return labels.reverse()
 }
 
+function readStoredOptions(raw: string): { options: RenderOptions; vehicle: AffiliateVehicle | null } {
+  try {
+    const parsed = JSON.parse(raw) as RenderOptions & { _vehicle?: AffiliateVehicle }
+    const vehicle = parsed._vehicle && typeof parsed._vehicle === "object" ? parsed._vehicle : null
+    const options = { ...parsed }
+    delete options._vehicle
+    return { options, vehicle }
+  } catch {
+    return { options: {}, vehicle: null }
+  }
+}
+
 export function toDto(row: {
   id: string
   category: string
@@ -361,12 +374,7 @@ export function toDto(row: {
   optionsJson: string
 }) {
   const product = getProduct(row.productId)
-  let options: RenderOptions = {}
-  try {
-    options = JSON.parse(row.optionsJson) as RenderOptions
-  } catch {
-    options = {}
-  }
+  const stored = readStoredOptions(row.optionsJson)
   return {
     id: row.id,
     category: row.category,
@@ -389,7 +397,7 @@ export function toDto(row: {
     shopSlug: row.shopSlug,
     parentRenderId: row.parentRenderId,
     uploadId: row.uploadId,
-    links: product ? affiliateLinks(product, options) : [],
+    links: product ? affiliateLinks(product, stored.options, stored.vehicle) : [],
     phase: product?.phase ?? 1,
     priceNote: product?.priceNote ?? null,
     about: product?.about ?? "",

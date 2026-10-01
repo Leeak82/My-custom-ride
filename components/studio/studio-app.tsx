@@ -94,8 +94,13 @@ export function StudioApp({
   }
 
   const fitKey =
-    vehicle?.make && vehicle.model && vehicle.listed !== false && vehicle.class !== "motorcycle"
-      ? `${vehicle.year ?? ""}|${vehicle.make}|${vehicle.model}|${vehicle.trim ?? ""}`
+    category === "wheels" &&
+    vehicle?.year &&
+    vehicle.make &&
+    vehicle.model &&
+    vehicle.listed !== false &&
+    vehicle.class !== "motorcycle"
+      ? `${vehicle.year}|${vehicle.make}|${vehicle.model}|${vehicle.trim ?? ""}`
       : ""
   const [specKey, setSpecKey] = useState(fitKey)
   if (fitKey !== specKey) {
@@ -137,7 +142,7 @@ export function StudioApp({
     return () => {
       cancel = true
     }
-  }, [fitKey, vehicle])
+  }, [fitKey, vehicle, category])
 
   const mods = useMemo(
     () =>
@@ -218,6 +223,9 @@ export function StudioApp({
         parentRenderId: stackOn ? active?.id : null,
         stack: stackOn && Boolean(active),
         carLabel,
+        vehicle: vehicle
+          ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
+          : undefined,
         shopSlug: shop?.slug,
         photoKind: kind,
       }),

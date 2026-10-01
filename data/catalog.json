@@ -422,7 +422,7 @@
       "about": "The default gloss black film. Deep, wet, and the color most shops stock.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-G12 Gloss Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "deep gloss black vinyl, smooth orange-peel-free reflections"
     },
     {
@@ -439,7 +439,7 @@
       "about": "Gloss white. Cleaner than most factory whites, and it shows every panel gap.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-G10 Gloss White vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "bright gloss white vinyl"
     },
     {
@@ -456,7 +456,7 @@
       "about": "Matte black. The one that photographs like a satin helmet if the light is soft.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-M12 Matte Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "flat matte black vinyl, almost no reflection"
     },
     {
@@ -473,7 +473,7 @@
       "about": "Deeper than M12. Shops often call this the true black matte.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-M22 Matte Deep Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "very deep matte black vinyl"
     },
     {
@@ -490,7 +490,7 @@
       "about": "Satin sits between gloss and matte. A soft sheen, not a mirror.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-S12 Satin Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "satin black vinyl with a soft sheen"
     },
     {
@@ -507,7 +507,7 @@
       "about": "Deader than standard matte. Almost no sheen even in direct sun.",
       "priceNote": "Film only, about $750–1,200 a full sedan before labor",
       "searchQuery": "3M 2080-DM12 Dead Matte Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "dead-flat black vinyl, no sheen"
     },
     {
@@ -524,7 +524,7 @@
       "about": "A true hot-rod red. It reads as paint, which is the point.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-G13 Gloss Hot Rod Red vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "deep gloss hot-rod red vinyl"
     },
     {
@@ -541,7 +541,7 @@
       "about": "High-visibility orange. Unmistakable in a phone photo.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-G54 Gloss Bright Orange vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "bright gloss orange vinyl"
     },
     {
@@ -558,7 +558,7 @@
       "about": "A burgundy-leaning dark red. Quieter than Hot Rod Red.",
       "priceNote": "Film only, about $700–1,100 a full sedan before labor",
       "searchQuery": "3M 2080-G83 Gloss Dark Red vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss dark red vinyl"
     },
     {
@@ -575,7 +575,7 @@
       "about": "Shadow Black. A dark satin that still shows body lines.",
       "priceNote": "Film only, about $750–1,200 a full sedan before labor",
       "searchQuery": "3M 2080-SB12 Shadow Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "dark satin shadow black vinyl"
     },
     {
@@ -592,7 +592,7 @@
       "about": "A black film with a carbon weave. Use it when you want texture, not just color.",
       "priceNote": "Film only, about $800–1,300 a full sedan before labor",
       "searchQuery": "3M 2080-CFS12 Carbon Fiber Black vinyl wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "black carbon-fiber weave vinyl, diagonal twill"
     },
     {
@@ -609,7 +609,7 @@
       "about": "Avery's gloss black Supreme Wrapping Film. The usual alternative when a shop prefers SW900.",
       "priceNote": "Film only, about $650–1,050 a full sedan before labor",
       "searchQuery": "Avery Dennison SW900-190-O Gloss Black wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss black Avery vinyl"
     },
     {
@@ -626,7 +626,7 @@
       "about": "Obsidian Black. A hair cooler than straight gloss black.",
       "priceNote": "Film only, about $650–1,050 a full sedan before labor",
       "searchQuery": "Avery Dennison SW900-191-O Obsidian Black wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss obsidian black vinyl with a cool undertone"
     },
     {
@@ -643,7 +643,7 @@
       "about": "Avery gloss white. Slightly warm next to a pure paper white.",
       "priceNote": "Film only, about $650–1,050 a full sedan before labor",
       "searchQuery": "Avery Dennison SW900-101-O Gloss White wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss white vinyl"
     },
     {
@@ -660,7 +660,7 @@
       "about": "A medium-dark grey that hides dust better than black and still looks deliberate.",
       "priceNote": "Film only, about $650–1,050 a full sedan before labor",
       "searchQuery": "Avery Dennison SW900-865-O Dark Grey wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss dark grey vinyl"
     },
     {
@@ -677,7 +677,7 @@
       "about": "Avery's standard gloss red. Straight red, not a candy.",
       "priceNote": "Film only, about $650–1,050 a full sedan before labor",
       "searchQuery": "Avery Dennison SW900-415-O Red wrap",
-      "retailers": ["metro"],
+      "retailers": ["carid", "amazon", "ebay"],
       "visual": "gloss red vinyl"
     },
     {

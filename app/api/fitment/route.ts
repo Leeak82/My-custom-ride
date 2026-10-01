@@ -15,6 +15,7 @@ export async function GET(request: Request) {
     make: url.searchParams.get("make"),
     model: url.searchParams.get("model"),
     trim: url.searchParams.get("trim"),
+    class: url.searchParams.get("class") === "motorcycle" ? "motorcycle" : "car",
   })
   await trackRequest(request, "fitment_checked", { result: spec.source === "none" ? "none" : "found" }, actor.deviceId)
   return withDevice(NextResponse.json({ spec }), actor.deviceId, actor.needsDeviceCookie)

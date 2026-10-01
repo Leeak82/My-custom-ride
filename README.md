@@ -58,7 +58,10 @@ See `.env.example`. The important ones:
 | `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `VERIFY_SERVICE_SID` | Twilio Verify for referral phone checks. Without them, development returns a labeled code. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. |
-| `AFFILIATE_*_ID` | Replace the placeholder retailer IDs. |
+| `SOVRN_COMMERCE_KEY` | Default wrap for CARiD, Tire Rack, Crutchfield, and Sonic Electronix (`redirect.viglink.com`). |
+| `IMPACT_CARID_BASE`, `IMPACT_REALTRUCK_BASE`, `IMPACT_REVZILLA_BASE` | Impact tracking bases. The retailer URL is the `u` parameter. |
+| `CJ_PUBLISHER_ID`, `CJ_TIRERACK_AID`, `CJ_AUTOANYTHING_AID`, `CJ_DISCOUNTTIRE_AID` | Commission Junction deep links. |
+| `AMAZON_ASSOC_TAG`, `EBAY_CAMPID` | Amazon Associates tag and eBay Partner Network campaign id. Those two are not Sovrn-wrapped. |
 | `SHOP_INBOX_KEY` | Required to open `/shops/inbox` in production (`?key=`). |
 | `POSTHOG_KEY` | Optional PostHog project key. Without it, opted-in events stay in SQLite. |
 | `ADMIN_EMAILS` | Comma-separated emails allowed to open `/admin/insights`. Empty uses mycustomrideapp@gmail.com. |
@@ -141,7 +144,7 @@ The UI is a near-black asphalt page with lime (`#C6FF00`), magenta (`#FF2BD6`), 
 - [ ] Add `OPENAI_API_KEY` (or FLUX / Gemini) and run the A/B harness on a few real cars before turning demo off.
 - [ ] Stripe test subscription, then live keys. Confirm the webhook records the plan once and `invoice.paid` resets the period.
 - [ ] Resend (or another sender) for magic links. Confirm Google redirect URIs if you enable Google.
-- [ ] Replace affiliate placeholder IDs.
+- [ ] Add affiliate keys when each program approves the account. Until then, Sovrn covers CARiD, Tire Rack, Crutchfield, and Sonic Electronix. Wrap and tint film go to CARiD, Amazon, and eBay.
 - [ ] Replace the seeded shop, set `SHOP_INBOX_KEY`, and decide who receives leads.
 - [ ] Have a lawyer review `/privacy` and `/terms`. They are placeholders.
 - [ ] Say plainly in the UI that previews are not a fitment guarantee. The studio already does.
@@ -158,7 +161,7 @@ An upload is classified by `gpt-4.1-mini` when `OPENAI_API_KEY` is set (`OPENAI_
 
 The build assistant is a side panel. With `OPENAI_API_KEY` it streams `gpt-4.1-mini` (`OPENAI_ASSISTANT_MODEL`) and can only recommend catalog rows, fitment results, and shop results from its tools. Without a key it says it is a local catalog search.
 
-Fitment uses the Wheel-Size.com v2 search by year, make, model, and trim when `WHEEL_SIZE_API_KEY` is set. The normalized spec (bolt pattern, center bore, OEM and plus diameters, offset range, tire sizes) is cached in the database for 24 hours. The raw response is not stored. If the key is missing or the lookup fails, a curated OEM list is labeled as an estimate. Unknown vehicles get no badge. Every wheel shows Fits, Fits with spacers or mods, or Won't fit before you render, and the same badges sit on the tire sizes from that lookup. Body kits, lights, seat covers, subs, and lift or lowering kits carry a fitment field: universal, a list of body styles, or a specific year/make/model. The studio filters the year/make/model rows and flags the others. Those flags are not a measured fit.
+Fitment uses the Wheel-Size.com v2 search by year, make, model, and trim when `WHEEL_SIZE_API_KEY` is set. The studio calls that search only after a real choice: the wheels category, with a year, make, and model, on a car. Make, model, year, and trim lists for that one vehicle are cached for 24 hours. The search response is not stored, and nothing walks the catalog ahead of time. Motorcycles are outside that API, so they use the curated OEM estimate and the screen says so. If the key is missing or the lookup fails, the same curated list is labeled as an estimate. Unknown vehicles get no badge. Every wheel shows Fits, Fits with spacers or mods, or Won't fit before you render, and the same badges sit on the tire sizes from that lookup. Body kits, lights, seat covers, subs, and lift or lowering kits carry a fitment field: universal, a list of body styles, or a specific year/make/model. The studio filters the year/make/model rows and flags the others. Those flags are not a measured fit.
 
 Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner shops from shop mode are listed first. A motorcycle part searches for a motorcycle dealer and a motorcycle custom shop, and only partners tagged `motorcycle` are included. None are seeded. Caliper paint searches for a brake shop, and underglow searches for an underglow install. No partner is tagged for either, so a wrap shop is not listed as one. Without the key, only those partners are shown, plus the quote form after a render. No shop is invented.
 
@@ -168,7 +171,7 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - SegFormer masks on real cars were wrong often enough (wheels missed, glass on walls, people inside a wrap) that they are not sent to the model. Change-gated compositing keeps a pixel from the model only where the photo actually changed.
 - Two versions of the same edit can still disagree. Pro, Business, and the intro renders show both so you can keep the better one. Driver shows one.
 - Wheel badges compare bolt pattern and diameter with a live lookup or a curated estimate. They are not a brake-clearance check, and a shop still confirms offset.
-- Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
+- Buy links open the retailer on that vehicle when the site can filter for it. A direct network link is used when that program's keys are set, then Sovrn, then the plain retailer URL. Amazon and eBay use their own tags. Metro Restyling is not an affiliate.
 - Prices in the catalog are approximate notes, not quotes.
 - Interior is catalogued and rendered from a cabin photo. It is marked phase 2 in the catalog file. Upholstery is a separate cabin category. Each row cites a published price: Katzkin's $2,195 starting install for a 2-row premium leather interior, Alcantara Avant at $127.71 a yard, Katzkin Suedezkin at $159 a yard, Spradling EZ Vinyl at $11.10 a yard, a Relicate Evo Diamond panel at $189, Katzkin T210 thread at $48 a spool, perforated Suedezkin at $259 a yard, Silver Lining headliner 1883 at $16.95 a yard, Katzkin vinyl at $38.95 a yard, and 3M 2080-M12 from $14.30 a foot. A per-yard price is material, not a finished install. Shop search for that category looks for an auto upholstery shop and does not list a wrap partner as one.
 - Google sign-in and real email delivery stay off until their keys exist.

@@ -247,7 +247,7 @@ model RateBucket {
   count       Int
 }
 
-/// Normalized Wheel-Size spec. The vendor allows a short server cache; this row expires.
+/// Wheel-Size make, model, year, and trim lists only. Fitment search responses are not stored.
 model FitmentCache {
   key       String   @id
   payload   String

@@ -6,6 +6,14 @@ export const renderRequestSchema = z.object({
   options: z.record(z.string(), z.unknown()).optional(),
   parentRenderId: z.string().trim().max(80).nullable().optional(),
   carLabel: z.string().trim().max(160).optional(),
+  vehicle: z
+    .object({
+      year: z.number().int().nullable().optional(),
+      make: z.string().trim().max(80).nullable().optional(),
+      model: z.string().trim().max(80).nullable().optional(),
+      trim: z.string().trim().max(120).nullable().optional(),
+    })
+    .optional(),
   shopSlug: z.string().trim().max(80).nullable().optional(),
   photoKind: z.enum(["exterior", "interior"]).optional(),
   stack: z.boolean().optional(),

@@ -481,7 +481,7 @@ export function ProductBrowser({
       {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
       {audience === "motorcycle" ? (
         <p className="shrink-0 text-xs text-muted-foreground">
-          Motorcycle edits use the same plan as a car. Bolt-pattern badges stay hidden.
+          Motorcycle edits use the same plan as a car. Live wheel fitment does not cover motorcycles, so bolt-pattern badges stay hidden.
         </p>
       ) : showWheelFitCopy(category) && !unlisted ? (
         <div className="grid shrink-0 gap-2">

@@ -64,11 +64,25 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: AFFILIATE_CARID_ID
+      - key: SOVRN_COMMERCE_KEY
         sync: false
-      - key: AFFILIATE_TIRERACK_ID
+      - key: IMPACT_CARID_BASE
         sync: false
-      - key: AFFILIATE_METRO_ID
+      - key: IMPACT_REALTRUCK_BASE
+        sync: false
+      - key: IMPACT_REVZILLA_BASE
+        sync: false
+      - key: CJ_PUBLISHER_ID
+        sync: false
+      - key: CJ_TIRERACK_AID
+        sync: false
+      - key: CJ_AUTOANYTHING_AID
+        sync: false
+      - key: CJ_DISCOUNTTIRE_AID
+        sync: false
+      - key: AMAZON_ASSOC_TAG
+        sync: false
+      - key: EBAY_CAMPID
         sync: false
       - key: FREE_RENDER_DAILY_CAP
         value: "250"
@@ -141,11 +155,25 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: AFFILIATE_CARID_ID
+      - key: SOVRN_COMMERCE_KEY
         sync: false
-      - key: AFFILIATE_TIRERACK_ID
+      - key: IMPACT_CARID_BASE
         sync: false
-      - key: AFFILIATE_METRO_ID
+      - key: IMPACT_REALTRUCK_BASE
+        sync: false
+      - key: IMPACT_REVZILLA_BASE
+        sync: false
+      - key: CJ_PUBLISHER_ID
+        sync: false
+      - key: CJ_TIRERACK_AID
+        sync: false
+      - key: CJ_AUTOANYTHING_AID
+        sync: false
+      - key: CJ_DISCOUNTTIRE_AID
+        sync: false
+      - key: AMAZON_ASSOC_TAG
+        sync: false
+      - key: EBAY_CAMPID
         sync: false
       - key: FREE_RENDER_DAILY_CAP
         value: "250"
