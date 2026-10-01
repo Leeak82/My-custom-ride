@@ -22,6 +22,7 @@ export async function demoEdit(
   height: number,
 ) {
   if (product.category === "paint") return colorize(image, options.hex || product.hex || "#6B6E70", 0.4)
+  if (product.category === "upholstery") return demoUpholstery(image, product, options, width, height)
   if (product.category === "decal") return drawDecal(image, product, options, width, height)
   if (product.category === "fleet") return colorizeBand(image, "#d9d4c8", 0.3, 0.4, 0.12)
   if (product.category === "wrap") return colorize(image, product.hex || "#222", 0.62)
@@ -206,6 +207,65 @@ async function drawDecal(image: Buffer, product: Product, options: RenderOptions
   } else {
     shapes = `<text x="${(width * 0.22).toFixed(1)}" y="${(height * 0.5).toFixed(1)}" fill="${hex}" font-family="Arial, Helvetica, sans-serif" font-size="${font}" font-weight="700">${text || "CAR"}</text>`
   }
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`
+  return sharp(image).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).jpeg({ quality: 88 }).toBuffer()
+}
+
+async function demoUpholstery(image: Buffer, product: Product, options: RenderOptions, width: number, height: number) {
+  const material = product.hex || "#1a1a1a"
+  const stitch = options.hex || "#C8102E"
+  if (product.region === "stitch") return drawStitch(image, width, height, stitch)
+  if (product.region === "diamond") return drawDiamond(image, width, height, stitch)
+  if (product.region === "inserts") return drawPerforation(image, width, height)
+  if (product.stitch) {
+    const covered = await colorize(image, material, 0.42)
+    return drawStitch(covered, width, height, stitch)
+  }
+  return colorize(image, material, product.region === "dash" ? 0.28 : 0.4)
+}
+
+async function drawStitch(image: Buffer, width: number, height: number, hex: string) {
+  const y = height * 0.58
+  const rows = [0, 1, 2]
+    .map((row) => {
+      const yy = y + row * height * 0.06
+      return `<line x1="${width * 0.22}" y1="${yy.toFixed(1)}" x2="${width * 0.78}" y2="${yy.toFixed(1)}" stroke="${hex}" stroke-width="${Math.max(2, height * 0.008)}" stroke-dasharray="${Math.max(6, width * 0.02)} ${Math.max(4, width * 0.012)}" />`
+    })
+    .join("")
+  return overlaySvg(image, width, height, rows)
+}
+
+async function drawDiamond(image: Buffer, width: number, height: number, hex: string) {
+  const left = width * 0.28
+  const top = height * 0.48
+  const size = Math.min(width, height) * 0.08
+  const lines: string[] = []
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const cx = left + col * size * 1.15
+      const cy = top + row * size * 0.7
+      lines.push(
+        `<path d="M ${cx} ${cy} L ${cx + size / 2} ${cy + size / 2} L ${cx} ${cy + size} L ${cx - size / 2} ${cy + size / 2} Z" fill="none" stroke="${hex}" stroke-width="2" />`,
+      )
+    }
+  }
+  return overlaySvg(image, width, height, lines.join(""))
+}
+
+async function drawPerforation(image: Buffer, width: number, height: number) {
+  const dots: string[] = []
+  const r = Math.max(1.5, width * 0.004)
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 10; col++) {
+      const cx = width * 0.3 + col * width * 0.04
+      const cy = height * 0.5 + row * height * 0.035
+      dots.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#111" opacity="0.85" />`)
+    }
+  }
+  return overlaySvg(image, width, height, dots.join(""))
+}
+
+function overlaySvg(image: Buffer, width: number, height: number, shapes: string) {
   const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`
   return sharp(image).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).jpeg({ quality: 88 }).toBuffer()
 }

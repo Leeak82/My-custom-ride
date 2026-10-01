@@ -32,9 +32,27 @@ const PART_HINT: Record<string, string> = {
   quarter: "the rear quarter panel only. Exclude the wheel and the glass.",
   rear: "the tailgate or rear panel only. Exclude the lamps, plate, and bumper plastic.",
   fleet: "the painted panels that would carry a fleet graphic. Exclude glass, lights, wheels, badges, and the plate.",
+  stitch: "the existing stitch lines on the seats only. Exclude the seat foam shape, door cards, and dash.",
+  diamond: "the seat insert centers where a diamond stitch would sit. Exclude bolsters, the wheel, and the dash.",
+  inserts: "the center inserts of the seats only. Exclude bolsters, the wheel, and the dash.",
+  headliner: "the headliner fabric on the roof only. Exclude the seats, visor hardware, and the view through the glass.",
+  doorcards: "the door card upholstery only. Exclude the switches, handle, window switches, and the seats.",
+  dash: "the dashboard top skin only. Exclude the vents, screen, steering wheel, and the windshield.",
 }
 
-const GEOMETRIC_REGIONS = new Set(["stripes", "hood", "doors", "quarter", "rear"])
+const GEOMETRIC_REGIONS = new Set([
+  "stripes",
+  "hood",
+  "doors",
+  "quarter",
+  "rear",
+  "stitch",
+  "diamond",
+  "inserts",
+  "headliner",
+  "doorcards",
+  "dash",
+])
 
 const BIKE_REGIONS = new Set([
   "exhaust",

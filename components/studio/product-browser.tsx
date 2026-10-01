@@ -203,7 +203,7 @@ export function ProductBrowser({
           )
         })}
       </div>
-      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint") ? (
+      {product && (product.finishes?.length || product.sizes?.length || product.films?.length || product.category === "decal" || product.category === "paint" || product.stitch) ? (
         <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
           {product.finishes?.length ? (
@@ -257,6 +257,19 @@ export function ProductBrowser({
           ) : null}
           {product.category === "paint" && product.code ? (
             <p className="text-xs text-muted-foreground">Code {product.code}. The swatch is a screen color, not the formula.</p>
+          ) : null}
+          {product.stitch ? (
+            <label className="grid gap-1 text-sm">
+              Stitch color
+              <input
+                type="color"
+                aria-label="Stitch color"
+                className="h-11 w-full rounded-lg border bg-background"
+                value={options.hex || "#C8102E"}
+                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+              />
+              <span className="text-xs text-muted-foreground">Screen color, not a brand color name.</span>
+            </label>
           ) : null}
           {product.category === "decal" ? (
             <>

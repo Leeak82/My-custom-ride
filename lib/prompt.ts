@@ -182,6 +182,8 @@ export function buildEditPrompt(input: {
       product.visual,
       "Keep the tank paint, logos, seat, and bars.",
     )
+  } else if (product.category === "upholstery") {
+    lines.push(...upholsteryLines(product, options, title, chosen))
   } else {
     lines.push(
       `This is an interior photograph. Change only this part: ${title}${chosen ? ` (${chosen})` : ""}.`,
@@ -233,6 +235,79 @@ function regionName(region: string) {
     paint: "painted body",
   }
   return names[region] || region
+}
+
+function upholsteryLines(product: Product, options: RenderOptions, title: string, chosen: string) {
+  const stitch = options.hex ? `Stitch color ${options.hex} is a screen swatch, not a brand color name.` : ""
+  const light =
+    "Preserve the cabin lighting, the sunlight, and the reflections in the glass. Do not recolor the view through the windshield."
+  if (product.region === "headliner") {
+    return [
+      `Change only the headliner fabric: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      product.visual,
+      "Keep the headliner shape, grab handles, dome lights, and sun visors where they are.",
+      "Do not reupholster the seats, door cards, or dash.",
+      light,
+    ]
+  }
+  if (product.region === "doorcards") {
+    return [
+      `Change only the door-card upholstery: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      product.visual,
+      "Keep the switches, handles, armrest shape, and speakers in place.",
+      "Do not reupholster the seats or the dash.",
+      light,
+    ]
+  }
+  if (product.region === "dash") {
+    return [
+      `Wrap only the dashboard top: ${title}${chosen ? ` (${chosen})` : ""}.`,
+      product.visual,
+      "Use a matte film so the windshield does not gain a mirror.",
+      "Keep the vents, screen, steering wheel, and every reflection that is not on the dash skin.",
+      light,
+    ]
+  }
+  if (product.region === "stitch") {
+    return [
+      `Change only the existing stitch thread color to ${options.hex || "the chosen screen color"}: ${title}.`,
+      product.visual,
+      stitch,
+      "Do not move the stitches, and do not reupholster the seat material, bolsters, or inserts.",
+      "Keep the door cards, dash, headliner, and wheel.",
+      light,
+    ]
+  }
+  if (product.region === "diamond") {
+    return [
+      `Add a diamond stitch on the seat inserts only: ${title}.`,
+      product.visual,
+      stitch,
+      "Keep each seat's shape, bolsters, and headrests. Do not restitch the bolsters unless they already have a diamond.",
+      "Keep the door cards, dash, headliner, and wheel.",
+      light,
+    ]
+  }
+  if (product.region === "inserts") {
+    return [
+      `Add perforated inserts in the center of the existing seats only: ${title}.`,
+      product.visual,
+      "Keep the bolsters, stitch layout, and seat shape. Perforation is a field of small holes, not a new seat.",
+      "Keep the door cards, dash, headliner, and wheel.",
+      light,
+    ]
+  }
+  return [
+    `Reupholster only the existing seats in ${title}${chosen ? ` (${chosen})` : ""}.`,
+    product.visual,
+    stitch,
+    "Keep each seat's exact shape, bolsters, and headrests.",
+    product.stitch
+      ? "Recolor the existing stitches to the screen stitch color. Do not move them."
+      : "Keep the existing stitch layout and stitch color.",
+    "Do not change the center console, armrest, door cards, dash, or headliner.",
+    light,
+  ]
 }
 
 function finishLine(finish?: string) {

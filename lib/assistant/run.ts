@@ -18,7 +18,7 @@ const TOOLS = [
         type: "object",
         properties: {
           query: { type: "string" },
-          category: { type: "string", description: "wheels, wrap, tint, stance, bodykit, lights, or interior" },
+          category: { type: "string", description: "wheels, wrap, tint, stance, bodykit, lights, interior, or upholstery" },
           budgetUsd: { type: "number" },
         },
       },
@@ -47,7 +47,7 @@ const TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          kind: { type: "string", description: "wrap, tint, wheels, or interior" },
+          kind: { type: "string", description: "wrap, tint, wheels, interior, or upholstery" },
         },
       },
     },
@@ -80,13 +80,16 @@ async function* localAssistant(
     budgetUsd: Number.isFinite(budget) && budget > 0 ? budget : null,
     vehicle,
   })
+  const text = last.toLowerCase()
   const shopKind = vehicle?.class === "motorcycle" || /\b(motorcycle|bike)\b/i.test(last)
     ? "motorcycle"
-    : last.toLowerCase().includes("tint")
-      ? "tint"
-      : last.toLowerCase().includes("wrap")
-        ? "wrap"
-        : "wheels"
+    : /upholstery|alcantara|suedezkin|headliner|door card|reupholster/.test(text)
+      ? "upholstery"
+      : text.includes("tint")
+        ? "tint"
+        : text.includes("wrap")
+          ? "wrap"
+          : "wheels"
   const shops = await suggestShops({ zip, kind: shopKind })
   const missing: string[] = []
   if (!vehicle?.make || !vehicle.model) {
@@ -99,7 +102,7 @@ async function* localAssistant(
       ? `Catalog matches: ${suggestions.map((item) => `${item.label} (${item.priceNote || "price not listed"})`).join("; ")}.`
       : "Nothing in the catalog matched that description for this vehicle.",
     shops.note,
-    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : "No partner shops are seeded.",
+    shops.shops.length ? `Shops: ${shops.shops.map((shop) => (shop.partner ? `${shop.name} (partner${shop.city ? `, ${shop.city}` : ""})` : shop.name)).join("; ")}.` : shopKind === "motorcycle" ? "No motorcycle dealer is listed." : shopKind === "upholstery" ? "No upholstery shop is listed." : "No partner shops are seeded.",
   ]
   if (missing.length) lines.push(`To narrow it, tell me ${missing.join(" and ")}.`)
   yield { type: "suggestions", suggestions }
@@ -116,6 +119,7 @@ async function* openaiAssistant(
   const system = [
     "You are the CAR-MODz build assistant. Use the tools for catalog parts, fitment, and shops.",
     "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
+    "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
     "If fitment source is estimated, say estimated. If shops source is partners, say Places is not configured.",
     "Ask one clarifying question when the style, budget, or vehicle is missing.",
     "Keep the reply short.",

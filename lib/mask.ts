@@ -38,6 +38,12 @@ export const REGIONS: Record<string, Region> = {
   quarter: { type: "band", x: 0.55, y: 0.32, w: 0.28, h: 0.28 },
   rear: { type: "band", x: 0.58, y: 0.28, w: 0.32, h: 0.32 },
   fleet: { type: "band", x: 0.05, y: 0.06, w: 0.9, h: 0.86 },
+  stitch: { type: "band", x: 0.18, y: 0.42, w: 0.64, h: 0.4 },
+  diamond: { type: "band", x: 0.22, y: 0.44, w: 0.56, h: 0.34 },
+  inserts: { type: "band", x: 0.24, y: 0.46, w: 0.52, h: 0.28 },
+  headliner: { type: "band", x: 0.08, y: 0.02, w: 0.84, h: 0.22 },
+  doorcards: { type: "band", x: 0.02, y: 0.28, w: 0.28, h: 0.55 },
+  dash: { type: "band", x: 0.16, y: 0.18, w: 0.68, h: 0.22 },
 }
 
 export type EditMask = {

@@ -20,6 +20,7 @@ export type CategoryId =
   | "paint"
   | "decal"
   | "fleet"
+  | "upholstery"
 export type InteriorSection = "seats" | "steering" | "ambient" | "shifter" | "trim"
 export type Retailer = "carid" | "tirerack" | "metro" | "direct"
 export type PhotoKind = "exterior" | "interior"
@@ -54,6 +55,8 @@ export type Product = {
   section?: InteriorSection
   /** When set, the part is only listed for these vehicles. */
   vehicles?: { make: string; model?: string; yearMin?: number; yearMax?: number }[]
+  /** Cabin upholstery that takes a screen stitch color. */
+  stitch?: boolean
 }
 
 export type Category = {
@@ -110,8 +113,11 @@ export function validateCatalog(data: Catalog = catalog) {
     if (product.category === "stance" && typeof product.inches !== "number") {
       errors.push(`${product.id} needs a height in inches`)
     }
-    if (product.category === "interior" && product.phase !== 2) {
+    if ((product.category === "interior" || product.category === "upholstery") && product.phase !== 2) {
       errors.push(`${product.id} should stay marked phase 2`)
+    }
+    if (product.category === "upholstery" && (!product.priceNote || !product.sourceUrl)) {
+      errors.push(`${product.id} needs a published price note and a source page`)
     }
     if (product.category === "paint" && (!product.hex || !product.finishes?.length)) {
       errors.push(`${product.id} needs a swatch and finishes`)
@@ -203,8 +209,12 @@ function compactName(value?: string | null) {
   return (value || "").toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
+export function kindOf(category: CategoryId): PhotoKind {
+  return catalog.categories.find((item) => item.id === category)?.kind ?? "exterior"
+}
+
 export function photoKindFor(product: Product): PhotoKind {
-  return product.category === "interior" ? "interior" : "exterior"
+  return kindOf(product.category)
 }
 
 const PLACEMENTS = ["doors", "hood", "rear", "fleet"]
@@ -250,6 +260,15 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
       input.film && product.films?.includes(input.film) ? input.film : product.films?.[0]
     return film ? { film } : {}
   }
+  if (product.category === "upholstery") {
+    const finish =
+      input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0]
+    return product.stitch
+      ? { finish, hex: cleanHex(input.hex) || "#C8102E" }
+      : finish
+        ? { finish, hex: product.hex }
+        : { hex: product.hex }
+  }
   if (product.finishes?.length) {
     const finish =
       input.finish && product.finishes.includes(input.finish)
@@ -272,7 +291,9 @@ export function productTitle(product: Product) {
 export function optionLabel(product: Product, options: RenderOptions) {
   const parts: string[] = []
   if (options.finish) parts.push(options.finish)
-  if (options.hex && (product.category === "paint" || product.category === "decal")) parts.push(options.hex)
+  if (options.hex && (product.category === "paint" || product.category === "decal" || product.stitch)) {
+    parts.push(options.hex)
+  }
   if (options.text) parts.push(options.text)
   if (options.placement) parts.push(options.placement)
   if (options.company) parts.push(options.company)

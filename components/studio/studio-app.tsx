@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { motion, useReducedMotion } from "framer-motion"
-import { audienceOf, catalog, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
+import { audienceOf, catalog, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -211,10 +211,12 @@ export function StudioApp({
     const nextCategory = nextClass === "motorcycle"
       ? (audienceOf(category) === "car" ? "exhaust" : category)
       : value.kind === "interior"
-        ? "interior"
-        : audienceOf(category) === "motorcycle"
+        ? kindOf(category) === "interior"
+          ? category
+          : "interior"
+        : kindOf(category) === "interior"
           ? "wheels"
-          : category === "interior"
+          : audienceOf(category) === "motorcycle"
             ? "wheels"
             : category
     setKind(value.kind)
@@ -239,7 +241,7 @@ export function StudioApp({
     setProduct(item)
     setOptions(normalizeOptions(item))
     setCategory(item.category)
-    setKind(item.category === "interior" ? "interior" : "exterior")
+    setKind(kindOf(item.category))
   }
 
   function pickVariant(item: RenderDTO) {
@@ -560,6 +562,7 @@ export function StudioApp({
 function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product && audienceOf(product.category) === "motorcycle") return "motorcycle"
   if (!product && vehicle?.class === "motorcycle") return "motorcycle"
+  if (product?.category === "upholstery") return "upholstery"
   if (product?.category === "interior") return "interior"
   if (product?.category === "tint") return "tint"
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"

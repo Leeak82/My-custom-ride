@@ -1,6 +1,6 @@
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
-import { getProduct, productMatchesVehicle } from "@/lib/catalog"
+import { getProduct, normalizeOptions, photoKindFor, productMatchesVehicle } from "@/lib/catalog"
 import { buildEditPrompt } from "@/lib/prompt"
 import { fitmentBadge } from "@/lib/fitment/badge"
 import { lookupLocalFitment } from "@/lib/fitment"
@@ -62,6 +62,37 @@ describe("vehicle catalog and fitment", () => {
     expect(bikePrompt).toContain("Change only the exhaust")
   })
 
+  it("keeps upholstery on the seats, the stitch, or the dash that was asked for", () => {
+    const leather = getProduct("uph-katzkin-leather")!
+    expect(photoKindFor(leather)).toBe("interior")
+    expect(leather.priceNote).toContain("$2,195")
+    const leatherPrompt = buildEditPrompt({
+      product: leather,
+      options: normalizeOptions(leather, { finish: "Tuscany", hex: "#C8102E" }),
+    })
+    expect(leatherPrompt).toContain("Tuscany")
+    expect(leatherPrompt).toContain("#C8102E")
+    expect(leatherPrompt).toContain("lighting")
+    expect(leatherPrompt).toContain("door cards")
+    const thread = getProduct("uph-katzkin-thread")!
+    const threadPrompt = buildEditPrompt({
+      product: thread,
+      options: normalizeOptions(thread, { hex: "#F4F1EA" }),
+    })
+    expect(threadPrompt).toContain("#F4F1EA")
+    expect(threadPrompt).toContain("Do not move the stitches")
+    expect(threadPrompt).not.toContain("Reupholster only the existing seats")
+    const dash = getProduct("uph-dash-2080-m12")!
+    const dashPrompt = buildEditPrompt({ product: dash, options: normalizeOptions(dash) })
+    expect(dashPrompt).toContain("matte")
+    expect(dashPrompt).toContain("M12")
+    expect(dashPrompt).toContain("reflections")
+    const doors = getProduct("uph-katzkin-door-vinyl")!
+    expect(buildEditPrompt({ product: doors, options: {} })).toContain("door-card")
+    expect(getProduct("uph-alcantara-avant")?.priceNote).toContain("$127.71")
+    expect(getProduct("uph-relicate-diamond")?.priceNote).toContain("$189")
+  })
+
   it("searches the real catalog and lists only partner shops without a Places key", async () => {
     const previous = process.env.GOOGLE_PLACES_API_KEY
     delete process.env.GOOGLE_PLACES_API_KEY
@@ -75,6 +106,10 @@ describe("vehicle catalog and fitment", () => {
     const bikes = await findShops({ zip: "78704", kind: "motorcycle" })
     expect(bikes.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
     expect(bikes.note).toContain("No businesses are invented")
+    const upholstery = await findShops({ zip: "78704", kind: "upholstery" })
+    expect(upholstery.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
+    expect(upholstery.note).toContain("No businesses are invented")
+    expect(upholstery.note.toLowerCase()).toContain("upholstery")
     const extra: ShopHit = {
       id: "place",
       name: "Example Tire",

@@ -100,7 +100,7 @@ export async function createRender(input: {
     throw new JobError(
       400,
       "wrong_photo",
-      product.category === "interior"
+      photoKindFor(product) === "interior"
         ? "Interior parts need a cabin photo."
         : "This part needs an exterior photo.",
     )
