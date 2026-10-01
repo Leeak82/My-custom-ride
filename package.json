@@ -8,7 +8,8 @@
     "start": "next start -H 0.0.0.0 -p ${PORT:-43123}",
     "lint": "eslint",
     "test": "prisma generate && vitest run",
-    "ab": "tsx --tsconfig tsconfig.json scripts/ab-quality.ts"
+    "ab": "tsx --tsconfig tsconfig.json scripts/ab-quality.ts",
+    "eval:real": "tsx --tsconfig tsconfig.json scripts/eval-real.ts"
   },
   "engines": {
     "node": ">=22"

@@ -5,10 +5,9 @@ export type Region =
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number }
 
 /**
- * Geometric regions, not a segmentation model.
- * 255 means "this pixel may change". The rest of the photo is composited back
- * from the original so background and untouched bodywork stay put.
- * Swap these boxes when a better mask source (a segmenter, a user brush) exists.
+ * Geometric fallback used when part detection finds nothing separable
+ * (a flat swatch, a failed vision call). 255 means "this pixel may change".
+ * The pipeline prefers lib/segment.ts, which follows wheels, glass, and panels.
  */
 export const REGIONS: Record<string, Region> = {
   wheels: { type: "band", x: 0.04, y: 0.5, w: 0.92, h: 0.46 },
@@ -34,17 +33,27 @@ export function buildEditMask(
   regionOverride?: Region,
 ): EditMask {
   const region = regionOverride ?? REGIONS[regionKey] ?? REGIONS.wrap
+  return rasterRegions(width, height, [region])
+}
+
+export function rasterRegions(width: number, height: number, regions: Region[]): EditMask {
   const edit = new Uint8Array(width * height)
   const feather = Math.max(10, Math.round(Math.min(width, height) * 0.02))
+  const featherX = feather / width
+  const featherY = feather / height
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const nx = (x + 0.5) / width
       const ny = (y + 0.5) / height
-      const coverage =
-        region.type === "band"
-          ? bandCoverage(nx, ny, region, feather / width, feather / height)
-          : ellipseCoverage(nx, ny, region, feather / width, feather / height)
+      let coverage = 0
+      for (const region of regions) {
+        const value =
+          region.type === "band"
+            ? bandCoverage(nx, ny, region, featherX, featherY)
+            : ellipseCoverage(nx, ny, region, featherX, featherY)
+        if (value > coverage) coverage = value
+      }
       edit[y * width + x] = Math.round(Math.max(0, Math.min(1, coverage)) * 255)
     }
   }

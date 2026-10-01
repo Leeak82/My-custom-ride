@@ -1,0 +1,455 @@
+import sharp from "sharp"
+import { locateTires } from "@/lib/locate"
+import { buildEditMask, rasterRegions, type EditMask, type Region } from "@/lib/mask"
+
+const PART_HINT: Record<string, string> = {
+  wheels: "the wheel faces and tires only, even if they are off-center or partly hidden. Do not include the body, the open door, or the background.",
+  glass: "the side and rear glass only. Do not include the open-door cabin, the paint, the lights, or the sky.",
+  wrap: "the painted exterior panels only. Exclude wheels, glass, lights, badges, the license plate, the open-door cabin, and the background.",
+  stance: "the whole vehicle silhouette, including the wheels. Exclude the background.",
+  seats: "the seat upholstery only. Exclude the dashboard, the steering wheel, and the view through the glass.",
+  steering: "the steering wheel only.",
+  ambient: "the interior trim that would catch ambient light. Exclude the view through the glass.",
+}
+
+type Pix = { r: number; g: number; b: number }
+
+/**
+ * Mask for one catalog region. A vision model supplies polygons when an API
+ * key is present and IMAGE_PROVIDER is not demo. Otherwise a local pass
+ * separates paint, glass, the dark cabin behind an open door, and the tires.
+ * A flat photo with nothing to separate falls back to the geometric region.
+ */
+export async function detectEditMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask> {
+  const key = regionKey in PART_HINT ? regionKey : "wrap"
+  if (visionEnabled()) {
+    const polygons = await visionPolygons(image, key)
+    if (polygons) {
+      const raster = rasterPolygons(width, height, polygons)
+      const cover = coverage(raster.edit)
+      const max = key === "wheels" ? 0.35 : key === "glass" || key === "steering" ? 0.45 : 0.8
+      if (cover > 0.004 && cover < max) return raster
+    }
+  }
+  const local = await localMask(image, width, height, key)
+  if (local && coverage(local.edit) > 0.01) return local
+  return buildEditMask(width, height, key)
+}
+
+function visionEnabled() {
+  if (process.env.SEGMENT_VISION === "0") return false
+  if (process.env.IMAGE_PROVIDER === "demo" && process.env.SEGMENT_VISION !== "1") return false
+  return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.OPENAI_API_KEY)
+}
+
+async function localMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask | null> {
+  if (regionKey === "wheels") return wheelMask(image, width, height)
+  const sample = await readSample(image)
+  const labels = labelSample(sample)
+  if (!labels) return null
+  if (regionKey === "glass") return upsample(labels.glass, sample.gw, sample.gh, width, height)
+  if (regionKey === "stance") return upsample(labels.vehicle, sample.gw, sample.gh, width, height)
+  if (regionKey === "seats" || regionKey === "ambient" || regionKey === "steering") {
+    return interiorMask(labels, sample, width, height, regionKey)
+  }
+  const body = await upsample(labels.body, sample.gw, sample.gh, width, height)
+  return refineBody(body, image, width, height)
+}
+
+async function wheelMask(image: Buffer, width: number, height: number) {
+  const spots = await locateTires(image, width, height)
+  const regions: Region[] = spots.map((spot) => ({
+    type: "ellipse" as const,
+    cx: spot.x / width,
+    cy: spot.y / height,
+    rx: spot.r / width,
+    ry: spot.r / height,
+  }))
+  return rasterRegions(width, height, regions)
+}
+
+async function refineBody(mask: EditMask, image: Buffer, width: number, height: number) {
+  const spots = await locateTires(image, width, height)
+  const wheels = rasterRegions(
+    width,
+    height,
+    spots.map((spot) => ({
+      type: "ellipse" as const,
+      cx: spot.x / width,
+      cy: spot.y / height,
+      rx: spot.r / width,
+      ry: spot.r / height,
+    })),
+  )
+  const ground = Math.max(...spots.map((spot) => spot.y + spot.r)) + Math.round(height * 0.02)
+  const edit = new Uint8Array(mask.edit)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      if (y > ground || wheels.edit[index] > 128) edit[index] = 0
+    }
+  }
+  return { width, height, edit }
+}
+
+type Sample = { data: Buffer; gw: number; gh: number }
+
+async function readSample(image: Buffer): Promise<Sample> {
+  const gw = 160
+  const meta = await sharp(image).metadata()
+  const width = meta.width || gw
+  const height = meta.height || gw
+  const gh = Math.max(48, Math.round((gw * height) / width))
+  const data = await sharp(image).resize(gw, gh, { fit: "fill" }).removeAlpha().raw().toBuffer()
+  return { data, gw, gh }
+}
+
+function labelSample(sample: Sample) {
+  const { data, gw, gh } = sample
+  const count = gw * gh
+  const pix = (index: number): Pix => {
+    const offset = index * 3
+    return { r: data[offset], g: data[offset + 1], b: data[offset + 2] }
+  }
+  const bg = cornerColor(pix, gw, gh)
+  const distances = new Float64Array(count)
+  for (let i = 0; i < count; i++) distances[i] = colorDist(pix(i), bg)
+  const sorted = Array.from(distances).sort((a, b) => a - b)
+  const p90 = sorted[Math.floor(sorted.length * 0.9)] ?? 0
+  if (p90 < 22) return null
+
+  const p50 = sorted[Math.floor(sorted.length * 0.5)] ?? 0
+  const thresh = Math.max(22, Math.min(52, p50 * 0.45 + 16))
+  const foreground = new Uint8Array(count)
+  const lumas: number[] = []
+  for (let i = 0; i < count; i++) {
+    if (distances[i] > thresh) {
+      foreground[i] = 1
+      lumas.push(luma(pix(i)))
+    }
+  }
+  if (lumas.length < count * 0.04) return null
+
+  const fgLuma = median(lumas)
+  const blackCar = fgLuma < 60
+  const doorCut = blackCar ? 16 : Math.min(58, fgLuma * 0.38)
+  let minX = gw
+  let minY = gh
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      if (!foreground[y * gw + x]) continue
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  const boxW = Math.max(1, maxX - minX)
+  const boxH = Math.max(1, maxY - minY)
+
+  const paintSamples: Pix[] = []
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      const index = y * gw + x
+      if (!foreground[index]) continue
+      const ny = (y - minY) / boxH
+      const value = luma(pix(index))
+      if (ny < 0.34 || value <= doorCut || value > 215) continue
+      paintSamples.push(pix(index))
+    }
+  }
+  const paint = paintSamples.length > 20 ? medianColor(paintSamples) : bg
+  const paintLuma = luma(paint)
+  const padX = Math.max(2, boxW * 0.04)
+  const padY = Math.max(2, boxH * 0.04)
+
+  const vehicle = new Uint8Array(count)
+  const body = new Uint8Array(count)
+  const glass = new Uint8Array(count)
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      const index = y * gw + x
+      const p = pix(index)
+      const value = luma(p)
+      const ny = (y - minY) / boxH
+      const inside =
+        x > minX + padX && x < maxX - padX && y > minY + padY && y < maxY - padY
+      const skyHole = !foreground[index] && inside && ny > 0.02 && ny < 0.62
+      const windowFg =
+        foreground[index] === 1 &&
+        ny < 0.4 &&
+        value > paintLuma + 28 &&
+        saturation(p) < 0.35
+      if (foreground[index]) vehicle[index] = 255
+      if (skyHole || windowFg) {
+        glass[index] = 255
+        continue
+      }
+      if (!foreground[index]) continue
+      const cabin = !blackCar && ny < 0.82 && value < Math.max(doorCut, paintLuma * 0.62)
+      const nearPaint = colorDist(p, paint) < (blackCar ? 42 : 54)
+      if (!cabin && nearPaint) body[index] = 255
+    }
+  }
+  return { vehicle, body: keepLarge(body, gw, gh), glass, gw, gh }
+}
+
+function keepLarge(mask: Uint8Array, gw: number, gh: number) {
+  const seen = new Uint8Array(mask.length)
+  const components: number[][] = []
+  const stack: number[] = []
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) continue
+    const cells: number[] = []
+    stack.push(start)
+    seen[start] = 1
+    while (stack.length) {
+      const index = stack.pop()!
+      cells.push(index)
+      const x = index % gw
+      const y = (index - x) / gw
+      const neighbors = [
+        x > 0 ? index - 1 : -1,
+        x + 1 < gw ? index + 1 : -1,
+        y > 0 ? index - gw : -1,
+        y + 1 < gh ? index + gw : -1,
+      ]
+      for (const next of neighbors) {
+        if (next < 0 || seen[next] || !mask[next]) continue
+        seen[next] = 1
+        stack.push(next)
+      }
+    }
+    components.push(cells)
+  }
+  if (!components.length) return mask
+  const largest = components.reduce((best, cells) => Math.max(best, cells.length), 0)
+  const floor = Math.max(12, largest * 0.18)
+  const kept = new Uint8Array(mask.length)
+  for (const cells of components) {
+    if (cells.length < floor) continue
+    for (const index of cells) kept[index] = 255
+  }
+  return kept
+}
+
+async function interiorMask(
+  labels: NonNullable<ReturnType<typeof labelSample>>,
+  sample: Sample,
+  width: number,
+  height: number,
+  regionKey: string,
+) {
+  const { gw, gh } = sample
+  const seats = new Uint8Array(gw * gh)
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      const index = y * gw + x
+      const ny = (y + 0.5) / gh
+      if (labels.glass[index]) continue
+      if (regionKey === "ambient") {
+        const edge = ny > 0.28 && (ny < 0.42 || ny > 0.78 || x < gw * 0.12 || x > gw * 0.88)
+        if (edge) seats[index] = 255
+      } else if (ny > 0.38) {
+        seats[index] = 255
+      }
+    }
+  }
+  if (regionKey === "steering") return buildEditMask(width, height, "steering")
+  const mask = await upsample(seats, gw, gh, width, height)
+  if (coverage(mask.edit) < 0.04) return null
+  return mask
+}
+
+function cornerColor(pix: (index: number) => Pix, gw: number, gh: number): Pix {
+  const insetX = Math.max(2, Math.round(gw * 0.08))
+  const insetY = Math.max(2, Math.round(gh * 0.08))
+  const samples: Pix[] = []
+  const take = (x0: number, y0: number) => {
+    for (let y = y0; y < y0 + insetY; y++) {
+      for (let x = x0; x < x0 + insetX; x++) samples.push(pix(y * gw + x))
+    }
+  }
+  take(0, 0)
+  take(gw - insetX, 0)
+  take(0, gh - insetY)
+  take(gw - insetX, gh - insetY)
+  return medianColor(samples)
+}
+
+function medianColor(samples: Pix[]): Pix {
+  return {
+    r: median(samples.map((sample) => sample.r)),
+    g: median(samples.map((sample) => sample.g)),
+    b: median(samples.map((sample) => sample.b)),
+  }
+}
+
+function median(values: number[]) {
+  if (!values.length) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)]
+}
+
+function luma(p: Pix) {
+  return 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b
+}
+
+function saturation(p: Pix) {
+  const max = Math.max(p.r, p.g, p.b)
+  const min = Math.min(p.r, p.g, p.b)
+  return max === 0 ? 0 : (max - min) / max
+}
+
+function colorDist(a: Pix, b: Pix) {
+  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
+}
+
+async function upsample(small: Uint8Array, sw: number, sh: number, width: number, height: number): Promise<EditMask> {
+  const { data, info } = await sharp(Buffer.from(small), {
+    raw: { width: sw, height: sh, channels: 1 },
+  })
+    .resize(width, height, { fit: "fill", kernel: "cubic" })
+    .grayscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const edit = new Uint8Array(width * height)
+  const step = info.channels
+  for (let i = 0; i < edit.length; i++) edit[i] = data[i * step]
+  return { width, height, edit }
+}
+
+export function coverage(edit: Uint8Array) {
+  let on = 0
+  for (const value of edit) if (value >= 128) on += 1
+  return edit.length ? on / edit.length : 0
+}
+
+function rasterPolygons(width: number, height: number, polygons: Array<Array<[number, number]>>): EditMask {
+  const edit = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    const ny = (y + 0.5) / height
+    for (let x = 0; x < width; x++) {
+      const nx = (x + 0.5) / width
+      if (polygons.some((polygon) => pointInPolygon(nx, ny, polygon))) edit[y * width + x] = 255
+    }
+  }
+  return { width, height, edit }
+}
+
+function pointInPolygon(x: number, y: number, polygon: Array<[number, number]>) {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]
+    const [xj, yj] = polygon[j]
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+function visionPrompt(regionKey: string) {
+  const hint = PART_HINT[regionKey] || PART_HINT.wrap
+  return [
+    "You segment one car photo for an image edit.",
+    `Return JSON only: {"polygons":[[[x,y],[x,y],...]]}.`,
+    "Coordinates are normalized from 0 to 1, origin at the top left. Each polygon has 4 to 24 points and traces the visible outline.",
+    `Mark ${hint}`,
+    "Use several polygons when the part is split, such as two wheels or several windows.",
+    "If the part is not visible, return {\"polygons\":[]}.",
+  ].join(" ")
+}
+
+async function visionPolygons(image: Buffer, regionKey: string) {
+  try {
+    const gemini = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
+    if (gemini) {
+      const parsed = await geminiPolygons(image, regionKey, gemini)
+      if (parsed) return parsed
+    }
+    if (process.env.OPENAI_API_KEY) return await openaiPolygons(image, regionKey, process.env.OPENAI_API_KEY)
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "segment_vision_failed", message: String(error) }))
+  }
+  return null
+}
+
+async function geminiPolygons(image: Buffer, regionKey: string, key: string) {
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(25_000),
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: visionPrompt(regionKey) },
+              { inlineData: { mimeType: "image/jpeg", data: image.toString("base64") } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: "application/json", temperature: 0 },
+      }),
+    },
+  )
+  if (!response.ok) return null
+  const payload = (await response.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+  }
+  const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || ""
+  return parsePolygons(text)
+}
+
+async function openaiPolygons(image: Buffer, regionKey: string, key: string) {
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(25_000),
+    body: JSON.stringify({
+      model: "gpt-4.1-mini",
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: visionPrompt(regionKey) },
+            {
+              type: "image_url",
+              image_url: { url: `data:image/jpeg;base64,${image.toString("base64")}` },
+            },
+          ],
+        },
+      ],
+    }),
+  })
+  if (!response.ok) return null
+  const payload = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> }
+  return parsePolygons(payload.choices?.[0]?.message?.content || "")
+}
+
+function parsePolygons(text: string) {
+  const start = text.indexOf("{")
+  const end = text.lastIndexOf("}")
+  if (start < 0 || end <= start) return null
+  const parsed = JSON.parse(text.slice(start, end + 1)) as { polygons?: unknown }
+  if (!Array.isArray(parsed.polygons)) return null
+  const polygons: Array<Array<[number, number]>> = []
+  for (const polygon of parsed.polygons.slice(0, 8)) {
+    if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 24) continue
+    const points: Array<[number, number]> = []
+    for (const point of polygon) {
+      if (!Array.isArray(point) || point.length < 2) return null
+      const x = Number(point[0])
+      const y = Number(point[1])
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02) return null
+      points.push([Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))])
+    }
+    polygons.push(points)
+  }
+  return polygons.length ? polygons : null
+}

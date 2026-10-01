@@ -61,8 +61,8 @@ export function ProductBrowser({
   const products = catalog.products.filter((item) => item.category === category)
 
   return (
-    <div className="flex h-full flex-col gap-4">
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Modification type">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Modification type">
         {categories.map((item) => (
           <button
             key={item.id}
@@ -79,10 +79,10 @@ export function ProductBrowser({
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">
+      <p className="shrink-0 text-sm text-muted-foreground">
         {catalog.categories.find((item) => item.id === category)?.blurb}
       </p>
-      <div className="grid gap-2 overflow-y-auto pr-1">
+      <div className="grid min-h-0 flex-1 gap-2 overflow-y-auto pr-1">
         {products.map((item) => {
           const selected = product?.id === item.id
           return (
@@ -115,7 +115,7 @@ export function ProductBrowser({
         })}
       </div>
       {product && (product.finishes?.length || product.sizes?.length || product.films?.length) ? (
-        <fieldset className="grid gap-3 border-t pt-3">
+        <fieldset className="grid shrink-0 gap-3 border-t pt-3">
           <legend className="sr-only">Options for {productTitle(product)}</legend>
           {product.finishes?.length ? (
             <Choice
@@ -155,7 +155,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      <p className="text-xs text-muted-foreground">
+      <p className="shrink-0 text-xs text-muted-foreground">
         Fitment is not checked. Confirm bolt pattern, offset, and center bore before you buy.
       </p>
     </div>

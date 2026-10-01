@@ -11,31 +11,33 @@ export default function HomePage() {
       <main id="content">
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <div>
-            <p className="text-sm tracking-[0.18em] uppercase text-[var(--muted-ink)]">Three free renders. No card.</p>
-            <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] sm:text-7xl">The part changes. The car does not.</h1>
-            <p className="mt-6 max-w-lg text-lg text-[var(--muted-ink)]">
+            <p className="text-sm tracking-[0.22em] text-primary uppercase">Three free renders. No card.</p>
+            <h1 className="mt-3 max-w-xl text-5xl leading-[0.95] text-[var(--ink)] sm:text-7xl">The part changes. The car does not.</h1>
+            <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Upload a photo from your phone. Pick a real wheel, a 3M or Avery color, or a tint percentage.
               Stillframe edits that part and keeps the rest of the photo.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/studio" className="rounded-full bg-[var(--ink)] px-5 py-3 text-[var(--paper)]">
+              <Link href="/studio" className="rounded-full bg-primary px-5 py-3 text-primary-foreground shadow-[0_16px_30px_-18px_var(--primary)]">
                 Try it on your car
               </Link>
-              <Link href="/pricing" className="rounded-full border border-[var(--line)] px-5 py-3">
+              <Link href="/pricing" className="rounded-full border border-[var(--line)] bg-white/50 px-5 py-3 text-[var(--ink)]">
                 $4.99 for 25, not $10 a week
               </Link>
             </div>
           </div>
           <figure className="relative">
+            <div className="rounded-[1.7rem] bg-[var(--ink)] p-2 shadow-[0_30px_70px_-36px_rgba(23,21,18,0.7)]">
             <Image
               src="/samples/sedan.jpg"
               alt="Sample photo of a silver car in a driveway, used to try the studio"
               width={1600}
               height={1067}
               priority
-              className="aspect-[4/3] w-full rounded-3xl object-cover"
+              className="aspect-[4/3] w-full rounded-[1.25rem] object-cover"
               sizes="(min-width: 1024px) 40vw, 100vw"
             />
+            </div>
             <figcaption className="mt-2 text-sm text-[var(--muted-ink)]">
               A sample exterior. Your render uses the photo you upload.
             </figcaption>
@@ -44,7 +46,7 @@ export default function HomePage() {
         <section className="border-y border-[var(--line)]">
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-3">
             {[
-              ["Only the part you picked", "A mask keeps the background and the rest of the car, then a quality check retries a weak edit."],
+              ["Only the part you picked", "The mask follows the wheels, glass, or panels in the photo. A leak into the plate, badges, or background is sent back."],
               ["Named products", "Volk TE37, Enkei RPF1, 3M 2080-G12, Avery SW900-190-O, tint at 5/20/35/50/70%."],
               ["Then buy or book", "Affiliate search links, plus a quote form a wrap shop can receive with the preview."],
             ].map(([title, copy]) => (
@@ -62,7 +64,7 @@ export default function HomePage() {
           </div>
           <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {wheels.map((wheel) => (
-              <li key={wheel.id} className="rounded-2xl border border-[var(--line)] bg-white/70 p-4">
+              <li key={wheel.id} className="rounded-2xl border border-[var(--line)] bg-white/75 p-4 shadow-[0_18px_40px_-32px_rgba(23,21,18,0.6)]">
                 <div className="text-xs tracking-wide uppercase text-[var(--muted-ink)]">{wheel.brand}</div>
                 <div className="mt-1 text-lg">{wheel.model}</div>
                 <p className="mt-2 text-sm text-[var(--muted-ink)]">{wheel.priceNote}</p>

@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest"
 import { validateCatalog, getProduct, normalizeOptions } from "@/lib/catalog"
 import { buildEditPrompt } from "@/lib/prompt"
 import { buildEditMask, openaiMaskPng } from "@/lib/mask"
+import { coverage, detectEditMask } from "@/lib/segment"
 import { assessQa } from "@/lib/qa"
+import { geminiAspectRatio, geminiCostFromUsage } from "@/lib/ai/cost"
+import { buildGeminiPayload, geminiEndpoint } from "@/lib/ai/gemini"
+import { spokeLayout } from "@/lib/wheel-reference"
 import { validateLead } from "@/lib/leads"
 import { validateUploadMeta } from "@/lib/uploads"
 import { affiliateLinks } from "@/lib/affiliates"
@@ -35,6 +39,14 @@ describe("catalog and prompts", () => {
     expect(prompt).toContain("Bronze")
     expect(prompt).toContain("Do not change paint")
     expect(prompt).toContain("fully transparent")
+    const retry = buildEditPrompt({
+      product: wheels,
+      options: normalizeOptions(wheels, { finish: "Bronze", size: "18x9.5" }),
+      reference: true,
+      leak: true,
+    })
+    expect(retry).toContain("reference image")
+    expect(retry).toContain("leaked outside")
 
     const wrap = getProduct("3m-2080-g12")!
     const wrapPrompt = buildEditPrompt({ product: wrap, options: {} })
@@ -45,7 +57,7 @@ describe("catalog and prompts", () => {
 })
 
 describe("masks", () => {
-  it("protects the sky on a wheel edit and opens the lower band", async () => {
+  it("keeps the geometric wheel fallback off the sky and open in the lower band", async () => {
     const mask = buildEditMask(120, 100, "wheels")
     expect(mask.edit[0]).toBe(0)
     const lower = mask.edit[80 * 120 + 60]
@@ -55,12 +67,63 @@ describe("masks", () => {
     expect(data[3]).toBe(255)
     expect(data[(80 * 120 + 60) * 4 + 3]).toBe(0)
   })
+
+  it("follows the tires and leaves an open door out of the paint", async () => {
+    const image = await carFixture()
+    const wheels = await detectEditMask(image, 320, 240, "wheels")
+    expect(wheels.edit[4 * 320 + 4]).toBe(0)
+    expect(wheels.edit[188 * 320 + 78]).toBeGreaterThan(200)
+    expect(wheels.edit[176 * 320 + 248]).toBeGreaterThan(200)
+    expect(wheels.edit[190 * 320 + 160]).toBe(0)
+
+    const wrap = await detectEditMask(image, 320, 240, "wrap")
+    expect(wrap.edit[4 * 320 + 4]).toBeLessThan(30)
+    expect(wrap.edit[110 * 320 + 180]).toBeLessThan(40)
+    expect(wrap.edit[160 * 320 + 50]).toBeGreaterThan(180)
+    expect(wrap.edit[188 * 320 + 78]).toBeLessThan(40)
+
+    const glass = await detectEditMask(image, 320, 240, "glass")
+    expect(glass.edit[100 * 320 + 100]).toBeGreaterThan(180)
+    expect(glass.edit[160 * 320 + 50]).toBeLessThan(40)
+    expect(coverage(glass.edit)).toBeLessThan(0.2)
+    expect(coverage(wheels.edit)).toBeLessThan(0.12)
+  })
+
+  it("keeps the open Ram cabin and the ground out of a wrap", async () => {
+    const image = fs.readFileSync("evals/photos/ram-side.jpg")
+    const meta = await sharp(image).metadata()
+    const w = meta.width!
+    const h = meta.height!
+    const wrap = await detectEditMask(image, w, h, "wrap")
+    const wheels = await detectEditMask(image, w, h, "wheels")
+    expect(coverage(wheels.edit)).toBeGreaterThan(0.03)
+    expect(coverage(wheels.edit)).toBeLessThan(0.12)
+    expect(wheels.edit[2 * w + 2]).toBe(0)
+    expect(wrap.edit[(h - 4) * w + Math.floor(w / 2)]).toBeLessThan(40)
+    const raw = await sharp(image).removeAlpha().raw().toBuffer()
+    let dark = 0
+    let darkOn = 0
+    for (let y = Math.floor(h * 0.28); y < Math.floor(h * 0.52); y++) {
+      for (let x = Math.floor(w * 0.4); x < Math.floor(w * 0.68); x++) {
+        const index = y * w + x
+        const luma = 0.2126 * raw[index * 3] + 0.7152 * raw[index * 3 + 1] + 0.0722 * raw[index * 3 + 2]
+        if (luma > 45) continue
+        dark += 1
+        if (wrap.edit[index] >= 128) darkOn += 1
+      }
+    }
+    expect(dark).toBeGreaterThan(200)
+    expect(darkOn / dark).toBeLessThan(0.08)
+  })
 })
 
 describe("qa and leads", () => {
   it("retries when the edit barely changes the masked area", () => {
     expect(assessQa({ inside: 1, outside: 0 }).ok).toBe(false)
-    expect(assessQa({ inside: 12, outside: 40 }).ok).toBe(true)
+    expect(assessQa({ inside: 12, outside: 3 }).ok).toBe(true)
+    const leak = assessQa({ inside: 12, outside: 40 })
+    expect(leak.ok).toBe(false)
+    if (!leak.ok) expect(leak.reason).toBe("identity_leak")
   })
 
   it("requires a zip and a way to reply", () => {
@@ -115,6 +178,41 @@ describe("affiliates and providers", () => {
   })
 })
 
+describe("gemini request", () => {
+  it("keeps the key out of the URL and matches the photo aspect", () => {
+    expect(geminiEndpoint()).not.toContain("key=")
+    expect(geminiAspectRatio(640, 480)).toBe("4:3")
+    expect(geminiAspectRatio(1080, 1920)).toBe("9:16")
+    expect(geminiAspectRatio(800, 800)).toBe("1:1")
+    const payload = buildGeminiPayload({
+      image: Buffer.from("car"),
+      width: 1600,
+      height: 900,
+      prompt: "change the wheels",
+      referenceImage: Buffer.from("wheel"),
+    })
+    expect(payload.generationConfig.imageConfig.aspectRatio).toBe("16:9")
+    expect(payload.generationConfig.imageConfig.imageSize).toBe("1K")
+    expect(payload.contents[0].parts).toHaveLength(4)
+    const priced = geminiCostFromUsage({
+      promptTokenCount: 1000,
+      candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1290 }],
+    })
+    expect(priced.usd).toBeGreaterThan(0.06)
+    expect(priced.usd).toBeLessThan(0.08)
+    expect(geminiCostFromUsage(null).usd).toBe(0.067)
+  })
+
+  it("reads spoke count from the catalog description", () => {
+    expect(spokeLayout("six thin straight spokes, deep concave forged face")).toEqual({
+      spokes: 6,
+      style: "straight",
+    })
+    expect(spokeLayout("six split twin spokes, flat track face, open barrel").style).toBe("split")
+    expect(spokeLayout("fine cross-mesh center, polished outer lip").style).toBe("mesh")
+  })
+})
+
 describe("exif", () => {
   it("returns 1 when a jpeg has no orientation tag", async () => {
     const jpeg = await sharp({
@@ -143,6 +241,7 @@ describe("demo pipeline", () => {
     })
     expect(result.demo).toBe(true)
     expect(result.costUsd).toBe(0)
+    expect(result.raw.length).toBeGreaterThan(100)
     expect(result.qa.inside).toBeGreaterThan(4)
     const before = await sharp(image).raw().toBuffer()
     const after = await sharp(result.clean).raw().toBuffer()
@@ -158,6 +257,40 @@ describe("demo pipeline", () => {
     expect(composited.length).toBeGreaterThan(100)
   })
 })
+
+async function carFixture() {
+  const w = 320
+  const h = 240
+  const data = Buffer.alloc(w * h * 3)
+  const set = (x: number, y: number, r: number, g: number, b: number) => {
+    const i = (y * w + x) * 3
+    data[i] = r
+    data[i + 1] = g
+    data[i + 2] = b
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) set(x, y, 120, 170, 220)
+  }
+  for (let y = 68; y < 200; y++) {
+    for (let x = 36; x < 290; x++) set(x, y, 186, 188, 190)
+  }
+  for (let y = 82; y < 118; y++) {
+    for (let x = 70; x < 140; x++) set(x, y, 206, 224, 236)
+  }
+  for (let y = 88; y < 140; y++) {
+    for (let x = 150; x < 220; x++) set(x, y, 18, 18, 20)
+  }
+  const disc = (cx: number, cy: number, radius: number) => {
+    for (let y = cy - radius; y <= cy + radius; y++) {
+      for (let x = cx - radius; x <= cx + radius; x++) {
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) set(x, y, 12, 12, 12)
+      }
+    }
+  }
+  disc(78, 188, 26)
+  disc(248, 176, 26)
+  return sharp(data, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 95 }).toBuffer()
+}
 
 describe("credits ledger", () => {
   it("gives three free renders, then a pack, once", async () => {

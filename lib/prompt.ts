@@ -13,6 +13,8 @@ export function buildEditPrompt(input: {
   priorLabels?: string[]
   stricter?: boolean
   masked?: boolean
+  reference?: boolean
+  leak?: boolean
 }) {
   const { product, options } = input
   const title = productTitle(product)
@@ -60,12 +62,23 @@ export function buildEditPrompt(input: {
     )
   }
 
+  if (input.reference) {
+    lines.push(
+      "A reference image of the catalog part is attached. Match its spoke count and face design.",
+      "Use the finish named in this prompt. Do not copy the reference background, crop, or lighting.",
+    )
+  }
   if (input.masked) {
     lines.push(
       "A mask is attached. Edit only the fully transparent areas. Opaque mask pixels must remain identical to the source.",
     )
   }
-  if (input.stricter) {
+  if (input.leak) {
+    lines.push(
+      "The previous attempt leaked outside the part. Badges, the license plate, lamps, and the background must match the original exactly.",
+      "Repaint only the requested region, and make that change clearly visible.",
+    )
+  } else if (input.stricter) {
     lines.push(
       "The previous attempt did not change the requested part enough, or it changed too much else.",
       "Make the requested change clearly visible, and change nothing else.",

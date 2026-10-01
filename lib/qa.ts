@@ -34,9 +34,15 @@ export async function measureDrift(original: Buffer, edited: Buffer, mask: EditM
   }
 }
 
+/** JPEG noise outside the mask sits around 3. Above this, the edit leaked. */
+export const LEAK_OUTSIDE = 8
+
 export function assessQa(drift: Drift) {
   if (drift.inside < 4) {
     return { ok: false as const, reason: "too_little_change" as const }
+  }
+  if (drift.outside > LEAK_OUTSIDE) {
+    return { ok: false as const, reason: "identity_leak" as const }
   }
   return { ok: true as const, reason: null }
 }

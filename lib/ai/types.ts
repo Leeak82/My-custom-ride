@@ -6,6 +6,8 @@ export type EditRequest = {
   height: number
   prompt: string
   maskPng?: Buffer
+  /** Catalog part, sent with wheel edits so the model matches that face. */
+  referenceImage?: Buffer
 }
 
 export type EditResponse = {

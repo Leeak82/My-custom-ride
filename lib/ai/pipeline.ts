@@ -1,8 +1,10 @@
 import fs from "fs"
 import path from "path"
 import { buildEditPrompt } from "@/lib/prompt"
-import { buildEditMask, openaiMaskPng } from "@/lib/mask"
-import { assessQa, measureDrift } from "@/lib/qa"
+import { openaiMaskPng } from "@/lib/mask"
+import { detectEditMask } from "@/lib/segment"
+import { wheelReferenceJpeg } from "@/lib/wheel-reference"
+import { assessQa, LEAK_OUTSIDE, measureDrift } from "@/lib/qa"
 import { compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
@@ -14,6 +16,8 @@ import type { ProviderId } from "@/lib/ai/types"
 import { dataDir } from "@/lib/paths"
 
 export type PipelineResult = {
+  /** Model output before the original is composited back outside the mask. */
+  raw: Buffer
   clean: Buffer
   display: Buffer
   width: number
@@ -36,7 +40,10 @@ export async function runEditPipeline(input: {
   provider?: string
 }): Promise<PipelineResult> {
   const normalized = await normalizePhoto(input.image)
-  const mask = buildEditMask(normalized.width, normalized.height, input.product.region || input.product.category)
+  const regionKey = input.product.region || input.product.category
+  const mask = await detectEditMask(normalized.jpeg, normalized.width, normalized.height, regionKey)
+  const referenceImage =
+    input.product.category === "wheels" ? await wheelReferenceJpeg(input.product, input.options) : undefined
   const choice = chooseProvider(input.provider)
   if (!choice.ready) {
     throw new Error(`Image provider ${choice.id} is not ready: ${choice.reason}`)
@@ -50,6 +57,7 @@ export async function runEditPipeline(input: {
   let provider: ProviderId = choice.id
   let model = choice.model
   let demo = choice.demo
+  let leak = false
 
   while (attempt < 2) {
     attempt += 1
@@ -58,36 +66,26 @@ export async function runEditPipeline(input: {
       options: input.options,
       priorLabels: input.priorLabels,
       stricter: attempt > 1,
+      leak,
       masked: Boolean(maskPng),
+      reference: Boolean(referenceImage),
     })
+    const request = {
+      image: normalized.jpeg,
+      width: normalized.width,
+      height: normalized.height,
+      prompt: lastPrompt,
+      referenceImage,
+    }
     const edited =
       choice.id === "openai"
-        ? await editWithOpenAI({
-            image: normalized.jpeg,
-            width: normalized.width,
-            height: normalized.height,
-            prompt: lastPrompt,
-            maskPng,
-          })
+        ? await editWithOpenAI({ ...request, maskPng })
         : choice.id === "gemini"
-          ? await editWithGemini({
-              image: normalized.jpeg,
-              width: normalized.width,
-              height: normalized.height,
-              prompt: lastPrompt,
-            })
+          ? await editWithGemini(request)
           : choice.id === "flux"
-            ? await editWithFlux({
-                image: normalized.jpeg,
-                width: normalized.width,
-                height: normalized.height,
-                prompt: lastPrompt,
-              })
+            ? await editWithFlux(request)
             : await editWithDemo({
-                image: normalized.jpeg,
-                width: normalized.width,
-                height: normalized.height,
-                prompt: lastPrompt,
+                ...request,
                 product: input.product,
                 options: input.options,
               })
@@ -98,6 +96,7 @@ export async function runEditPipeline(input: {
     lastImage = Buffer.from(edited.image)
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
     const qa = assessQa(lastDrift)
+    leak = lastDrift.outside > LEAK_OUTSIDE
     if (qa.ok || demo) break
   }
 
@@ -105,6 +104,7 @@ export async function runEditPipeline(input: {
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
   const passed = assessQa(lastDrift).ok || demo
   return {
+    raw: lastImage,
     clean,
     display,
     width: normalized.width,

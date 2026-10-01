@@ -23,7 +23,17 @@ async function request(input: EditRequest, key: string, quality: string, withMas
   form.set("quality", quality)
   form.set("size", openaiSize(input.width, input.height))
   form.set("output_format", "jpeg")
-  form.set("image", new Blob([copyBytes(input.image)], { type: "image/jpeg" }), "car.jpg")
+  const car = new Blob([copyBytes(input.image)], { type: "image/jpeg" })
+  if (input.referenceImage) {
+    form.append("image[]", car, "car.jpg")
+    form.append(
+      "image[]",
+      new Blob([copyBytes(input.referenceImage)], { type: "image/jpeg" }),
+      "part.jpg",
+    )
+  } else {
+    form.append("image", car, "car.jpg")
+  }
   if (withMask && input.maskPng) {
     form.set("mask", new Blob([copyBytes(input.maskPng)], { type: "image/png" }), "mask.png")
   }

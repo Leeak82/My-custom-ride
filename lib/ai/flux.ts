@@ -18,7 +18,7 @@ async function editFal(input: EditRequest): Promise<EditResponse> {
     },
     signal: AbortSignal.timeout(90_000),
     body: JSON.stringify({
-      prompt: input.prompt,
+      prompt: fluxPrompt(input),
       image_url: `data:image/jpeg;base64,${input.image.toString("base64")}`,
       output_format: "jpeg",
       guidance_scale: 4.5,
@@ -57,7 +57,7 @@ async function editReplicate(input: EditRequest): Promise<EditResponse> {
       signal: AbortSignal.timeout(90_000),
       body: JSON.stringify({
         input: {
-          prompt: input.prompt,
+          prompt: fluxPrompt(input),
           input_image: `data:image/jpeg;base64,${input.image.toString("base64")}`,
           output_format: "jpg",
         },
@@ -89,4 +89,9 @@ async function editReplicate(input: EditRequest): Promise<EditResponse> {
     estimatedCostUsd: estimateCostUsd("flux", input.width, input.height).usd,
     demo: false,
   }
+}
+
+function fluxPrompt(input: EditRequest) {
+  if (!input.referenceImage) return input.prompt
+  return `${input.prompt} This model receives one photo. The catalog wheel face described above is the part to match; do not invent a different spoke layout.`
 }

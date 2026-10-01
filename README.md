@@ -60,9 +60,13 @@ See `.env.example`. The important ones:
 
 ## Image pipeline
 
-Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, builds a geometric mask, calls the provider, composites protected pixels back onto the original, and retries once when the masked area barely changes.
+Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, detects the part, calls the provider, composites protected pixels back onto the original, and retries once when the masked area barely changes or the edit leaks outside it.
 
-Masks are generous boxes (wheels, body, glass, stance, seats, steering, ambient), not a segmentation model. A bad tight mask would hide a correct edit. Fitment (bolt pattern, offset, tire size) is not checked.
+Part detection (`lib/segment.ts`) follows wheels, glass, and body panels, including an open door and off-center tires. With `GEMINI_API_KEY` or `OPENAI_API_KEY` and `IMAGE_PROVIDER` other than `demo`, a vision call can return polygons. Set `SEGMENT_VISION=0` to force the local pass. A flat photo with nothing to separate falls back to a geometric region. Fitment (bolt pattern, offset, tire size) is not checked.
+
+Wheel edits also send a generated reference of that catalog face (spoke count and finish) to Gemini and OpenAI. FLUX Kontext takes one image, so it gets the same face described in the prompt.
+
+Gemini sends the key in the `x-goog-api-key` header, asks for the photo’s aspect ratio, and prices the call from `usageMetadata` when the response includes it.
 
 Each render logs a `render_cost` JSON line to stdout and `data/render-costs.log`. Costs are published-price estimates, not an invoice. Rough defaults: gpt-image-2 medium about $0.05, high about 4×, Gemini 1K about $0.067, FLUX Kontext about $0.04, demo $0.
 
@@ -78,6 +82,15 @@ AB_PRODUCT=3m-2080-g12 npm run ab -- evals/photos evals/out openai
 ```
 
 Providers without a key are skipped and listed in the report.
+
+### Real-render eval
+
+`evals/jobs.json` is the fixed set used to judge a live provider: Ram side (RPF1 Gold, 3M G12, 20% tint), Ram cabin (Coverking), and the sedan (TE37). The script writes the raw model image, the composited clean image, and a report. With no key it still runs, in demo mode, and the report says so.
+
+```bash
+npm run eval:real
+# or: npx tsx --tsconfig tsconfig.json scripts/eval-real.ts evals/jobs.json evals/out/real
+```
 
 ## Stripe test mode
 
@@ -115,7 +128,7 @@ Shop billing is not implemented.
 ## Honest limits
 
 - Demo mode is a simulation with a DEMO PREVIEW badge. It is not an AI edit.
-- Masks do not follow the car. Background near the body can be inside a wrap mask; corners outside the box are restored from the original.
+- Detection can miss a black car, a steering wheel, or glass that matches the sky. Those cases use a geometric fallback, and pixels outside the mask are restored from the original.
 - No bolt-pattern, offset, or brake-clearance check.
 - Affiliate links search retailer catalogs with placeholder IDs until a program is approved.
 - Prices in the catalog are approximate notes, not quotes.

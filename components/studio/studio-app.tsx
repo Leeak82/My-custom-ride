@@ -15,6 +15,9 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 
+const sheetClass =
+  "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border-border bg-background text-foreground"
+
 type UploadState = { id: string; url: string; kind: PhotoKind; width: number; height: number }
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
 
@@ -298,11 +301,11 @@ export function StudioApp({
         </Button>
       </div>
       <Sheet open={partsOpen} onOpenChange={setPartsOpen}>
-        <SheetContent side="bottom" className="h-[86dvh] overflow-y-auto">
-          <SheetHeader>
+        <SheetContent side="bottom" className={sheetClass}>
+          <SheetHeader className="shrink-0">
             <SheetTitle>Choose a part</SheetTitle>
           </SheetHeader>
-          <div className="px-4 pb-8">
+          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
             <ProductBrowser
               category={category}
               onCategory={(id) => {
@@ -323,11 +326,11 @@ export function StudioApp({
         </SheetContent>
       </Sheet>
       <Sheet open={lookOpen} onOpenChange={setLookOpen}>
-        <SheetContent side="bottom" className="h-[86dvh] overflow-y-auto">
-          <SheetHeader>
+        <SheetContent side="bottom" className={sheetClass}>
+          <SheetHeader className="shrink-0">
             <SheetTitle>Get this look</SheetTitle>
           </SheetHeader>
-          <div className="px-4 pb-8">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8">
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} />
           </div>
         </SheetContent>

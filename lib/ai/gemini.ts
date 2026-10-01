@@ -1,36 +1,52 @@
-import { estimateCostUsd } from "@/lib/ai/cost"
+import { geminiAspectRatio, geminiCostFromUsage, type GeminiUsage } from "@/lib/ai/cost"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
 const MODEL = "gemini-3.1-flash-image"
 
+export function geminiEndpoint() {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+}
+
+export function buildGeminiPayload(input: EditRequest) {
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+    { text: input.prompt },
+    { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
+  ]
+  if (input.referenceImage) {
+    parts.push(
+      {
+        text: "The next image is the catalog part to install. Match its shape and spoke layout. Do not copy its background, crop, or lighting into the car photo.",
+      },
+      { inlineData: { mimeType: "image/jpeg", data: input.referenceImage.toString("base64") } },
+    )
+  }
+  return {
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      responseModalities: ["IMAGE"],
+      imageConfig: {
+        imageSize: "1K",
+        aspectRatio: geminiAspectRatio(input.width, input.height),
+      },
+    },
+  }
+}
+
 export async function editWithGemini(input: EditRequest): Promise<EditResponse> {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
   if (!key) throw new Error("GEMINI_API_KEY is not set")
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(90_000),
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { text: input.prompt },
-              { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-          imageConfig: { imageSize: "1K" },
-        },
-      }),
+  const response = await fetch(geminiEndpoint(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": key,
     },
-  )
+    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify(buildGeminiPayload(input)),
+  })
   const payload = (await response.json()) as {
     error?: { message?: string }
+    usageMetadata?: GeminiUsage
     candidates?: Array<{
       content?: {
         parts?: Array<{
@@ -46,7 +62,7 @@ export async function editWithGemini(input: EditRequest): Promise<EditResponse> 
   const parts = payload.candidates?.[0]?.content?.parts ?? []
   const data = parts.map((part) => part.inlineData?.data || part.inline_data?.data).find(Boolean)
   if (!data) throw new Error("Gemini returned no image")
-  const cost = estimateCostUsd("gemini", input.width, input.height)
+  const cost = geminiCostFromUsage(payload.usageMetadata)
   return {
     image: Buffer.from(data, "base64"),
     provider: "gemini",

@@ -1,0 +1,34 @@
+{
+  "jobs": [
+    {
+      "id": "ram-side-rpf1",
+      "photo": "ram-side.jpg",
+      "productId": "enkei-rpf1",
+      "options": { "finish": "Gold", "size": "18x9.5" }
+    },
+    {
+      "id": "ram-side-g12",
+      "photo": "ram-side.jpg",
+      "productId": "3m-2080-g12",
+      "options": {}
+    },
+    {
+      "id": "ram-side-tint20",
+      "photo": "ram-side.jpg",
+      "productId": "tint-20",
+      "options": { "film": "3M Ceramic IR" }
+    },
+    {
+      "id": "ram-cabin-coverking",
+      "photo": "ram-cabin.jpg",
+      "productId": "coverking-black",
+      "options": {}
+    },
+    {
+      "id": "sedan-te37",
+      "photo": "sedan.jpg",
+      "productId": "rays-te37",
+      "options": { "finish": "Bronze", "size": "18x9.5" }
+    }
+  ]
+}
