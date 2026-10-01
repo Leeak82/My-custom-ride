@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { creditSnapshot } from "@/lib/billing"
+import { stripeReady } from "@/lib/stripe"
 import { listBuilds, listQuotes, listVehicles } from "@/lib/garage"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
@@ -23,7 +24,7 @@ export async function GET() {
         vehicles,
         builds,
         quotes,
-        account: { email: actor.user.email, name: actor.user.name, credits },
+        account: { email: actor.user.email, name: actor.user.name, credits, paymentsOpen: stripeReady() },
       }),
       actor.deviceId,
       actor.needsDeviceCookie,

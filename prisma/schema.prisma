@@ -81,6 +81,8 @@ model Render {
   uploadId       String
   upload         Upload   @relation(fields: [uploadId], references: [id])
   parentRenderId String?
+  /** Set on version B (and later) so they stay on the same build as version A. */
+  variantOfId   String?
   category       String
   productId      String
   label          String

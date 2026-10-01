@@ -6,9 +6,13 @@ import type { GarageBuild } from "@/lib/garage-types"
 
 export function BuildActions({
   build,
+  versionId,
+  downloadUrl,
   onChanged,
 }: {
   build: GarageBuild
+  versionId?: string
+  downloadUrl?: string
   onChanged: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
@@ -66,7 +70,7 @@ export function BuildActions({
   async function share() {
     setBusy(true)
     setNote("")
-    const response = await fetch(`/api/renders/${build.id}/share`, { method: "POST" })
+    const response = await fetch(`/api/renders/${versionId || build.id}/share`, { method: "POST" })
     const body = await response.json()
     setBusy(false)
     if (!response.ok) {
@@ -107,7 +111,7 @@ export function BuildActions({
         <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4" disabled={busy} onClick={() => void share()}>
           Share
         </button>
-        <a href={build.downloadUrl} className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4">
+        <a href={downloadUrl || build.downloadUrl} className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4">
           Download
         </a>
         {confirming ? (

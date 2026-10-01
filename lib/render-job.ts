@@ -303,6 +303,13 @@ export async function createRender(input: {
           }),
         )
       }
+      if (settled.rows.length > 1) {
+        const primary = settled.rows[0]
+        await prisma.render.updateMany({
+          where: { id: { in: settled.rows.slice(1).map((row) => row.id) } },
+          data: { variantOfId: primary.id },
+        })
+      }
       return settled.rows
     })
     if (input.userId) {

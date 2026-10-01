@@ -454,6 +454,11 @@ describe("credits ledger", () => {
     expect(result.render.watermarked).toBe(false)
     expect(result.variants).toHaveLength(2)
     expect(result.variants[0].id).not.toBe(result.variants[1].id)
+    const storedVariants = await prisma.render.findMany({
+      where: { id: { in: result.variants.map((item) => item.id) } },
+    })
+    expect(storedVariants.find((row) => row.id === result.variants[0].id)?.variantOfId).toBeNull()
+    expect(storedVariants.find((row) => row.id === result.variants[1].id)?.variantOfId).toBe(result.variants[0].id)
     expect(fs.existsSync(result.render.imageUrl)).toBe(false)
     const credits = await creditSnapshot(deviceId, user.id)
     expect(credits.introRemaining).toBe(4)

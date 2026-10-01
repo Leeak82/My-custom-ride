@@ -10,6 +10,13 @@ export type GaragePart = {
   options: RenderOptions
 }
 
+export type GarageVersion = {
+  id: string
+  label: string
+  afterUrl: string
+  downloadUrl: string
+}
+
 export type GarageBuild = {
   id: string
   title: string
@@ -24,6 +31,7 @@ export type GarageBuild = {
   vehicle: VehicleQuery | null
   parts: GaragePart[]
   estimateLabel: string
+  versions: GarageVersion[]
 }
 
 export type GarageVehicle = {
@@ -51,4 +59,5 @@ export type GarageAccount = {
   email: string
   name: string | null
   credits: CreditSnapshot
+  paymentsOpen: boolean
 }

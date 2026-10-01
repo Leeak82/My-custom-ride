@@ -189,4 +189,69 @@ describe("garage records", () => {
     expect(await prisma.render.count({ where: { userId: owner.id } })).toBe(0)
     expect(await prisma.lead.count({ where: { userId: owner.id } })).toBe(0)
   })
+
+  it("keeps two intro versions on one build", async () => {
+    const owner = await user("variants")
+    const deviceId = crypto.randomUUID()
+    await prisma.device.create({ data: { id: deviceId, userId: owner.id } })
+    const upload = await prisma.upload.create({
+      data: {
+        deviceId,
+        userId: owner.id,
+        path: "pending",
+        width: 640,
+        height: 480,
+        mime: "image/jpeg",
+        kind: "exterior",
+      },
+    })
+    const bytes = await jpeg()
+    const shared = {
+      deviceId,
+      userId: owner.id,
+      uploadId: upload.id,
+      category: "wheels",
+      productId: "rays-te37",
+      label: "Volk Racing TE37",
+      optionLabel: "Black",
+      optionsJson: "{}",
+      prompt: "test",
+      provider: "demo",
+      model: "car-modz-demo",
+      demo: true,
+      costUsd: 0,
+      qaJson: JSON.stringify({ inside: 1, outside: 0, retried: false, passed: true }),
+      attempts: 1,
+      watermarked: false,
+      imagePath: "pending",
+      displayPath: "pending",
+      carLabel: "2018 Ford F-150",
+      title: "2018 Ford F-150",
+      photoKind: "exterior",
+    }
+    const versionA = await prisma.render.create({ data: shared })
+    const versionB = await prisma.render.create({ data: { ...shared, variantOfId: versionA.id } })
+    for (const row of [versionA, versionB]) {
+      const image = renderPath(row.id, "clean")
+      const display = renderPath(row.id, "display")
+      fs.writeFileSync(image, bytes)
+      fs.writeFileSync(display, bytes)
+      await prisma.render.update({ where: { id: row.id }, data: { imagePath: image, displayPath: display } })
+    }
+
+    const builds = await listBuilds(owner.id)
+    expect(builds).toHaveLength(1)
+    expect(builds[0]?.id).toBe(versionA.id)
+    expect(builds[0]?.versions.map((version) => version.label)).toEqual(["A", "B"])
+    expect(builds[0]?.versions.map((version) => version.id)).toEqual([versionA.id, versionB.id])
+
+    const copy = await duplicateBuild(owner.id, deviceId, versionA.id)
+    expect(copy.versions).toHaveLength(2)
+    expect(copy.versions.map((version) => version.label)).toEqual(["A", "B"])
+    expect(await listBuilds(owner.id)).toHaveLength(2)
+
+    await deleteBuild(owner.id, versionA.id)
+    expect(await prisma.render.count({ where: { id: { in: [versionA.id, versionB.id] } } })).toBe(0)
+    expect(await listBuilds(owner.id)).toHaveLength(1)
+  })
 })

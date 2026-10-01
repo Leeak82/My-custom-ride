@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { BeforeAfter } from "@/components/studio/before-after"
 import { BuildActions } from "@/components/garage/build-actions"
+import { BuildPreview, useBuildVersion } from "@/components/garage/build-preview"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -27,6 +27,7 @@ export function GarageApp() {
   const [photoFor, setPhotoFor] = useState<string | null>(null)
   const [note, setNote] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
@@ -82,6 +83,7 @@ export function GarageApp() {
     }
     setDraft(emptyDraft)
     setEditing(null)
+    setAdding(false)
     await load()
   }
 
@@ -135,21 +137,6 @@ export function GarageApp() {
       return
     }
     window.location.href = "/login"
-  }
-
-  async function demoPlan(body: { planId?: string; interval?: string; packId?: string; cancel?: boolean }) {
-    const response = await fetch("/api/checkout/demo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-    const payload = await response.json()
-    if (!response.ok) {
-      setNote(payload.error?.message || "Demo billing failed")
-      return
-    }
-    setNote(body.cancel ? "Demo plan canceled." : body.packId ? "Demo top-up added." : `Demo ${payload.planId} plan is active.`)
-    await load()
   }
 
   if (loading) return <p className="text-[var(--muted-ink)]">Loading your garage…</p>
@@ -240,6 +227,7 @@ export function GarageApp() {
             ))}
           </ul>
         )}
+        {adding || editing ? (
         <form onSubmit={(event) => void saveVehicle(event)} className="mt-4 grid gap-3 rounded-2xl border border-[var(--line)] p-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="year">Year</Label>
@@ -259,13 +247,16 @@ export function GarageApp() {
           </div>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" className="h-11">{editing ? "Save vehicle" : "Add vehicle"}</Button>
-            {editing ? (
-              <Button type="button" variant="outline" className="h-11" onClick={() => { setEditing(null); setDraft(emptyDraft) }}>
-                Cancel edit
-              </Button>
-            ) : null}
+            <Button type="button" variant="outline" className="h-11" onClick={() => { setEditing(null); setAdding(false); setDraft(emptyDraft) }}>
+              Cancel
+            </Button>
           </div>
         </form>
+        ) : (
+          <button type="button" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-primary-foreground" onClick={() => setAdding(true)}>
+            Add vehicle
+          </button>
+        )}
       </section>
 
       <section>
@@ -289,13 +280,12 @@ export function GarageApp() {
                   </div>
                   <Link href={`/dashboard/builds/${build.id}`} className="inline-flex min-h-11 items-center underline">Details</Link>
                 </div>
-                <BeforeAfter before={build.beforeUrl} after={build.afterUrl} />
+                <BuildCard build={build} onChanged={() => void load()} />
                 <ul className="grid gap-1 text-sm text-[var(--muted-ink)]">
                   {build.parts.map((part) => (
                     <li key={part.renderId}>{part.label}{part.priceNote ? ` · ${part.priceNote}` : ""}</li>
                   ))}
                 </ul>
-                <BuildActions build={build} onChanged={() => void load()} />
               </li>
             ))}
           </ul>
@@ -327,7 +317,7 @@ export function GarageApp() {
         <p className="mt-3">{account?.email}</p>
         <p className="mt-1 text-[var(--muted-ink)]">{credits?.planName ? `${credits.planName}${credits.interval ? ` · ${credits.interval}` : ""}` : "No paid plan"}</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" className="h-11" onClick={() => void openPortal()}>Stripe billing</Button>
+          <Button type="button" className="h-11" disabled={!account?.paymentsOpen} onClick={() => void openPortal()}>Billing</Button>
           <Button type="button" variant="outline" className="h-11" onClick={() => void signOut()}>Sign out</Button>
           {confirmDelete ? (
             <Button type="button" variant="outline" className="h-11" onClick={() => void deleteAccount()}>Delete my account</Button>
@@ -335,21 +325,30 @@ export function GarageApp() {
             <Button type="button" variant="outline" className="h-11" onClick={() => setConfirmDelete(true)}>Delete account</Button>
           )}
         </div>
-        {credits?.demoBilling ? (
+        {account?.paymentsOpen ? null : (
           <div className="mt-4 grid gap-2">
-            <p className="text-sm text-[var(--muted-ink)]">Stripe is not on this server, so these plan buttons update the account directly and charge no card.</p>
+            <p className="text-sm text-[var(--muted-ink)]">Payments open soon</p>
             <div className="flex flex-wrap gap-2">
               {(Object.keys(PLANS) as ConsumerPlanId[]).map((id) => (
-                <Button key={id} type="button" variant="outline" className="h-11" onClick={() => void demoPlan({ planId: id, interval: "month" })}>
+                <Button key={id} type="button" variant="outline" className="h-11" disabled>
                   {PLANS[id].name} {money(PLANS[id].monthlyCents)}/mo
                 </Button>
               ))}
-              <Button type="button" variant="outline" className="h-11" onClick={() => void demoPlan({ packId: "topup_25" })}>Top-up $4.99</Button>
-              <Button type="button" variant="outline" className="h-11" onClick={() => void demoPlan({ cancel: true })}>Cancel demo plan</Button>
             </div>
           </div>
-        ) : null}
+        )}
       </section>
     </div>
+  )
+}
+
+function BuildCard({ build, onChanged }: { build: GarageBuild; onChanged: () => void }) {
+  const { versions, selected, setIndex } = useBuildVersion(build)
+  const index = Math.max(0, versions.findIndex((version) => version.id === selected.id))
+  return (
+    <>
+      <BuildPreview build={build} index={index} onIndex={setIndex} />
+      <BuildActions build={build} versionId={selected.id} downloadUrl={selected.downloadUrl} onChanged={onChanged} />
+    </>
   )
 }

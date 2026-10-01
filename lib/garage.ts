@@ -3,7 +3,7 @@ import type { RenderOptions, VehicleQuery } from "@/lib/catalog"
 import { getProduct, normalizeOptions, productTitle } from "@/lib/catalog"
 import { prisma } from "@/lib/db"
 import { estimateLabel } from "@/lib/estimate"
-import type { GarageBuild, GaragePart, GarageQuote, GarageVehicle } from "@/lib/garage-types"
+import type { GarageBuild, GaragePart, GarageQuote, GarageVehicle, GarageVersion } from "@/lib/garage-types"
 import { leadStatusLabel } from "@/lib/lead-status"
 import { renderPath, vehiclePhotoPath } from "@/lib/paths"
 import { JobError } from "@/lib/render-job"
@@ -35,6 +35,7 @@ type RenderRow = {
   entitlement: string
   commercial: boolean
   shopSlug: string | null
+  variantOfId: string | null
   createdAt: Date
 }
 
@@ -90,6 +91,27 @@ function chainOf(leaf: RenderRow, rows: RenderRow[]) {
   return parts.reverse()
 }
 
+function primaryRow(row: RenderRow, rows: RenderRow[]) {
+  if (!row.variantOfId) return row
+  return rows.find((item) => item.id === row.variantOfId) ?? row
+}
+
+function versionsOf(primary: RenderRow, rows: RenderRow[]) {
+  const alternates = rows
+    .filter((row) => row.variantOfId === primary.id)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  return [primary, ...alternates]
+}
+
+function versionDtos(primary: RenderRow, rows: RenderRow[]): GarageVersion[] {
+  return versionsOf(primary, rows).map((row, index) => ({
+    id: row.id,
+    label: String.fromCharCode(65 + index),
+    afterUrl: `/api/media/${row.id}`,
+    downloadUrl: `/api/media/${row.id}?download=1`,
+  }))
+}
+
 function displayTitle(leaf: RenderRow, parts: RenderRow[]) {
   if (leaf.title?.trim()) return leaf.title.trim()
   if (leaf.carLabel?.trim()) return leaf.carLabel.trim()
@@ -133,28 +155,36 @@ async function toBuild(leaf: RenderRow, rows: RenderRow[]): Promise<GarageBuild>
     vehicle,
     parts,
     estimateLabel: estimateLabel(parts.map((part) => part.priceNote)),
+    versions: versionDtos(leaf, rows),
   }
 }
 
 export async function listBuilds(userId: string) {
   const rows = await prisma.render.findMany({ where: { userId }, orderBy: { createdAt: "desc" } })
   const parentIds = new Set(rows.map((row) => row.parentRenderId).filter((id): id is string => Boolean(id)))
-  const leaves = rows.filter((row) => !parentIds.has(row.id))
+  const leaves = rows.filter((row) => !parentIds.has(row.id) && !row.variantOfId)
   return Promise.all(leaves.map((leaf) => toBuild(leaf, rows)))
 }
 
 export async function getBuild(userId: string, id: string) {
   const rows = await prisma.render.findMany({ where: { userId } })
-  const leaf = rows.find((row) => row.id === id)
-  if (!leaf) throw new JobError(404, "missing_build", "That build is not on this account.")
+  const found = rows.find((row) => row.id === id)
+  if (!found) throw new JobError(404, "missing_build", "That build is not on this account.")
+  const leaf = primaryRow(found, rows)
+  if (rows.some((row) => row.parentRenderId === leaf.id)) {
+    throw new JobError(404, "missing_build", "Open the newest build that uses this step.")
+  }
   return toBuild(leaf, rows)
 }
 
 export async function renameBuild(userId: string, id: string, title: unknown) {
   const clean = cleanBuildTitle(title)
-  const updated = await prisma.render.updateMany({ where: { id, userId }, data: { title: clean } })
-  if (!updated.count) throw new JobError(404, "missing_build", "That build is not on this account.")
-  return getBuild(userId, id)
+  const rows = await prisma.render.findMany({ where: { userId } })
+  const found = rows.find((row) => row.id === id)
+  if (!found) throw new JobError(404, "missing_build", "That build is not on this account.")
+  const primary = primaryRow(found, rows)
+  await prisma.render.updateMany({ where: { id: primary.id, userId }, data: { title: clean } })
+  return getBuild(userId, primary.id)
 }
 
 function removeFile(file: string) {
@@ -166,17 +196,24 @@ export async function deleteBuild(userId: string, id: string) {
   const rows = await prisma.render.findMany({ where: { userId } })
   const target = rows.find((row) => row.id === id)
   if (!target) throw new JobError(404, "missing_build", "That build is not on this account.")
-  if (rows.some((row) => row.parentRenderId === id)) {
+  const primary = primaryRow(target, rows)
+  if (rows.some((row) => row.parentRenderId === primary.id)) {
     throw new JobError(409, "build_in_use", "A newer build still uses this step.")
   }
-  const removing = new Set<string>([id])
-  let parentId = target.parentRenderId
+  const removing = new Set<string>([primary.id])
+  for (const row of rows) {
+    if (row.variantOfId === primary.id) removing.add(row.id)
+  }
+  let parentId = primary.parentRenderId
   while (parentId) {
     const stillUsed = rows.some((row) => row.parentRenderId === parentId && !removing.has(row.id))
     if (stillUsed) break
     const parent = rows.find((row) => row.id === parentId)
     if (!parent) break
     removing.add(parent.id)
+    for (const row of rows) {
+      if (row.variantOfId === parent.id) removing.add(row.id)
+    }
     parentId = parent.parentRenderId
   }
   const ids = [...removing]
@@ -191,10 +228,12 @@ export async function deleteBuild(userId: string, id: string) {
 
 export async function duplicateBuild(userId: string, deviceId: string, id: string) {
   const rows = await prisma.render.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })
-  const leaf = rows.find((row) => row.id === id)
-  if (!leaf) throw new JobError(404, "missing_build", "That build is not on this account.")
+  const found = rows.find((row) => row.id === id)
+  if (!found) throw new JobError(404, "missing_build", "That build is not on this account.")
+  const leaf = primaryRow(found, rows)
   const chain = chainOf(leaf, rows)
-  for (const row of chain) {
+  const extras = chain.flatMap((row) => rows.filter((item) => item.variantOfId === row.id))
+  for (const row of [...chain, ...extras]) {
     if (!fs.existsSync(row.displayPath) || !fs.existsSync(row.imagePath)) {
       throw new JobError(404, "missing_file", "That preview file is missing, so it can't be copied.")
     }
@@ -230,6 +269,7 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
           entitlement: row.entitlement,
           commercial: row.commercial,
           shopSlug: row.shopSlug,
+          variantOfId: null,
         },
       })
       const imagePath = renderPath(copy.id, "clean")
@@ -239,6 +279,45 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
       await prisma.render.update({ where: { id: copy.id }, data: { imagePath, displayPath } })
       idMap.set(row.id, copy.id)
       created += 1
+      for (const alt of rows.filter((item) => item.variantOfId === row.id)) {
+        const altCopy = await prisma.render.create({
+          data: {
+            deviceId,
+            userId,
+            uploadId: alt.uploadId,
+            parentRenderId: alt.parentRenderId ? idMap.get(alt.parentRenderId) ?? null : null,
+            variantOfId: copy.id,
+            category: alt.category,
+            productId: alt.productId,
+            label: alt.label,
+            optionLabel: alt.optionLabel,
+            optionsJson: alt.optionsJson,
+            prompt: alt.prompt,
+            provider: alt.provider,
+            model: alt.model,
+            demo: alt.demo,
+            costUsd: 0,
+            qaJson: alt.qaJson,
+            attempts: alt.attempts,
+            watermarked: alt.watermarked,
+            imagePath: "pending",
+            displayPath: "pending",
+            carLabel: alt.carLabel,
+            title: alt.title,
+            photoKind: alt.photoKind,
+            entitlement: alt.entitlement,
+            commercial: alt.commercial,
+            shopSlug: alt.shopSlug,
+          },
+        })
+        const altImage = renderPath(altCopy.id, "clean")
+        const altDisplay = renderPath(altCopy.id, "display")
+        fs.copyFileSync(alt.imagePath, altImage)
+        fs.copyFileSync(alt.displayPath, altDisplay)
+        await prisma.render.update({ where: { id: altCopy.id }, data: { imagePath: altImage, displayPath: altDisplay } })
+        idMap.set(alt.id, altCopy.id)
+        created += 1
+      }
     }
   } catch (error) {
     const ids = [...idMap.values()]
