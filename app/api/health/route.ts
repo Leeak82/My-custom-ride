@@ -19,5 +19,6 @@ export async function GET() {
     provider: provider.id,
     model: provider.model,
     demo: provider.demo,
+    reason: provider.reason,
   })
 }

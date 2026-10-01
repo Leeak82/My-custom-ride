@@ -78,6 +78,11 @@ export type Product = {
   fitment?: { kind: "universal" } | { kind: "bodies"; bodies: string[] } | { kind: "ymm" }
   /** Cabin upholstery that takes a screen stitch color. */
   stitch?: boolean
+  /**
+   * Licensed product photo from an affiliate feed or SEMA Data.
+   * When this is an http(s) URL, the catalog shows it instead of the illustration.
+   */
+  imageUrl?: string
 }
 
 export type Category = {
@@ -150,6 +155,9 @@ export function validateCatalog(data: Catalog = catalog) {
       errors.push(`${product.id} needs a published price note, a source page, and a swatch`)
     }
     if (product.category === "decal" && !product.hex) errors.push(`${product.id} needs a swatch`)
+    if (product.imageUrl != null && product.imageUrl !== "" && !/^https?:\/\//i.test(product.imageUrl)) {
+      errors.push(`${product.id} imageUrl must be an http(s) URL`)
+    }
     const audience = data.categories.find((category) => category.id === product.category)?.audience ?? "car"
     if (audience === "motorcycle") {
       if (!product.priceNote) errors.push(`${product.id} needs a published price note`)

@@ -84,7 +84,14 @@ export function buildFallback(category: CategoryId, kind: "generic" | "custom"):
       : GENERIC_VISUAL[category] || `a generic ${category} change`,
     finishes: category === "wheels" || category === "mwheels" ? ["Matte Black"] : category === "paint" ? ["gloss"] : undefined,
     sizes: category === "wheels" ? ["20x9"] : category === "tires" ? ["265/60R20"] : category === "mwheels" ? ["17x3.5"] : undefined,
-    hex: category === "paint" || category === "calipers" || category === "underglow" || category === "decal" ? "#1A1A1A" : undefined,
+    hex:
+      category === "paint" || category === "decal"
+        ? "#1A1A1A"
+        : category === "calipers"
+          ? "#E10600"
+          : category === "underglow"
+            ? "#F5F5F2"
+            : undefined,
     inches: category === "stance" ? -1 : undefined,
     code: category === "wrap" ? "GENERIC" : undefined,
     films: category === "tint" ? ["ceramic"] : undefined,

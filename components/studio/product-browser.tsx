@@ -9,6 +9,7 @@ import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { Badge } from "@/components/ui/badge"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { cn } from "@/lib/utils"
 
 const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
@@ -213,12 +214,7 @@ export function ProductBrowser({
               )}
             >
               <div className="flex gap-3">
-                <span
-                  className="grid size-16 shrink-0 place-items-center rounded-xl border text-[10px] tracking-wide uppercase"
-                  style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
-                >
-                  {item.hex ? "" : <span className="rounded bg-black/80 px-1 text-white">{item.brand.slice(0, 3)}</span>}
-                </span>
+                <PartThumb item={item} className="size-16 shrink-0 rounded-xl border" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
                   <div className="truncate font-medium">{item.model}</div>
@@ -600,12 +596,9 @@ function PresetThumb({
       aria-pressed={selected}
       className={cn("w-[4.5rem] shrink-0 text-left", selected ? "opacity-100" : "opacity-80")}
     >
-      <span
-        className={cn(
-          "block aspect-square rounded-xl border-2",
-          selected ? "border-primary" : "border-transparent",
-        )}
-        style={{ background: item.hex || swatch(item.finishes?.[0] || item.model, item.hex) }}
+      <PartThumb
+        item={item}
+        className={cn("aspect-square rounded-xl border-2", selected ? "border-primary" : "border-transparent")}
       />
       <span className="mt-1 block truncate text-[11px]">{item.model}</span>
       {badge ? <span className="block truncate text-[10px] text-primary">{badge}</span> : null}
