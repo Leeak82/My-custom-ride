@@ -27,7 +27,7 @@ export function buildGeminiPayload(input: EditRequest) {
     generationConfig: {
       responseModalities: ["IMAGE"],
       imageConfig: {
-        imageSize: "1K",
+        imageSize: input.imageSize || "1K",
         aspectRatio: geminiAspectRatio(input.width, input.height),
       },
     },
@@ -35,6 +35,15 @@ export function buildGeminiPayload(input: EditRequest) {
 }
 
 export async function editWithGemini(input: EditRequest): Promise<EditResponse> {
+  try {
+    return await geminiEdit(input)
+  } catch (error) {
+    if (!input.imageSize || input.imageSize === "1K" || !/size|invalid|unsupported/i.test(String(error))) throw error
+    return geminiEdit({ ...input, imageSize: "1K" })
+  }
+}
+
+async function geminiEdit(input: EditRequest): Promise<EditResponse> {
   const key = readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY")
   if (!key) throw new Error("GEMINI_API_KEY is not set")
   const response = await fetch(geminiEndpoint(), {

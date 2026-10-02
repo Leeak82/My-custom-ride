@@ -20,7 +20,7 @@ export function shouldRetryOpenAIWithoutMask(error: unknown, hasMask: boolean) {
 export async function editWithOpenAI(input: EditRequest): Promise<EditResponse> {
   const key = readEnv("OPENAI_API_KEY")
   if (!key) throw new Error("OPENAI_API_KEY is not set")
-  const requested = readEnv("IMAGE_QUALITY")
+  const requested = input.quality || readEnv("IMAGE_QUALITY")
   const quality = ["low", "medium", "high", "xhigh", "max"].includes(requested) ? requested : "high"
   try {
     return await request(input, key, quality, true)
@@ -46,7 +46,7 @@ async function request(input: EditRequest, key: string, quality: string, withMas
   form.set("model", model)
   form.set("prompt", input.prompt)
   form.set("quality", legacy && !["low", "medium", "high"].includes(quality) ? "high" : quality)
-  form.set("size", legacy ? legacySize(input.width, input.height) : openaiEditSize(input.width, input.height))
+  form.set("size", legacy ? legacySize(input.width, input.height) : openaiEditSize(input.width, input.height, input.longEdge ?? 1536))
   form.set("output_format", "jpeg")
   if (legacy) form.set("input_fidelity", "high")
   form.append("image[]", new Blob([copyBytes(input.image)], { type: "image/jpeg" }), "car.jpg")

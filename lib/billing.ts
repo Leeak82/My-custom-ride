@@ -12,7 +12,7 @@ import {
 
 export type Charge =
   | {
-      source: "intro" | "plan" | "bonus" | "topup" | "guest"
+      source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache"
       watermark: false
       variants: 1 | 2
       hd: boolean
@@ -33,7 +33,7 @@ export function freeRenderDailyCap() {
 
 const INTRO_FEATURES = {
   variants: 2 as const,
-  hd: true,
+  hd: false,
   priority: true,
   logo: true,
   commercial: true,
@@ -197,11 +197,12 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
 }
 
 export async function refundCharge(input: {
-  source: "intro" | "plan" | "bonus" | "topup" | "guest"
+  source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache"
   deviceId: string
   userId: string | null
   guestId?: string | null
 }) {
+  if (input.source === "cache") return
   if (input.source === "guest") {
     if (input.guestId) await releaseGuestHold(input.guestId)
     return

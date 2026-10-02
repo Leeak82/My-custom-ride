@@ -107,6 +107,24 @@ export function chatCostUsd(model: string, usage?: { prompt_tokens?: number; com
   return { usd, note: `${model} list price: ${input} input, ${output} output` }
 }
 
+/**
+ * Published gpt-image-2 output examples for a landscape frame.
+ * The live model stays gpt-image-2.5-sunburst, which bills image output at $30/M
+ * versus $15/M for gpt-image-2, so a sunburst invoice is about double these
+ * examples. The ratio is the quality and size change on the same model.
+ * An edit also pays for the prompt and the photo. A retry bills again.
+ */
+export function freeRenderCostComparison() {
+  const before = { quality: "high" as const, longEdge: 1536, outputExampleUsd: 0.165 }
+  const after = { quality: "medium" as const, longEdge: 1024, outputExampleUsd: 0.041 }
+  return {
+    model: "gpt-image-2.5-sunburst",
+    before,
+    after,
+    outputRatio: Number((before.outputExampleUsd / after.outputExampleUsd).toFixed(2)),
+  }
+}
+
 export function openaiSize(width: number, height: number) {
   const ratio = width / height
   if (ratio > 1.15) return "1536x1024"

@@ -14,7 +14,11 @@ export function guestIpDailyCap() {
 }
 
 export function guestDailyBudget() {
-  return positiveCap(process.env.GUEST_RENDER_DAILY_CAP, 100)
+  const named = process.env.GUEST_DAILY_RENDER_CAP
+  if (named !== undefined && named.trim() !== "") return positiveCap(named, 200)
+  const previous = process.env.GUEST_RENDER_DAILY_CAP
+  if (previous !== undefined && previous.trim() !== "") return positiveCap(previous, 200)
+  return 200
 }
 
 function positiveCap(raw: string | undefined, fallback: number) {

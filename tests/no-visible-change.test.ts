@@ -21,7 +21,7 @@ describe("unchanged renders", () => {
     await prisma.device.create({ data: { id: deviceId } })
     const user = await prisma.user.create({ data: { email: `still-${deviceId}@example.com` } })
     const image = await sharp({
-      create: { width: 640, height: 480, channels: 3, background: { r: 40, g: 40, b: 40 } },
+      create: { width: 640, height: 480, channels: 3, background: { r: 41, g: 42, b: 43 } },
     })
       .jpeg()
       .toBuffer()

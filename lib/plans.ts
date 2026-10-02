@@ -82,6 +82,28 @@ export const SHOP_PLAN = {
 
 export const HD_EDGE = 2560
 export const STANDARD_EDGE = 1600
+/** Long edge for a free or guest render. About 1024 covers a 390px phone at 2x. */
+export const PHONE_EDGE = 1024
+
+export type OutputTier = "phone" | "hd"
+
+/** Free and guest renders stay on the same model at phone size. Paid HD can ask for a larger frame. */
+export function renderOutput(hd: boolean) {
+  if (hd) {
+    return {
+      tier: "hd" as const,
+      quality: "high" as const,
+      longEdge: 1536,
+      geminiSize: "2K" as const,
+    }
+  }
+  return {
+    tier: "phone" as const,
+    quality: "medium" as const,
+    longEdge: PHONE_EDGE,
+    geminiSize: "1K" as const,
+  }
+}
 
 export function getPlan(id: string | null | undefined): Plan | null {
   if (id === "driver" || id === "pro" || id === "business") return PLANS[id]

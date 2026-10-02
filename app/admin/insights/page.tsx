@@ -50,6 +50,20 @@ function Dashboard({ report, posthog }: { report: InsightsReport; posthog: boole
         Last {report.windowDays} days. PostHog is {posthog ? "configured" : "not configured, so events stay on this server"}.
       </p>
       {empty ? <p>No opted-in events in this window yet.</p> : null}
+      <section className="rounded-2xl border bg-card p-4">
+        <h2 className="text-2xl">Today&apos;s spend</h2>
+        <p className="mt-3 font-heading text-4xl">${report.spend.spendUsd.toFixed(2)}</p>
+        <p className="mt-2 text-sm text-[var(--muted-ink)]">Alarm at ${report.spend.alarmUsd.toFixed(2)} for model spend since midnight UTC.</p>
+        {report.spend.alarmed ? (
+          <p className="mt-3 text-sm" role="alert">Daily spend alarm. Today&apos;s model spend reached the limit.</p>
+        ) : (
+          <p className="mt-3 text-sm">Under the daily spend alarm.</p>
+        )}
+        <p className="mt-3 text-sm">
+          Guest renders today: {report.spend.guestRenders} of {report.spend.guestBudget}.
+          {report.spend.guestAlarm ? " The guest budget is full." : ""}
+        </p>
+      </section>
       <section>
         <h2 className="text-2xl">Upload to quote</h2>
         <ol className="mt-4 grid gap-3">
