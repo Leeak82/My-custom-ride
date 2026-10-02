@@ -5,8 +5,9 @@ import { trackRequest } from "@/lib/analytics"
 import { prisma } from "@/lib/db"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { detectRequestSchema } from "@/lib/render-request"
+import { beginGuest, guestToolAccess, withGuest } from "@/lib/guest-render"
 import { fail, withDevice } from "@/lib/respond"
-import { JobError } from "@/lib/render-job"
+import { clientIp } from "@/lib/actor"
 import { detectPhoto, parseCachedDetection } from "@/lib/vision/detect"
 
 export const runtime = "nodejs"
@@ -16,41 +17,43 @@ export const maxDuration = 60
 
 export async function POST(request: Request) {
   const actor = await getActor()
+  const guest = actor.user ? null : await beginGuest(request)
+  const respond = (response: NextResponse) => withGuest(withDevice(response, actor.deviceId, actor.needsDeviceCookie), guest?.token ?? null)
   try {
-    if (!actor.user) throw new JobError(401, "auth_required", "Sign in to check this photo.")
+    if (!actor.user && guest) {
+      const access = await guestToolAccess({
+        guestId: guest.guestId,
+        deviceId: actor.deviceId,
+        ip: clientIp(request),
+        userAgent: request.headers.get("user-agent") || "",
+      })
+      if (!access.ok) {
+        return respond(NextResponse.json({ error: { code: access.code, message: access.message } }, { status: access.status }))
+      }
+    }
     if (await hitRateLimit(`detect:${actor.deviceId}`, 30, 10 * 60)) {
-      return withDevice(
+      return respond(
         NextResponse.json({ error: { code: "rate_limited", message: "Too many photo checks. Try again in a few minutes." } }, { status: 429 }),
-        actor.deviceId,
-        actor.needsDeviceCookie,
       )
     }
     const parsed = detectRequestSchema.safeParse(await request.json())
     if (!parsed.success) {
-      return withDevice(
-        NextResponse.json({ error: { code: "bad_request", message: "Upload a photo first." } }, { status: 400 }),
-        actor.deviceId,
-        actor.needsDeviceCookie,
-      )
+      return respond(NextResponse.json({ error: { code: "bad_request", message: "Upload a photo first." } }, { status: 400 }))
     }
     const body = parsed.data
     const upload = await prisma.upload.findFirst({ where: { id: body.uploadId, deviceId: actor.deviceId } })
     if (!upload) {
-      return withDevice(
-        NextResponse.json({ error: { code: "missing_upload", message: "Upload that photo again." } }, { status: 404 }),
-        actor.deviceId,
-        actor.needsDeviceCookie,
-      )
+      return respond(NextResponse.json({ error: { code: "missing_upload", message: "Upload that photo again." } }, { status: 404 }))
     }
     const cached = parseCachedDetection(upload.detectionJson)
     if (cached) {
-      return withDevice(NextResponse.json({ detection: cached, cached: true }), actor.deviceId, actor.needsDeviceCookie)
+      return respond(NextResponse.json({ detection: cached, cached: true }))
     }
     const detection = await detectPhoto(fs.readFileSync(upload.path))
     await prisma.upload.update({ where: { id: upload.id }, data: { detectionJson: JSON.stringify(detection) } })
     await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
-    return withDevice(NextResponse.json({ detection, cached: false }), actor.deviceId, actor.needsDeviceCookie)
+    return respond(NextResponse.json({ detection, cached: false }))
   } catch (error) {
-    return withDevice(await fail(error, actor.deviceId, actor.user?.id ?? null), actor.deviceId, actor.needsDeviceCookie)
+    return respond(await fail(error, actor.deviceId, actor.user?.id ?? null))
   }
 }

@@ -28,6 +28,7 @@ import { PickRide } from "@/components/studio/pick-ride"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
+import { GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
@@ -48,6 +49,7 @@ import {
 } from "@/lib/studio-flow"
 
 const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border border-white/10 bg-[#0c0d0f]! text-foreground shadow-2xl"
+const GUEST_RESULT_KEY = "mcr-guest-render"
 
 type UploadState = {
   id: string
@@ -87,7 +89,7 @@ export function StudioApp({
   const [credits, setCredits] = useState<CreditSnapshot | null>(null)
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
-  const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
+  const [paywall, setPaywall] = useState<null | "auth" | "pay" | "save">(null)
   const [signedIn, setSignedIn] = useState(false)
   const [sessionReady, setSessionReady] = useState(false)
   const [authMethods, setAuthMethods] = useState({ email: false, google: false })
@@ -236,7 +238,7 @@ export function StudioApp({
   useEffect(() => {
     void fetch("/api/session")
       .then((response) => response.json())
-      .then((body) => {
+      .then(async (body) => {
         const signed = Boolean(body.user?.email)
         signedInRef.current = signed
         setSignedIn(signed)
@@ -246,6 +248,16 @@ export function StudioApp({
         })
         setCredits(body.credits)
         setSessionReady(true)
+        if (!signed) return
+        const savedId = window.sessionStorage.getItem(GUEST_RESULT_KEY)
+        if (!savedId) return
+        const listed = await fetch(`/api/renders?ids=${encodeURIComponent(savedId)}`).then((response) => response.json()).catch(() => null)
+        const render = listed?.renders?.find((item: RenderDTO) => item.id === savedId) ?? listed?.renders?.[0]
+        if (!render) return
+        window.sessionStorage.removeItem(GUEST_RESULT_KEY)
+        setActive(render)
+        setVariants(Array.isArray(listed.renders) ? listed.renders : [render])
+        setStep(4)
       })
       .catch(() => {
         setSessionReady(true)
@@ -519,8 +531,9 @@ export function StudioApp({
     setBusy(null)
     setRenderStartedAt(null)
     if (code === "auth_required") setPaywall("auth")
+    if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -559,6 +572,12 @@ export function StudioApp({
     const next = [...done, primaryRender]
     setActive(primaryRender)
     setStack(next)
+    if (!signedInRef.current && typeof window !== "undefined") {
+      window.sessionStorage.setItem(GUEST_RESULT_KEY, primaryRender.id)
+      window.setTimeout(() => {
+        if (!signedInRef.current) setPaywall("save")
+      }, 800)
+    }
     return primaryRender.id
   }
 
@@ -614,6 +633,7 @@ export function StudioApp({
         if (!result.render) throw Object.assign(new Error(UNFINISHED_RENDER), { code: "render_timeout" })
         parent = showRenderResult({ render: result.render, variants: result.variants, credits: result.credits }, done)
         done.push(result.render)
+        if (!signedInRef.current) break
       } catch (error) {
         const coded = error as Error & { code?: string }
         applyRenderFailure(coded.code, coded.message)
@@ -774,6 +794,7 @@ export function StudioApp({
 
         {step === 1 ? (
           <div className="mt-3 grid gap-3">
+            {signedIn ? null : <p className="text-sm">{GUEST_OFFER}</p>}
             <p className="text-sm text-muted-foreground">A photo of your own vehicle gives the most realistic result.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">
@@ -962,7 +983,7 @@ export function StudioApp({
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
           ) : null}
           <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null} onClick={onPrimary}>
-            {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : primary.label}
+            {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : step === 4 && !signedIn && !active ? GUEST_OFFER : primary.label}
           </Button>
         </div>
         {primary.reason ? <p className="mx-auto mt-2 max-w-3xl text-sm text-muted-foreground" role="status">{primary.reason}</p> : null}
@@ -1036,8 +1057,9 @@ export function StudioApp({
       </Sheet>
 
       <RenderSignIn
-        open={paywall === "auth"}
-        onOpenChange={(open) => setPaywall(open ? "auth" : null)}
+        open={paywall === "auth" || paywall === "save"}
+        purpose={paywall === "save" ? "save" : "start"}
+        onOpenChange={(open) => setPaywall(open ? (paywall === "save" ? "save" : "auth") : null)}
         email={authMethods.email}
         google={authMethods.google}
       />

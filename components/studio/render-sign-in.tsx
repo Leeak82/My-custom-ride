@@ -5,18 +5,22 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { GUEST_SIGN_IN } from "@/lib/guest-copy"
 import { googleSignInHref } from "@/lib/return-path"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 export function RenderSignIn({
   open,
   onOpenChange,
   email,
   google,
+  purpose = "start",
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   email: boolean
   google: boolean
+  purpose?: "start" | "save"
 }) {
   const [address, setAddress] = useState("")
   const [sent, setSent] = useState(false)
@@ -39,6 +43,28 @@ export function RenderSignIn({
     setDevLink(body.devLink || "")
     setSent(true)
     setNote("Check your email for the sign-in link. It expires in 20 minutes.")
+  }
+
+  if (purpose === "save") {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" className="dark h-auto max-h-[70dvh] gap-0 border border-white/10 bg-[#0c0d0f]! pb-6 text-foreground">
+          <SheetHeader>
+            <SheetTitle className="text-left font-heading text-2xl leading-tight">{GUEST_SIGN_IN}</SheetTitle>
+            <SheetDescription className="text-left">This look stays on screen. Google saves it to My Garage.</SheetDescription>
+          </SheetHeader>
+          <div className="px-4">
+            {google ? (
+              <a href={googleSignInHref("/studio")} className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-primary-foreground">
+                Sign in with Google
+              </a>
+            ) : (
+              <p className="text-sm">Google sign-in is not available right now.</p>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    )
   }
 
   return (

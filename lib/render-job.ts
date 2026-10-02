@@ -14,7 +14,7 @@ import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
 import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
-import { chargeForRender, creditSnapshot, refundCharge } from "@/lib/billing"
+import { chargeForRender, creditSnapshot, guestRenderCharge, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
 import { equalsFold } from "@/lib/database-url"
@@ -27,6 +27,7 @@ import { HD_EDGE } from "@/lib/plans"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
+import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds } from "@/lib/guest-render"
 
 export class JobError extends Error {
   constructor(
@@ -107,6 +108,8 @@ type RenderInput = {
   shopSlug?: string | null
   photoKind?: PhotoKind
   ip: string
+  userAgent?: string
+  guestId?: string | null
   clientRequestId?: string | null
 }
 
@@ -135,7 +138,7 @@ export async function createRender(input: RenderInput) {
   try {
     return await executePrepared(prepared)
   } catch (error) {
-    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId })
+    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
     if (error instanceof JobError) throw error
     if (error instanceof NoVisibleChangeError) {
       throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
@@ -158,6 +161,7 @@ export async function enqueueRender(input: RenderInput) {
         clientRequestId: input.clientRequestId || null,
         deviceId: input.deviceId,
         userId: input.userId,
+        guestId: input.guestId || null,
         status: "running",
         stage: "uploading",
         uploadId: input.uploadId,
@@ -241,6 +245,7 @@ export async function expireStaleRenderJobs(now = Date.now(), options?: { allRun
 
 export async function recoverInterruptedRenders() {
   const expired = await expireStaleRenderJobs(Date.now(), { allRunning: true })
+  await releaseStaleGuestHolds()
   const refunded = await refundStrandedRenderCredits()
   return { expired, refunded: refunded.length }
 }
@@ -261,13 +266,14 @@ async function failRenderJob(id: string, failure: { code: string; message: strin
     where: { id, status: "running" },
     data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message },
   })
-  if (claimed.count !== 1 || row.refunded || !row.userId || !isChargeSource(row.chargeSource)) return
-  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId })
+  if (claimed.count !== 1 || row.refunded || !isChargeSource(row.chargeSource)) return
+  if (row.chargeSource !== "guest" && !row.userId) return
+  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId })
   await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
 }
 
 function isChargeSource(source: string | null): source is PaidCharge["source"] {
-  return source === "intro" || source === "plan" || source === "bonus" || source === "topup"
+  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest"
 }
 
 function publicJob(row: {
@@ -397,14 +403,6 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   if (!choice.ready) {
     throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
   }
-  if (!input.userId) {
-    throw new JobError(
-      401,
-      "auth_required",
-      "Sign in to render. The first five renders include every feature, and the saved file is not watermarked.",
-    )
-  }
-
   const options = normalizeOptions(product, input.options)
   if (product.category === "fleet") {
     const snap = await creditSnapshot(input.deviceId, input.userId)
@@ -417,11 +415,23 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     }
   }
 
-  const charge = await chargeForRender({
-    deviceId: input.deviceId,
-    userId: input.userId,
-    demo: choice.demo,
-  })
+  const charge = input.userId
+    ? await chargeForRender({
+        deviceId: input.deviceId,
+        userId: input.userId,
+        demo: choice.demo,
+      })
+    : input.guestId
+      ? await holdGuestRender({
+          guestId: input.guestId,
+          deviceId: input.deviceId,
+          ip: input.ip,
+          userAgent: input.userAgent || "",
+        }).then((held) => {
+          if (!held.ok) throw new JobError(held.status, held.code, held.message)
+          return guestRenderCharge()
+        })
+      : ({ source: "none", code: "auth_required" } as const)
   if (charge.source === "none") {
     const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null
     const capped = Boolean(snap && snap.introRemaining > 0)
@@ -437,7 +447,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   }
   const entitled = charge
   if (product.category === "fleet" && !entitled.logo) {
-    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
     throw new JobError(
       403,
       "plan_required",
@@ -448,14 +458,14 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   let logo: { png: Buffer; placement: string; lines: string[] } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
       throw new JobError(400, "missing_logo", "Upload a PNG or SVG logo first.")
     }
     const asset = await prisma.logoAsset.findFirst({
       where: { id: options.logoId, deviceId: input.deviceId },
     })
     if (!asset || !fs.existsSync(asset.path)) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
       throw new JobError(404, "missing_logo", "Upload the logo again.")
     }
     logo = {
@@ -569,6 +579,9 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     }
     return settled.rows
   })
+  if (entitled.source === "guest" && input.guestId && saved[0]) {
+    await finishGuestRender(input.guestId, saved[0].id)
+  }
   if (input.userId) {
     try {
       await settleUserReferral(input.userId, input.deviceId)

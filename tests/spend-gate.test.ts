@@ -11,6 +11,13 @@ vi.mock("@/lib/actor", () => ({
   clientIp: () => "127.0.0.1",
 }))
 
+vi.mock("@/lib/assistant/run", () => ({
+  runAssistant: async function* () {
+    yield { type: "meta", source: "local", model: null }
+    yield { type: "text", delta: "guest assistant" }
+  },
+}))
+
 describe("return path", () => {
   it("only sends a signed-in rider back to the studio, garage, or pricing", () => {
     expect(safeNextPath("/studio")).toBe("/studio")
@@ -47,7 +54,7 @@ describe("studio draft", () => {
 })
 
 describe("signed-out spend", () => {
-  it("returns 401 from render, photo check, and the assistant", async () => {
+  it("lets a guest check a photo and ask the assistant, and still requires a real render body", async () => {
     const { POST: render } = await import("@/app/api/render/route")
     const { POST: detect } = await import("@/app/api/detect/route")
     const { POST: assistant } = await import("@/app/api/assistant/route")
@@ -66,11 +73,13 @@ describe("signed-out spend", () => {
         body: JSON.stringify({ messages: [{ role: "user", content: "black wheels" }] }),
       }),
     )
-    expect(renderResponse.status).toBe(401)
-    expect(detectResponse.status).toBe(401)
-    expect(assistantResponse.status).toBe(401)
-    expect((await renderResponse.json()).error.code).toBe("auth_required")
-    expect((await detectResponse.json()).error.code).toBe("auth_required")
-    expect((await assistantResponse.json()).error.code).toBe("auth_required")
+    expect(renderResponse.status).toBe(400)
+    expect((await renderResponse.json()).error.code).toBe("bad_request")
+    expect(detectResponse.status).toBe(404)
+    expect((await detectResponse.json()).error.code).toBe("missing_upload")
+    expect(detectResponse.headers.get("set-cookie") || "").toContain("sf_guest")
+    expect(assistantResponse.status).toBe(200)
+    expect(assistantResponse.headers.get("content-type")).toContain("text/event-stream")
+    expect(await assistantResponse.text()).toContain("guest assistant")
   })
 })

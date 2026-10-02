@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getActor, clientIp } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { getProduct, type RenderOptions } from "@/lib/catalog"
+import { beginGuest, withGuest } from "@/lib/guest-render"
 import { enqueueRender, JobError } from "@/lib/render-job"
 import { renderRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
@@ -13,28 +14,18 @@ export const maxDuration = 300
 
 export async function POST(request: Request) {
   const actor = await getActor()
-  if (!actor.user) {
-    return withDevice(
-      NextResponse.json(
-        { error: { code: "auth_required", message: "Sign in to get your 5 free renders." } },
-        { status: 401 },
-      ),
-      actor.deviceId,
-      actor.needsDeviceCookie,
-    )
-  }
+  const guest = actor.user ? null : await beginGuest(request)
+  const respond = (response: NextResponse) => withGuest(withDevice(response, actor.deviceId, actor.needsDeviceCookie), guest?.token ?? null)
   let category = "unknown"
   let part = "unknown"
   try {
     const parsed = renderRequestSchema.safeParse(await request.json())
     if (!parsed.success) {
-      return withDevice(
+      return respond(
         NextResponse.json(
           { error: { code: "bad_request", message: "Pick a photo and a part." } },
           { status: 400 },
         ),
-        actor.deviceId,
-        actor.needsDeviceCookie,
       )
     }
     const body = parsed.data
@@ -44,7 +35,9 @@ export async function POST(request: Request) {
     await trackRequest(request, "render_started", { category, part }, actor.deviceId)
     const job = await enqueueRender({
       deviceId: actor.deviceId,
-      userId: actor.user.id,
+      userId: actor.user?.id ?? null,
+      guestId: actor.user ? null : guest?.guestId,
+      userAgent: request.headers.get("user-agent") || "",
       uploadId: body.uploadId,
       productId: body.productId,
       options: body.options as RenderOptions | undefined,
@@ -56,10 +49,10 @@ export async function POST(request: Request) {
       ip: clientIp(request),
       clientRequestId: body.clientRequestId,
     })
-    return withDevice(NextResponse.json({ job }), actor.deviceId, actor.needsDeviceCookie)
+    return respond(NextResponse.json({ job }))
   } catch (error) {
     const reason = error instanceof JobError ? error.code : "render_failed"
     await trackRequest(request, "render_failed", { category, part, reason }, actor.deviceId)
-    return withDevice(await fail(error, actor.deviceId, actor.user.id), actor.deviceId, actor.needsDeviceCookie)
+    return respond(await fail(error, actor.deviceId, actor.user?.id ?? null))
   }
 }

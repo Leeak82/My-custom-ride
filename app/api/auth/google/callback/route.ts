@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db"
 import { syncConsentToUser, trackRequest } from "@/lib/analytics"
 import { attributeSignup, readDeviceCookie } from "@/lib/referrals"
 import { safeNextPath } from "@/lib/return-path"
+import { attachGuestRender } from "@/lib/guest-render"
 import { signUser } from "@/lib/session"
 
 export const runtime = "nodejs"
@@ -59,6 +60,7 @@ export async function GET(request: Request) {
   })
   await syncConsentToUser(request.headers.get("cookie"), user.id, deviceId)
   if (!existing && deviceId) await trackRequest(request, "sign_up", { method: "google" }, deviceId)
+  await attachGuestRender(user.id, request.headers.get("cookie"))
   const jwt = await signUser({ uid: user.id, email: user.email })
   const nextCookie = cookie.match(/(?:^|; )sf_auth_next=([^;]*)/)?.[1] || ""
   let decodedNext = ""
