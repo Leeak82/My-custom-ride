@@ -4,7 +4,6 @@ import { useMemo, useState } from "react"
 import {
   CARGO_BAYS,
   CARGO_ESTIMATE_NOTE,
-  audioBox,
   audioFit,
   boxesForChoice,
   cargoBaysForBody,
@@ -12,9 +11,9 @@ import {
   type EnclosureType,
   type SubInches,
 } from "@/lib/audio/fitment"
-import { getProduct, productTitle, type Product, type VehicleQuery } from "@/lib/catalog"
+import { getProduct, type Product, type VehicleQuery } from "@/lib/catalog"
 import { bodyStyleFor } from "@/lib/vehicles/samples"
-import { cn } from "@/lib/utils"
+import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 
 const SIZES: SubInches[] = [8, 10, 12, 15]
 const ENCLOSURES: { id: EnclosureType; label: string }[] = [
@@ -61,15 +60,14 @@ export function AudioFitPanel({
   )
   const recommended = rows.filter((row) => row.fit.status === "fits" || row.fit.status === "listed")
   const missed = rows.filter((row) => row.fit.status === "wont")
-  const selected = product ? audioBox(product.id) : null
-  const selectedFit = selected ? audioFit(selected, bays) : null
   const enclosureLabel = ENCLOSURES.find((item) => item.id === enclosure)?.label.toLowerCase() ?? enclosure
 
   return (
     <div className="grid shrink-0 gap-3 rounded-2xl border p-3">
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <p className="font-medium">Sub and enclosure</p>
-        <p className="text-xs text-muted-foreground">{CARGO_ESTIMATE_NOTE}</p>
+        <span className="rounded-full border border-border px-2.5 py-1 text-xs">Cargo: estimate</span>
+        <InfoTip label="Cargo estimate" text={CARGO_ESTIMATE_NOTE} />
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
@@ -118,66 +116,52 @@ export function AudioFitPanel({
           ))}
         </select>
       </label>
-      <p className="text-xs text-muted-foreground">
-        {bayChoice === "auto"
-          ? style === "sedan" || style === "hatch" || style === "wagon" || style === "suv" || style === "van" || style === "truck"
-            ? `Using the ${style} estimate from the model name.`
-            : "We don't have a cargo size for this body. Pick a trunk or cab opening above."
-          : "You picked this opening. The numbers below are still estimates."}
-      </p>
-      {bays.map((bay) => (
-        <p key={bay.id} className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{bay.label}.</span> {bay.widthIn} in wide, {bay.depthIn} in deep,{" "}
-          {bay.heightIn} in high. Estimate.
-        </p>
-      ))}
-      {selected && selectedFit ? (
-        <p className={`text-sm ${selectedFit.status === "wont" ? "text-destructive" : "text-primary"}`}>{selectedFit.note}</p>
-      ) : null}
+      <div className="flex flex-wrap gap-1">
+        <span className="rounded-full border border-border px-2.5 py-1 text-xs">
+          {bayChoice === "auto" ? "Body estimate" : "Chosen opening"}
+        </span>
+        {bays.map((bay) => (
+          <span key={bay.id} className="rounded-full border border-border px-2.5 py-1 text-xs">
+            {bay.label} {bay.widthIn}×{bay.depthIn}×{bay.heightIn}
+          </span>
+        ))}
+      </div>
       <div className="grid gap-2">
         <p className="text-sm font-medium">Boxes that fit</p>
         {bays.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Pick a cargo opening to compare published boxes. Nothing is marked as a fit until then.
-          </p>
+          <p className="text-sm text-muted-foreground">Pick an opening.</p>
         ) : recommended.length ? (
           recommended.map(({ box, item, fit }) => (
-            <div
-              key={box.productId}
-              className={cn("rounded-xl border p-3", product?.id === item.id ? "border-primary" : "border-border")}
-            >
-              <button type="button" className="block w-full text-left" onClick={() => onProduct(item)}>
-                <span className="block font-medium">{productTitle(item)}</span>
-                <span className="mt-1 block text-xs text-muted-foreground">{fit.note}</span>
-                {box.outer ? (
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    Published box: {box.outer.widthLabel} wide, {box.outer.heightLabel} high, {box.outer.depthLabel} deep.
-                  </span>
-                ) : (
-                  <span className="mt-1 block text-xs text-muted-foreground">Outer size is not published on the product page.</span>
-                )}
-              </button>
-              {item.priceNote ? <p className="mt-1 text-xs text-muted-foreground">{item.priceNote}</p> : null}
+            <div key={box.productId} className="grid gap-1">
+              <PartOptionRow
+                item={item}
+                selected={product?.id === item.id}
+                extras={[fit.status === "listed" ? "Listed" : "Fits", box.outer ? `${Math.round(box.outer.widthIn)} in wide` : "Size unpublished"]}
+                infoExtra={[fit.note, box.outer ? `${box.outer.widthLabel} wide, ${box.outer.heightLabel} high, ${box.outer.depthLabel} deep.` : "Outer size is not published."].join(" ")}
+                onSelect={() => onProduct(item)}
+              />
               {item.sourceUrl ? (
-                <a className="mt-2 inline-block text-sm underline" href={item.sourceUrl} target="_blank" rel="noreferrer">
+                <a className="inline-flex min-h-11 items-center text-sm underline" href={item.sourceUrl} target="_blank" rel="noreferrer">
                   {item.brand} page
                 </a>
               ) : null}
             </div>
           ))
         ) : (
-          <p className="text-sm text-muted-foreground">
-            No {inches} inch {enclosureLabel} box in the catalog fits this opening.
-          </p>
+          <p className="text-sm text-muted-foreground">No {inches} in {enclosureLabel} box fits.</p>
         )}
       </div>
       {bays.length > 0 && missed.length > 0 ? (
-        <div className="grid gap-1">
-          <p className="text-sm font-medium">Same size, does not fit this estimate</p>
+        <div className="grid gap-2">
+          <p className="text-sm font-medium">Won&apos;t fit</p>
           {missed.map((row) => (
-            <p key={row.box.productId} className="text-xs text-muted-foreground">
-              {productTitle(row.item)}. {row.fit.note}
-            </p>
+            <PartOptionRow
+              key={row.box.productId}
+              item={row.item}
+              extras={["Won't fit"]}
+              infoExtra={row.fit.note}
+              onSelect={() => onProduct(row.item)}
+            />
           ))}
         </div>
       ) : null}

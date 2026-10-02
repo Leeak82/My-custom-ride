@@ -5,13 +5,14 @@ import { illustrationSpec, licensedImageUrl, type IllustrationSpec, type SpokeSt
 import type { Product } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
-export function PartThumb({ item, className }: { item: Product; className?: string }) {
+export function PartThumb({ item, className, label }: { item: Product; className?: string; label?: string }) {
+  const name = label || `${item.brand} ${item.model}`
   const shopPhoto = item.shopOwned && item.imageUrl?.startsWith("/api/shops/inventory/") ? item.imageUrl : null
   const photo = shopPhoto || licensedImageUrl(item)
   if (photo) {
     return (
       <span className={cn("relative block overflow-hidden bg-[#0c0d0f]", className)}>
-        <img src={photo} alt="" className={cn("size-full", shopPhoto ? "object-cover" : "object-contain")} />
+        <img src={photo} alt={`${name} photo`} className={cn("size-full", shopPhoto ? "object-cover" : "object-contain")} />
         {shopPhoto ? (
           <span className="pointer-events-none absolute inset-x-0 bottom-0.5 truncate px-0.5 text-center text-[7px] font-medium tracking-wide text-white/80">
             Shop photo
@@ -26,21 +27,22 @@ export function PartThumb({ item, className }: { item: Product; className?: stri
   }
   return (
     <span className={cn("relative block overflow-hidden bg-[#0c0d0f]", className)}>
-      <PartIllustration product={item} />
+      <PartIllustration product={item} label={name} />
     </span>
   )
 }
 
-export function PartIllustration({ product }: { product: Product }) {
+export function PartIllustration({ product, label }: { product: Product; label?: string }) {
   const spec = illustrationSpec(product)
   const uid = useId().replace(/:/g, "")
+  const name = label || `${product.brand} ${product.model}`
   return (
-    <span className="relative block size-full" aria-hidden>
-      <svg viewBox="0 0 64 64" className="size-full">
+    <span className="relative block size-full" role="img" aria-label={`${name} illustration`}>
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden>
         <StudioBackdrop uid={uid} />
         <Art spec={spec} uid={uid} />
       </svg>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[7px] font-medium tracking-wide text-white/80">
+      <span className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[7px] font-medium tracking-wide text-white/80" aria-hidden>
         Illustration
       </span>
     </span>
@@ -226,30 +228,41 @@ function Chip({ color, finish, uid }: { color: string; finish: "gloss" | "matte"
 }
 
 function Tint({ vlt }: { vlt: number }) {
-  const shade = Math.min(0.92, Math.max(0.12, 1 - vlt / 100))
+  const shade = Math.min(0.92, Math.max(0.08, 1 - vlt / 100))
+  const ink = vlt >= 50 ? "#102033" : "#f4f7fb"
   return (
     <>
-      <path d="M16 16 H48 L44 40 H20 Z" fill="#9ec9e6" opacity="0.35" />
-      <path d="M16 16 H48 L44 40 H20 Z" fill="#071018" opacity={shade} />
-      <path d="M16 16 H48 L44 40 H20 Z" fill="none" stroke="#d5dde6" strokeWidth="1.2" />
-      <path d="M32 16 V40" stroke="#d5dde6" strokeWidth="0.6" opacity="0.7" />
+      <path d="M14 14 H50 L46 44 H18 Z" fill="#9ec9e6" />
+      <path d="M14 14 H50 L46 44 H18 Z" fill="#071018" opacity={shade} />
+      <path d="M14 14 H50 L46 44 H18 Z" fill="none" stroke="#d5dde6" strokeWidth="1.4" />
+      <path d="M32 14 V44" stroke="#d5dde6" strokeWidth="0.7" opacity="0.8" />
+      <text x="32" y="32" textAnchor="middle" fontSize="9" fontWeight="700" fill={ink}>
+        {vlt}%
+      </text>
     </>
   )
 }
 
 function Stance({ inches }: { inches: number }) {
-  const shift = Math.max(-7, Math.min(7, -inches * 2))
-  const y = 24 + shift
+  const shift = Math.max(-12, Math.min(12, -inches * 3.4))
+  const y = 22 + shift
+  const label = inches < 0 ? `${Math.abs(inches)}″ drop` : inches > 0 ? `${Math.abs(inches)}″ lift` : "Stock"
   return (
     <>
-      <line x1="10" y1="46" x2="54" y2="46" stroke="#3a3e46" strokeWidth="1" />
+      <line x1="8" y1="50" x2="56" y2="50" stroke="#3a3e46" strokeWidth="1.2" />
+      <path d={`M12 ${y + 10} H22 L27 ${y + 4} H40 L46 ${y + 10} H52 V${y + 16} H12 Z`} fill="#d7dbe2" />
+      <circle cx="22" cy={y + 16} r="3.4" fill="#111" stroke="#c5c7cb" />
+      <circle cx="44" cy={y + 16} r="3.4" fill="#111" stroke="#c5c7cb" />
       <path
-        d={`M14 ${y + 8} H22 L26 ${y + 4} H40 L46 ${y + 8} H50 V${y + 12} H14 Z`}
-        fill="#d7dbe2"
+        d={inches < 0 ? "M32 8 V16 M28 13 L32 17 L36 13" : inches > 0 ? "M32 17 V8 M28 12 L32 8 L36 12" : "M26 12 H38"}
+        stroke="#C6FF00"
+        strokeWidth="1.6"
+        fill="none"
+        strokeLinecap="round"
       />
-      <circle cx="22" cy={y + 12} r="3.2" fill="#111" stroke="#888" />
-      <circle cx="44" cy={y + 12} r="3.2" fill="#111" stroke="#888" />
-      <path d={inches < 0 ? "M32 14 V20 M29 17 L32 20 L35 17" : inches > 0 ? "M32 20 V14 M29 17 L32 14 L35 17" : "M28 16 H36"} stroke="#C6FF00" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+      <text x="32" y="58" textAnchor="middle" fontSize="6" fill="#C6FF00">
+        {label}
+      </text>
     </>
   )
 }
@@ -305,21 +318,44 @@ function Underglow({ color, uid }: { color: string; uid: string }) {
 function Seat({ color, stitch }: { color: string; stitch: boolean }) {
   return (
     <>
-      <path d="M20 16 H34 Q40 16 40 24 V42 H18 V24 Q18 16 20 16 Z" fill={color} stroke="#ffffff33" />
-      <path d="M18 28 H40" stroke="#000" strokeWidth="3" opacity="0.25" />
-      {stitch ? <path d="M24 20 V38 M30 20 V38" stroke="#E10600" strokeWidth="0.7" /> : null}
+      <path d="M24 7 H40 Q45 7 45 12 V16 H19 V12 Q19 7 24 7 Z" fill={color} stroke="#ffffff55" strokeWidth="0.6" />
+      <path d="M15 18 H49 Q52 18 52 24 V36 Q52 44 42 46 H22 Q12 44 12 36 V24 Q12 18 15 18 Z" fill={color} stroke="#ffffff44" strokeWidth="0.6" />
+      <path d="M14 40 H50 Q53 48 44 51 H20 Q11 48 14 40 Z" fill={color} />
+      <path d="M15 22 H22 V40 H15 Z" fill="#000" opacity="0.28" />
+      <path d="M42 22 H49 V40 H42 Z" fill="#000" opacity="0.28" />
+      {stitch ? (
+        <g stroke="#E10600" strokeWidth="1.25" fill="none" strokeLinecap="round">
+          <path d="M26 18 V47" />
+          <path d="M32 16 V49" />
+          <path d="M38 18 V47" />
+          <path d="M20 43 H44" />
+        </g>
+      ) : (
+        <path d="M22 30 H42" stroke="#000" strokeWidth="2.2" opacity="0.22" />
+      )}
     </>
   )
 }
 
 function Steering({ color, style }: { color: string; style: "three" | "wood" | "flat" }) {
-  const rim = style === "wood" ? "#8A5A32" : color
+  const wood = style === "wood"
+  const rim = wood ? "#8A5A32" : color
+  const spoke = wood ? "#e4e7ee" : "#d5d8de"
   return (
     <>
-      <circle cx="32" cy="28" r="14" fill="none" stroke={rim} strokeWidth="3.4" />
-      {style === "flat" ? <path d="M20 36 H44" stroke="#0c0d0f" strokeWidth="4" /> : null}
-      <path d="M32 18 V28 H22 M32 28 H42" stroke="#c5c7cb" strokeWidth="1.6" fill="none" />
-      <circle cx="32" cy="28" r="2.2" fill="#eee" />
+      {style === "flat" ? (
+        <path d="M17.6 36.2 A16 16 0 1 1 46.4 36.2 Z" fill="#14161a" stroke={rim} strokeWidth="4.6" strokeLinejoin="round" />
+      ) : (
+        <circle cx="32" cy="28" r="16" fill="#14161a" stroke={rim} strokeWidth="4.6" />
+      )}
+      {wood ? <circle cx="32" cy="28" r="16" fill="none" stroke="#e7c89a" strokeWidth="1.3" strokeDasharray="1.6 2.4" /> : null}
+      <g stroke={spoke} strokeWidth={wood ? 1.7 : 2.8} strokeLinecap="round">
+        <line x1="32" y1="28" x2="32" y2="15" />
+        <line x1="32" y1="28" x2="20.5" y2="35" />
+        <line x1="32" y1="28" x2="43.5" y2="35" />
+      </g>
+      <circle cx="32" cy="28" r="3.4" fill={wood ? "#f4f1ea" : "#f2f2f2"} stroke="#222" strokeWidth="0.4" />
+      {style === "three" ? <circle cx="32" cy="27.2" r="1.15" fill="#8d939c" /> : null}
     </>
   )
 }

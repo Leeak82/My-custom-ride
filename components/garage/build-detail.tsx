@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import { PartThumb } from "@/components/studio/part-illustration"
+import { InfoTip } from "@/components/studio/part-card"
+import { getProduct } from "@/lib/catalog"
+import { shortPrice } from "@/lib/part-copy"
 import { useRouter } from "next/navigation"
 import { BuildActions } from "@/components/garage/build-actions"
 import { BuildPreview, useBuildVersion } from "@/components/garage/build-preview"
@@ -65,15 +69,26 @@ function BuildDetailView({
     <div className="grid gap-4">
       <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Back to My Garage</Link>
       <h1 className="text-4xl">{build.title}</h1>
-      <p className="text-[var(--muted-ink)]">{build.estimateLabel}. Catalog ranges, before tax and install.</p>
+      <div className="flex items-center gap-2">
+        <span className="text-[var(--muted-ink)]">{build.estimateLabel}</span>
+        <InfoTip label="Estimate" text="Catalog ranges, before tax and install." />
+      </div>
       <BuildPreview build={build} index={index} onIndex={setIndex} />
       <ul className="grid gap-2">
-        {build.parts.map((part) => (
-          <li key={part.renderId} className="rounded-2xl border border-[var(--line)] px-4 py-3">
-            <p>{part.label}</p>
-            <p className="text-sm text-[var(--muted-ink)]">{part.priceNote || "No catalog price"}</p>
-          </li>
-        ))}
+        {build.parts.map((part) => {
+          const product = getProduct(part.productId)
+          const price = product ? shortPrice(product) : null
+          return (
+            <li key={part.renderId} className="flex items-center gap-3 rounded-2xl border border-[var(--line)] px-3 py-2">
+              {product ? <PartThumb item={product} label={part.label} className="size-14 shrink-0 rounded-xl border" /> : null}
+              <div className="min-w-0 flex-1">
+                <p className="truncate">{part.label}</p>
+                <span className="mt-1 inline-flex rounded-full border border-[var(--line)] px-2 py-0.5 text-[11px]">{price || "Price on request"}</span>
+              </div>
+              {part.priceNote && part.priceNote !== price ? <InfoTip label={part.label} text={part.priceNote} /> : null}
+            </li>
+          )
+        })}
       </ul>
       <BuildActions build={build} versionId={selected.id} downloadUrl={selected.downloadUrl} onChanged={onChanged} />
     </div>

@@ -15,9 +15,7 @@ export default async function ShopInventoryPage() {
       <SiteHeader />
       <main id="content" className="mx-auto min-w-0 max-w-3xl px-4 py-12">
         <h1 className="text-5xl leading-none">Shop inventory</h1>
-        <p className="mt-4 max-w-2xl text-[var(--muted-ink)]">
-          Add the parts and services you carry. When a customer picks your shop or enters your ZIP, matching catalog parts show as available, and your own parts appear in each category.
-        </p>
+        <p className="mt-4 max-w-2xl text-[var(--muted-ink)]">Parts you carry, with price and stock.</p>
         <InventoryApp email={actor.user.email} />
       </main>
       <SiteFooter />

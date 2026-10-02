@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AFFILIATE_DISCLOSURE } from "@/lib/affiliates"
+import { getProduct } from "@/lib/catalog"
 import type { RenderDTO } from "@/lib/dto"
 import { lookTitle } from "@/lib/studio-layout"
+import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 import { trackClient } from "@/lib/track-client"
 
 export function GetThisLook({
@@ -67,26 +69,22 @@ export function GetThisLook({
       <div>
         <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Your parts</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Links open this part at the retailer, on that vehicle when the site can filter for it. Prices on those sites are the live ones.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Live retailer prices.</p>
       </div>
       <ul className="grid gap-2">
-        {mods.map((mod) => (
-          <li key={`${mod.productId}-${mod.option}`} className="rounded-2xl border px-3 py-3 text-sm">
-            <div className="font-medium">{mod.label}</div>
-            {mod.fromShop ? <p className="mt-1 text-xs font-medium">From {mod.fromShop}</p> : null}
-            {mod.option ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {mod.option.split(" · ").map((chip) => (
-                  <span key={chip} className="rounded-full border px-2 py-1 text-xs">
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </li>
-        ))}
+        {mods.map((mod) => {
+          const product = mod.productId ? getProduct(mod.productId) : null
+          const chips = (mod.option?.split(" · ") ?? []).filter((chip) => chip.trim().split(/\s+/).length <= 4)
+          return (
+            <li key={`${mod.productId}-${mod.option}`}>
+              {product ? (
+                <PartOptionRow item={product} extras={[...chips, mod.fromShop ? `From ${mod.fromShop}` : ""].filter(Boolean)} />
+              ) : (
+                <div className="rounded-2xl border px-3 py-3 text-sm font-medium">{mod.label}</div>
+              )}
+            </li>
+          )
+        })}
       </ul>
       {render.links.length ? (
         <div className="grid gap-2">
@@ -105,7 +103,10 @@ export function GetThisLook({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Window tint is installed by a local shop. Request a quote and they can price the job.</p>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border px-2.5 py-1 text-xs">Shop install</span>
+          <InfoTip label="Window tint" text="Window tint is installed by a local shop. Request a quote and they can price the job." />
+        </div>
       )}
       <form id="studio-quote" action={onSubmit} className="grid gap-3 scroll-mt-4">
         <div className="grid gap-1.5">
@@ -135,7 +136,10 @@ export function GetThisLook({
         </p>
       </form>
       <div className="grid gap-3 border-t pt-3">
-        <p className="text-sm leading-snug text-muted-foreground">{render.priceNote || "Prices are on the retailer site. A quote is a separate request."}</p>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border px-2.5 py-1 text-xs">Price note</span>
+          <InfoTip label="Price note" text={render.priceNote || "Prices are on the retailer site. A quote is a separate request."} />
+        </div>
         <Button type="submit" form="studio-quote" className="h-11" disabled={status === "saving"}>
           Get a quote
         </Button>

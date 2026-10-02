@@ -1,13 +1,13 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { Check } from "lucide-react"
+import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
+import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
-import { Badge } from "@/components/ui/badge"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
@@ -156,13 +156,11 @@ export function ProductBrowser({
           </button>
         ))}
       </div>
-      <p className="shrink-0 text-sm text-muted-foreground">
-        {catalog.categories.find((item) => item.id === category)?.blurb}
-      </p>
       {unlisted ? (
-        <p className="shrink-0 text-sm text-muted-foreground">
-          This vehicle was entered by hand. General options are listed here, and fitment notes are estimates.
-        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="rounded-full border border-border px-2.5 py-1 text-xs">Hand-entered</span>
+          <InfoTip label="Hand-entered vehicle" text="General options are listed. Fitment notes are estimates." />
+        </div>
       ) : null}
       {category === "interior" || category === "upholstery" ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Interior section">
@@ -183,7 +181,6 @@ export function ProductBrowser({
           }}
         />
       ) : null}
-      {showWheelFitCopy(category) && spec?.note ? <p className="shrink-0 text-xs text-muted-foreground">{spec.note}</p> : null}
       {brands.length > 1 ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Brand">
           <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, section: sectionKey, brand: "all" })}>
@@ -207,7 +204,7 @@ export function ProductBrowser({
               key={item.id}
               item={item}
               selected={product?.id === item.id}
-              badge={wheelOrTireBadge(item, item.sizes?.[0], spec, unlisted, audience)?.label}
+              badge={shortFit(wheelOrTireBadge(item, item.sizes?.[0], spec, unlisted, audience))}
               onSelect={() => {
                 onProduct(item)
                 onOptions(normalizeOptions(item))
@@ -221,59 +218,34 @@ export function ProductBrowser({
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
           const flag = compatibilityFlag(item, vehicle)
+          const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
+          const extras = [
+            selected ? "Selected" : "",
+            item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
+            item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
+            shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
+            badge ? shortFit(badge) : "",
+          ].filter(Boolean)
+          const infoExtra = [
+            flag,
+            badge?.detail,
+            shopHit ? `${shopHit.inStock ? "Available at" : "Out of stock at"} ${shopMenu?.shopName ?? "this shop"}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
           return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={selected}
-              data-selected={selected ? "true" : "false"}
-              onClick={() => {
-                onProduct(item)
-                onOptions(normalizeOptions(item))
-              }}
-              className={cn(
-                "rounded-2xl border p-3 text-left transition",
-                selected ? "border-[#C6FF00] bg-[#C6FF00]/15 ring-2 ring-[#C6FF00]" : "border-border hover:bg-muted",
-              )}
-            >
-              <div className="flex gap-3">
-                <PartThumb item={item} className="size-16 shrink-0 rounded-xl border" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{item.brand}</div>
-                  <div className="truncate font-medium">{item.model}</div>
-                  {selected ? (
-                    <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#C6FF00]">
-                      <Check className="size-3.5" aria-hidden />
-                      Selected
-                    </p>
-                  ) : null}
-                  {item.feedPrice ? <p className="mt-1 text-xs text-muted-foreground">{item.feedPrice}</p> : item.priceNote ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.priceNote}</p> : null}
-                  {item.shopOwned && item.shopName ? (
-                    <p className="mt-1 text-xs font-medium text-[#C6FF00]">From {item.shopName}</p>
-                  ) : null}
-                  {item.shopOwned && item.shopInStock === false ? <p className="mt-1 text-xs text-muted-foreground">Out of stock</p> : null}
-                  {!item.shopOwned && shopMenu?.byProductId[item.id] ? (
-                    <p className="mt-1 text-xs font-medium text-[#C6FF00]">
-                      {shopMenu.byProductId[item.id]?.inStock ? `Available at ${shopMenu.shopName}` : `Out of stock at ${shopMenu.shopName}`}
-                    </p>
-                  ) : null}
-                  {item.imageCredit ? <p className="mt-1 text-[10px] text-muted-foreground">{item.imageCredit}</p> : null}
-                  {item.feedFitment ? <p className="mt-1 text-[10px] text-muted-foreground">{item.feedFitment}</p> : null}
-                  {badge ? (
-                    <p className={`mt-1 text-xs ${badgeClass(badge.status)}`} title={badge.detail}>
-                      {badge.label}
-                    </p>
-                  ) : null}
-                  {flag ? <p className="mt-1 text-xs text-muted-foreground">{flag}</p> : null}
-                </div>
-                {selected ? (
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#C6FF00] text-[#111]" aria-hidden>
-                    <Check className="size-4" />
-                  </span>
-                ) : null}
-                {item.phase === 2 ? <Badge variant="outline">Early</Badge> : null}
-              </div>
-            </button>
+            <div key={item.id} data-selected={selected ? "true" : "false"}>
+              <PartOptionRow
+                item={item}
+                selected={selected}
+                extras={extras}
+                infoExtra={infoExtra}
+                onSelect={() => {
+                  onProduct(item)
+                  onOptions(normalizeOptions(item))
+                }}
+              />
+            </div>
           )
         })}
       </div>
@@ -339,56 +311,67 @@ export function ProductBrowser({
             </label>
           ) : null}
           {product.category === "paint" && product.id === "paint-custom" ? (
-            <label className="grid gap-1 text-sm">
-              Screen color
-              <input
-                type="color"
-                aria-label="Screen color"
-                className="h-11 w-full rounded-lg border bg-background"
-                value={options.hex || product.hex || "#6B6E70"}
-                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
-              />
-              <span className="text-xs text-muted-foreground">No OEM code. This is a screen color, not a formula.</span>
-            </label>
+            <>
+              <label className="grid gap-1 text-sm">
+                Screen color
+                <input
+                  type="color"
+                  aria-label="Screen color"
+                  className="h-11 w-full rounded-lg border bg-background"
+                  value={options.hex || product.hex || "#6B6E70"}
+                  onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+                />
+              </label>
+              <InfoTip label="Screen color" text="No OEM code. This is a screen color, not a formula." />
+            </>
           ) : null}
           {product.category === "paint" && product.code ? (
-            <p className="text-xs text-muted-foreground">Code {product.code}. The swatch is a screen color, not the formula.</p>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-border px-2.5 py-1 text-xs">Code {product.code}</span>
+              <InfoTip label={`Code ${product.code}`} text="The swatch is a screen color, not the formula." />
+            </div>
           ) : null}
           {product.stitch ? (
-            <label className="grid gap-1 text-sm">
-              Stitch color
-              <input
-                type="color"
-                aria-label="Stitch color"
-                className="h-11 w-full rounded-lg border bg-background"
-                value={options.hex || "#C8102E"}
-                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
-              />
-              <span className="text-xs text-muted-foreground">Screen color, not a brand color name.</span>
-            </label>
+            <>
+              <label className="grid gap-1 text-sm">
+                Stitch color
+                <input
+                  type="color"
+                  aria-label="Stitch color"
+                  className="h-11 w-full rounded-lg border bg-background"
+                  value={options.hex || "#C8102E"}
+                  onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+                />
+              </label>
+              <InfoTip label="Stitch color" text="Screen color, not a brand color name." />
+            </>
           ) : null}
           {product.category === "calipers" && product.id === "caliper-custom" ? (
-            <label className="grid gap-1 text-sm">
-              Caliper color
-              <input
-                type="color"
-                aria-label="Caliper color"
-                className="h-11 w-full rounded-lg border bg-background"
-                value={options.hex || product.hex || "#E10600"}
-                onChange={(event) => onOptions({ ...options, hex: event.target.value })}
-              />
-              <span className="text-xs text-muted-foreground">
-                Screen color. G2 lists a custom kit at $129.99. Their FAQ says a color-code match is $99.99 plus shipping. This hex is not that kit.
-              </span>
-            </label>
+            <>
+              <label className="grid gap-1 text-sm">
+                Caliper color
+                <input
+                  type="color"
+                  aria-label="Caliper color"
+                  className="h-11 w-full rounded-lg border bg-background"
+                  value={options.hex || product.hex || "#E10600"}
+                  onChange={(event) => onOptions({ ...options, hex: event.target.value })}
+                />
+              </label>
+              <InfoTip label="Caliper color" text="Screen color. G2 lists a custom kit at $129.99. Their FAQ says a color-code match is $99.99 plus shipping. This hex is not that kit." />
+            </>
           ) : null}
           {product.category === "calipers" && product.id === "caliper-brembo-style" ? (
-            <p className="text-xs text-muted-foreground">
-              Screen swatch for a Brembo-style gold. It is not a Brembo part. G2&apos;s own Gold is a separate $84 color, and G2 says that Gold is not a Brembo match.
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-border px-2.5 py-1 text-xs">Screen swatch</span>
+              <InfoTip label="Brembo-style gold" text="Screen swatch for a Brembo-style gold. It is not a Brembo part. G2's own Gold is a separate $84 color, and G2 says that Gold is not a Brembo match." />
+            </div>
           ) : null}
           {product.category === "calipers" && product.id === "g2-caliper-paint" && options.finish === "Gold" ? (
-            <p className="text-xs text-muted-foreground">G2 Gold is a standard kit color. G2 says it does not match Brembo gold.</p>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-border px-2.5 py-1 text-xs">G2 Gold</span>
+              <InfoTip label="G2 Gold" text="G2 Gold is a standard kit color. G2 says it does not match Brembo gold." />
+            </div>
           ) : null}
           {product.category === "calipers" && product.id !== "mgp-caliper-covers" ? (
             <div className="grid gap-2">
@@ -423,9 +406,7 @@ export function ProductBrowser({
                   onChange={(event) => onOptions({ ...options, text: event.target.value })}
                 />
               </label>
-              <span className="text-xs text-muted-foreground">
-                Preview lettering only. Painting a word does not make the caliper that brand.
-              </span>
+              <InfoTip label="Brand decal" text="Preview lettering only. Painting a word does not make the caliper that brand." />
             </div>
           ) : null}
           {(product.category === "audio" || product.category === "upholstery") && product.sourceUrl ? (
@@ -453,8 +434,8 @@ export function ProductBrowser({
                   value={options.hex || product.hex || "#7C3AED"}
                   onChange={(event) => onOptions({ ...options, hex: event.target.value })}
                 />
-                <span className="text-xs text-muted-foreground">RGB screen color for the preview, not a controller profile.</span>
               </label>
+              <InfoTip label="Glow color" text="RGB screen color for the preview, not a controller profile." />
               <Choice
                 label="Intensity"
                 value={(options.intensity || "medium").slice(0, 1).toUpperCase() + (options.intensity || "medium").slice(1)}
@@ -475,9 +456,10 @@ export function ProductBrowser({
                 />
                 Night mode
               </label>
-              <p className="text-xs text-muted-foreground">
-                Night mode darkens the scene to dusk and keeps the car the same. Underglow laws vary by state.
-              </p>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full border border-border px-2.5 py-1 text-xs">Night mode</span>
+                <InfoTip label="Night mode" text="Night mode darkens the scene to dusk and keeps the car the same. Underglow laws vary by state." />
+              </div>
               {product.sourceUrl ? (
                 <a className="text-sm underline" href={product.sourceUrl} target="_blank" rel="noreferrer">
                   {product.brand} kit page
@@ -513,18 +495,22 @@ export function ProductBrowser({
         </fieldset>
       ) : null}
       {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
-      {audience === "motorcycle" ? (
-        <p className="shrink-0 text-xs text-muted-foreground">
-          Motorcycle edits use the same plan as a car. Live wheel fitment does not cover motorcycles, so bolt-pattern badges stay hidden.
-        </p>
-      ) : showWheelFitCopy(category) && !unlisted ? (
-        <div className="grid shrink-0 gap-2">
-          <p className="text-xs text-muted-foreground">
-            Wheel and tire badges use the fitment record for the confirmed vehicle. They show before you render. Fits still means the shop should confirm offset and that this size is drilled for the car.
-          </p>
-          <TireSizeList spec={spec} />
+      {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>
+          <InfoTip
+            label="Fitment estimate"
+            text={
+              audience === "motorcycle"
+                ? "Motorcycle edits use the same plan as a car. Live wheel fitment does not cover motorcycles, so bolt-pattern badges stay hidden."
+                : [spec?.note, "Wheel and tire badges use the fitment record for the confirmed vehicle. They show before you render. Fits still means the shop should confirm offset and that this size is drilled for the car. Tire sizes in the list are not a tire for sale here."]
+                    .filter(Boolean)
+                    .join(" ")
+            }
+          />
         </div>
       ) : null}
+      {audience !== "motorcycle" && showWheelFitCopy(category) && !unlisted ? <TireSizeList spec={spec} /> : null}
     </div>
   )
 }
@@ -553,7 +539,7 @@ export function PresetStrip({
           key={item.id}
           item={item}
           selected={product?.id === item.id}
-          badge={wheelOrTireBadge(item, item.sizes?.[0], spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car")?.label}
+          badge={shortFit(wheelOrTireBadge(item, item.sizes?.[0], spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car"))}
           onSelect={() => {
             onProduct(item)
             onOptions(normalizeOptions(item))
@@ -645,6 +631,10 @@ function PresetThumb({
   )
 }
 
+function shortFit(badge: { status: "fits" | "mods" | "wont" } | null) {
+  return badge ? fitStatusChip(badge.status) : ""
+}
+
 function wheelOrTireBadge(
   item: Product,
   size: string | null | undefined,
@@ -667,17 +657,10 @@ function TireSizeList({ spec }: { spec: FitmentSpec | null | undefined }) {
     ...(spec?.tireSizes ?? []).map((size) => ({ size, kind: "Factory" })),
     ...(spec?.plusTireSizes ?? []).map((size) => ({ size, kind: "Plus" })),
   ]
-  if (!spec || spec.source === "none") return null
-  if (!rows.length) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        This estimate lists wheel diameters only. Tire sizes show up when a live lookup returns them.
-      </p>
-    )
-  }
+  if (!spec || spec.source === "none" || !rows.length) return null
   return (
-    <div className="grid gap-1" aria-label="Tire sizes">
-      <p className="text-xs text-muted-foreground">Tire sizes in this fitment record. They are not a tire for sale here.</p>
+    <div className="grid shrink-0 gap-1" aria-label="Tire sizes">
+      <span className="text-xs text-muted-foreground">Tire sizes</span>
       <ul className="grid gap-1">
         {rows.map((row) => {
           const badge = fitmentBadge({ productId: "tire-size", size: row.size, spec })

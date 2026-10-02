@@ -216,8 +216,15 @@ export function InventoryApp({ email }: { email: string }) {
                 <div className="min-w-0">
                   <p className="text-xs tracking-wide text-[var(--muted-ink)] uppercase">{item.categoryLabel}</p>
                   <p className="font-medium">{item.brand} {item.model}</p>
-                  <p className="text-sm text-[var(--muted-ink)]">{[item.finish, item.size, item.priceLabel, item.installLabel].filter(Boolean).join(" · ") || "Price on request"}</p>
-                  <p className="text-sm">{item.inStock ? "In stock" : "Out of stock"}</p>
+                  <p className="mt-1 flex flex-wrap gap-1">
+                    {[item.finish, item.size, item.priceLabel, item.installLabel, item.inStock ? "In stock" : "Out of stock"]
+                      .filter(Boolean)
+                      .map((chip) => (
+                        <span key={chip} className="max-w-[11rem] truncate rounded-full border border-[var(--line)] px-2 py-0.5 text-[11px]">
+                          {chip}
+                        </span>
+                      ))}
+                  </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">

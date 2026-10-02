@@ -2,8 +2,9 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { PartOptionRow } from "@/components/studio/part-card"
 import type { Suggestion } from "@/lib/assistant/tools"
-import type { VehicleQuery } from "@/lib/catalog"
+import { getProduct, type VehicleQuery } from "@/lib/catalog"
 
 type Line = { role: "user" | "assistant"; content: string }
 
@@ -101,17 +102,23 @@ export function AssistantPanel({
       </div>
       {suggestions.length ? (
         <ul className="grid gap-2">
-          {suggestions.map((item) => (
-            <li key={item.productId} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm">
-              <span>
-                <span className="font-medium">{item.label}</span>
-                {item.priceNote ? <span className="mt-1 block text-xs text-muted-foreground">{item.priceNote}</span> : null}
-              </span>
-              <Button type="button" variant="outline" className="h-9 shrink-0" onClick={() => onApply(item.productId)}>
-                Apply
-              </Button>
-            </li>
-          ))}
+          {suggestions.map((item) => {
+            const product = getProduct(item.productId)
+            return (
+              <li key={item.productId} className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  {product ? (
+                    <PartOptionRow item={product} infoExtra={item.reason} />
+                  ) : (
+                    <span className="font-medium">{item.label}</span>
+                  )}
+                </div>
+                <Button type="button" variant="outline" className="h-11 shrink-0" onClick={() => onApply(item.productId)}>
+                  Apply
+                </Button>
+              </li>
+            )
+          })}
         </ul>
       ) : null}
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { BuildActions } from "@/components/garage/build-actions"
+import { getProduct } from "@/lib/catalog"
+import { shortPrice } from "@/lib/part-copy"
 import { BuildPreview, useBuildVersion } from "@/components/garage/build-preview"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -281,10 +284,18 @@ export function GarageApp() {
                   <Link href={`/dashboard/builds/${build.id}`} className="inline-flex min-h-11 items-center underline">Details</Link>
                 </div>
                 <BuildCard build={build} onChanged={() => void load()} />
-                <ul className="grid gap-1 text-sm text-[var(--muted-ink)]">
-                  {build.parts.map((part) => (
-                    <li key={part.renderId}>{part.label}{part.priceNote ? ` · ${part.priceNote}` : ""}</li>
-                  ))}
+                <ul className="grid gap-2">
+                  {build.parts.map((part) => {
+                    const product = getProduct(part.productId)
+                    const price = product ? shortPrice(product) : null
+                    return (
+                      <li key={part.renderId} className="flex items-center gap-2">
+                        {product ? <PartThumb item={product} label={part.label} className="size-12 shrink-0 rounded-lg border" /> : null}
+                        <span className="min-w-0 truncate text-sm">{part.label}</span>
+                        <span className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[11px]">{price || "Price on request"}</span>
+                      </li>
+                    )
+                  })}
                 </ul>
               </li>
             ))}

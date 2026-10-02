@@ -52,7 +52,7 @@ export function ShopPanel({
     <section className="grid gap-3 rounded-2xl border p-4">
       <div>
         <p className="font-heading text-xl">Shops near you</p>
-        <p className="text-sm text-muted-foreground">Find shops near you that can install this build.</p>
+        <p className="text-sm text-muted-foreground">Shops that can install this build.</p>
       </div>
       <form
         className="flex gap-2"

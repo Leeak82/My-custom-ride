@@ -16,6 +16,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { trackClient } from "@/lib/track-client"
@@ -656,9 +657,6 @@ export function StudioApp({
         {step === 3 ? (
           <div className="mt-4 grid gap-4">
             <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
-            {build.length ? null : (
-              <p className="text-sm text-muted-foreground">Nothing is selected yet. Open any category and add as many mods as you want. Fitment notes are estimates, and they do not stop you from adding a mod.</p>
-            )}
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
               {build.length ? (
@@ -666,8 +664,11 @@ export function StudioApp({
                   {build.map((item) => {
                     const name = partChip({ ...item.product, finish: item.options.finish, size: item.options.size, text: item.options.text })
                     return (
-                      <li key={item.product.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2">
-                        <span className="text-sm">{name}</span>
+                      <li key={item.product.id} className="flex items-center justify-between gap-3 rounded-xl border px-2 py-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <PartThumb item={item.product} label={name} className="size-12 shrink-0 rounded-lg border" />
+                          <span className="truncate text-sm">{name}</span>
+                        </span>
                         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full" aria-label={`Remove ${name}`} onClick={() => removeMod(item.product.id)}>
                           <X className="size-4" />
                         </button>
