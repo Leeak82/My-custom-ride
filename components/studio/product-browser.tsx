@@ -171,16 +171,6 @@ export function ProductBrowser({
           ))}
         </div>
       ) : null}
-      {category === "audio" || (category === "interior" && section === "cargo") ? (
-        <AudioFitPanel
-          vehicle={vehicle}
-          product={product}
-          onProduct={(item) => {
-            onProduct(item)
-            onOptions(normalizeOptions(item))
-          }}
-        />
-      ) : null}
       {brands.length > 1 ? (
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" aria-label="Brand">
           <FilterChip active={brandFilter.brand === "all"} onClick={() => setBrandFilter({ category, section: sectionKey, brand: "all" })}>
@@ -214,6 +204,16 @@ export function ProductBrowser({
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1">
+        {category === "audio" || (category === "interior" && section === "cargo") ? (
+          <AudioFitPanel
+            vehicle={vehicle}
+            product={product}
+            onProduct={(item) => {
+              onProduct(item)
+              onOptions(normalizeOptions(item))
+            }}
+          />
+        ) : null}
         {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
