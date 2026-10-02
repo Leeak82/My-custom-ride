@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Check, X } from "lucide-react"
+import { X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import type { CSSProperties } from "react"
@@ -16,7 +16,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
-import { PartThumb } from "@/components/studio/part-illustration"
+import { CategoryArt, PartThumb } from "@/components/studio/part-illustration"
 import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
@@ -43,7 +43,6 @@ import {
   primaryAction,
   STUDIO_STEPS,
   suggestionLine,
-  tileLine,
   type StudioStep,
   type VehicleGuess,
 } from "@/lib/studio-flow"
@@ -91,6 +90,7 @@ export function StudioApp({
   const [error, setError] = useState("")
   const [paywall, setPaywall] = useState<null | "auth" | "pay" | "save">(null)
   const [signedIn, setSignedIn] = useState(false)
+  const [accountEmail, setAccountEmail] = useState("")
   const [sessionReady, setSessionReady] = useState(false)
   const [authMethods, setAuthMethods] = useState({ email: false, google: false })
   const signedInRef = useRef(false)
@@ -236,12 +236,17 @@ export function StudioApp({
   }, [step, kind, upload, vehicle, vehicleConfirmed, draft, build, carLabel, photoNote])
 
   useEffect(() => {
+    if (step !== 3) toast.dismiss()
+  }, [step])
+
+  useEffect(() => {
     void fetch("/api/session")
       .then((response) => response.json())
       .then(async (body) => {
         const signed = Boolean(body.user?.email)
         signedInRef.current = signed
         setSignedIn(signed)
+        setAccountEmail(typeof body.user?.email === "string" ? body.user.email : "")
         setAuthMethods({
           email: Boolean(body.auth?.email),
           google: Boolean(body.auth?.google),
@@ -512,7 +517,7 @@ export function StudioApp({
     setKind(kindOf(item.category))
     trackClient("part_chosen", { category: item.category, part: item.id })
     const chip = partChip({ ...item, finish: nextOptions.finish, size: nextOptions.size, text: nextOptions.text })
-    toast.success(addedLine(chip), { position: "bottom-center" })
+    toast.success(addedLine(chip), { position: "bottom-center", duration: 2500 })
     if (!item.id.startsWith("custom-")) setGroup(null)
   }
 
@@ -700,6 +705,7 @@ export function StudioApp({
       return
     }
     setLockNote("")
+    if (next !== 3) toast.dismiss()
     setStep(next)
   }
 
@@ -738,10 +744,10 @@ export function StudioApp({
               ? `${credits.topupRemaining} top-up`
               : "Subscribe"
     : "…"
-  const groups = modGroups()
+  const groups = modGroups(vehicle?.class)
 
   return (
-    <div className="dark min-h-dvh bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
+    <div className="dark flex h-dvh flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           {shop ? (
@@ -759,7 +765,8 @@ export function StudioApp({
           <Link href={credits?.signedIn ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
         )}
       </header>
-      <div className="mx-auto max-w-3xl px-4 pt-4 pb-40">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-3xl px-4 pt-4 pb-6">
         <ol className="grid grid-cols-5 gap-1" aria-label="Studio steps">
           {STUDIO_STEPS.map((item) => {
             const reason = enterReason(item.id, flow)
@@ -888,21 +895,23 @@ export function StudioApp({
             <div className="grid grid-cols-2 gap-2">
               {groups.map((item) => {
                 const chosen = build.filter((row) => row.product.category === item.category && (!item.section || row.product.section === item.section || row.product.region === item.section))
-                const line = tileLine(chosen.map((row) => partChip({ ...row.product, finish: row.options.finish, size: row.options.size, text: row.options.text })))
                 const selected = chosen.length > 0
                 return (
                   <button
                     key={item.id}
                     type="button"
                     aria-pressed={selected}
-                    className={`min-h-16 rounded-2xl border px-3 py-3 text-left ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : ""}`}
+                    aria-label={chosen.length ? `${item.label}, ${chosen.length} added` : item.label}
+                    className={`relative overflow-hidden rounded-2xl border text-left ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : ""}`}
                     onClick={() => { setGroup(item); setCategory(item.category) }}
                   >
-                    <span className="flex items-center gap-1 text-sm">
-                      {selected ? <Check className="size-4 shrink-0 text-[#C6FF00]" aria-hidden /> : null}
-                      {item.label}
-                    </span>
-                    <span className={`mt-1 block text-xs ${selected ? "text-foreground" : "text-muted-foreground"}`}>{line}</span>
+                    <CategoryArt category={item.category} section={item.section} label={item.label} className="aspect-square w-full" />
+                    <span className="block px-2 py-2 text-sm">{item.label}</span>
+                    {chosen.length ? (
+                      <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-[#C6FF00] text-xs font-medium text-black" aria-hidden>
+                        {chosen.length}
+                      </span>
+                    ) : null}
                   </button>
                 )
               })}
@@ -981,7 +990,7 @@ export function StudioApp({
               selectedShop={quoteTarget}
               onPick={pickQuoteShop}
             />
-            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} />
+            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
               {credits?.signedIn && active ? <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Saved to My Garage</Link> : null}
@@ -990,8 +999,9 @@ export function StudioApp({
           </div>
         ) : null}
       </div>
+      </div>
 
-      <div className="fixed inset-x-0 bottom-[var(--consent-bar,0px)] z-40 border-t bg-background/95 p-3 backdrop-blur">
+      <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-3xl gap-2">
           {step > 1 ? (
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>

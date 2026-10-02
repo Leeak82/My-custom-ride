@@ -19,6 +19,7 @@ export function GetThisLook({
   carLabel,
   city,
   defaultZip = "",
+  defaultEmail = "",
 }: {
   render: RenderDTO | null
   mods: Array<{ productId?: string; label: string; option?: string; shopItemId?: string; fromShop?: string }>
@@ -27,6 +28,7 @@ export function GetThisLook({
   carLabel: string
   city?: string
   defaultZip?: string
+  defaultEmail?: string
 }) {
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [message, setMessage] = useState("")
@@ -69,7 +71,7 @@ export function GetThisLook({
 
   const headline = lookTitle(mods)
   return (
-    <div className="grid gap-5 pb-24">
+    <div className="grid gap-4">
       <div>
         <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Your parts</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
@@ -113,18 +115,24 @@ export function GetThisLook({
         </div>
       )}
       <form id="studio-quote" action={onSubmit} className="grid gap-3 scroll-mt-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="lead-name">Name</Label>
-          <Input id="lead-name" name="name" required autoComplete="name" className="h-11" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="lead-email">Email</Label>
-          <Input id="lead-email" name="email" type="email" autoComplete="email" className="h-11" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="lead-phone">Phone</Label>
-          <Input id="lead-phone" name="phone" type="tel" autoComplete="tel" className="h-11" />
-        </div>
+        {shopSlug ? (
+          <>
+            <div className="grid gap-1.5">
+              <Label htmlFor="lead-name">Name</Label>
+              <Input id="lead-name" name="name" required autoComplete="name" className="h-11" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="lead-email">Email</Label>
+              <Input id="lead-email" name="email" type="email" autoComplete="email" className="h-11" defaultValue={defaultEmail} key={defaultEmail || "email"} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="lead-phone">Phone</Label>
+              <Input id="lead-phone" name="phone" type="tel" autoComplete="tel" className="h-11" />
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Pick a shop above to add your name and contact.</p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="lead-zip">ZIP</Label>
@@ -136,7 +144,7 @@ export function GetThisLook({
           </div>
         </div>
         <p className="text-xs text-muted-foreground" role="status">
-          {status === "idle" ? (shopSlug ? `This quote goes to ${shopName}. A quote is not a charge.` : "We'll save this request. It is only sent to a partner shop near you.") : message}
+          {status === "idle" ? (shopSlug ? `This quote goes to ${shopName}. A quote is not a charge.` : "Pick a shop, then send your contact details. A quote is not a charge.") : message}
         </p>
       </form>
       <div className="grid gap-3 border-t pt-3">
@@ -144,7 +152,7 @@ export function GetThisLook({
           <span className="rounded-full border px-2.5 py-1 text-xs">Price note</span>
           <InfoTip label="Price note" text={render.priceNote || "Prices are on the retailer site. A quote is a separate request."} />
         </div>
-        <Button type="submit" form="studio-quote" className="h-11" disabled={status === "saving"}>
+        <Button type="submit" form="studio-quote" className="h-11" disabled={status === "saving" || !shopSlug}>
           Get a quote
         </Button>
       </div>

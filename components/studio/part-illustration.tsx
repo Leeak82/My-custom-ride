@@ -2,7 +2,8 @@
 
 import { useId } from "react"
 import { illustrationSpec, licensedImageUrl, type IllustrationSpec, type SpokeStyle } from "@/lib/part-art"
-import type { Product } from "@/lib/catalog"
+import { buildFallback } from "@/lib/mod-fallbacks"
+import type { CategoryId, InteriorSection, Product } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
 export function PartThumb({ item, className, label }: { item: Product; className?: string; label?: string }) {
@@ -32,7 +33,27 @@ export function PartThumb({ item, className, label }: { item: Product; className
   )
 }
 
-export function PartIllustration({ product, label }: { product: Product; label?: string }) {
+export function CategoryArt({
+  category,
+  section,
+  label,
+  className,
+}: {
+  category: CategoryId
+  section?: InteriorSection
+  label: string
+  className?: string
+}) {
+  const base = buildFallback(category, "generic")
+  const product = section ? { ...base, region: section, section } : base
+  return (
+    <span className={cn("relative block overflow-hidden bg-[#0c0d0f]", className)}>
+      <PartIllustration product={product} label={label} quiet />
+    </span>
+  )
+}
+
+export function PartIllustration({ product, label, quiet = false }: { product: Product; label?: string; quiet?: boolean }) {
   const spec = illustrationSpec(product)
   const uid = useId().replace(/:/g, "")
   const name = label || `${product.brand} ${product.model}`
@@ -42,9 +63,11 @@ export function PartIllustration({ product, label }: { product: Product; label?:
         <StudioBackdrop uid={uid} />
         <Art spec={spec} uid={uid} />
       </svg>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[7px] font-medium tracking-wide text-white/80" aria-hidden>
-        Illustration
-      </span>
+      {quiet ? null : (
+        <span className="pointer-events-none absolute inset-x-0 bottom-0.5 text-center text-[7px] font-medium tracking-wide text-white/80" aria-hidden>
+          Illustration
+        </span>
+      )}
     </span>
   )
 }
