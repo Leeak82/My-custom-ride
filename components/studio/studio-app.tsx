@@ -83,7 +83,6 @@ export function StudioApp({
   const [active, setActive] = useState<RenderDTO | null>(null)
   const [variants, setVariants] = useState<RenderDTO[]>([])
   const [credits, setCredits] = useState<CreditSnapshot | null>(null)
-  const [demo, setDemo] = useState(true)
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
   const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
@@ -239,7 +238,6 @@ export function StudioApp({
           google: Boolean(body.auth?.google),
         })
         setCredits(body.credits)
-        setDemo(Boolean(body.provider?.demo))
         setSessionReady(true)
       })
       .catch(() => {
@@ -600,7 +598,7 @@ export function StudioApp({
 
   function onPrimary() {
     if (primary.disabled) return
-    if (step === 4 && !active) {
+    if (step === 4 && (!active || renderFailed)) {
       if (sessionReady && !signedIn) {
         setPaywall("auth")
         return
@@ -657,11 +655,6 @@ export function StudioApp({
           <Link href={credits?.signedIn ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
         )}
       </header>
-      {demo ? (
-        <p className="bg-primary/15 px-4 py-2 text-sm">
-          Preview mode. These pictures are previews, not a finished edit.
-        </p>
-      ) : null}
       <div className="mx-auto max-w-3xl px-4 pt-4 pb-40">
         <ol className="grid grid-cols-5 gap-1" aria-label="Studio steps">
           {STUDIO_STEPS.map((item) => {
@@ -821,7 +814,6 @@ export function StudioApp({
             {renderFailed ? (
               <div data-render-state="retry" className="rounded-2xl border px-3 py-3">
                 <p role="alert">That render didn't finish. Try again</p>
-                <Button type="button" className="mt-3 h-12 w-full" onClick={() => void renderBuild()}>Try again</Button>
               </div>
             ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
@@ -844,7 +836,7 @@ export function StudioApp({
                 Compare to the original photo
               </label>
             ) : null}
-            {active?.demo ? <p className="text-xs text-muted-foreground">This is a preview. The saved file has no watermark. A shared link still says Made with My Custom Ride.</p> : null}
+            {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
           </div>
         ) : null}
 
@@ -854,6 +846,7 @@ export function StudioApp({
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
+            {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
@@ -870,7 +863,7 @@ export function StudioApp({
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
           ) : null}
           <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null} onClick={onPrimary}>
-            {busy === "render" ? "Rendering…" : renderFailed && step === 4 && !active ? "Try again" : primary.label}
+            {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : primary.label}
           </Button>
         </div>
         {primary.reason ? <p className="mx-auto mt-2 max-w-3xl text-sm text-muted-foreground" role="status">{primary.reason}</p> : null}

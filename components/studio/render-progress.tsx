@@ -33,17 +33,17 @@ export function RenderProgress({
             style={{ animation: "mcr-shimmer 1.6s linear infinite" }}
           />
         </div>
-        <div className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20" aria-hidden>
-          <div className="h-full bg-[#C6FF00] transition-[width] duration-300" style={{ width: `${percent}%` }} />
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pt-10 pb-3 text-white" role="status" aria-live="polite">
+          <p className="font-medium">{stage}</p>
+          <p className="text-sm text-white/80">
+            {formatElapsed(elapsed)}
+            {modCount > 1 ? ` · Mod ${modIndex} of ${modCount}` : ""}
+            {" · "}Usually 30–60 sec
+          </p>
+          <div className="mt-2 h-3 overflow-hidden rounded-full bg-white/25" aria-hidden>
+            <div className="h-full rounded-full bg-[#C6FF00] transition-[width] duration-300" style={{ width: `${percent}%` }} />
+          </div>
         </div>
-      </div>
-      <div role="status" aria-live="polite" className="grid gap-1">
-        <p className="font-medium">{stage}</p>
-        <p className="text-sm text-muted-foreground">
-          {formatElapsed(elapsed)}
-          {modCount > 1 ? ` · Mod ${modIndex} of ${modCount}` : ""}
-          {" · "}Usually 30–60 sec
-        </p>
       </div>
     </div>
   )
