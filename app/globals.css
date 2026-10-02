@@ -231,14 +231,17 @@ html[data-consent="set"] [data-consent-banner] {
   display: none;
 }
 
-/* Category sheets sit above the studio and must hide the page behind them. */
+/* Category sheets sit above the studio and must hide the page behind them.
+   An opacity fade composites the page through the panel while background-color stays opaque. */
 [data-slot="sheet-overlay"] {
   background-color: rgb(0 0 0 / 0.75) !important;
+  opacity: 1 !important;
 }
 
 [data-slot="sheet-content"] {
   background-color: #0c0d0f !important;
   background-image: none !important;
+  opacity: 1 !important;
   overscroll-behavior: contain;
 }
 
