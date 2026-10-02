@@ -7,7 +7,7 @@ import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
 import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
-import { STANDARD_EDGE } from "@/lib/plans"
+import { renderOutput, STANDARD_EDGE } from "@/lib/plans"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
 import { editWithGemini } from "@/lib/ai/gemini"
@@ -40,13 +40,16 @@ export async function runEditPipeline(input: {
   options: RenderOptions
   priorLabels?: string[]
   watermark: boolean
+  /** Paid HD. Free and guest renders stay phone-size medium on the same model. */
+  hd?: boolean
   maxEdge?: number
   logo?: { png: Buffer; placement: string; lines: string[] }
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
 }): Promise<PipelineResult> {
-  const normalized = await normalizePhoto(input.image, input.maxEdge ?? STANDARD_EDGE)
+  const output = renderOutput(Boolean(input.hd))
+  const normalized = await normalizePhoto(input.image, input.maxEdge ?? output.longEdge)
   const gate = await editGate(normalized.jpeg, normalized.width, normalized.height, input.product, input.options)
   const mask = gate.mask
   const referenceImage =
@@ -89,6 +92,9 @@ export async function runEditPipeline(input: {
       height: normalized.height,
       prompt: lastPrompt,
       references: references.length ? references : undefined,
+      quality: output.quality,
+      longEdge: output.longEdge,
+      imageSize: output.geminiSize,
     }
     const edited =
       choice.id === "openai"

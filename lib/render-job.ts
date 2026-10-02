@@ -23,11 +23,12 @@ import { hitRateLimit } from "@/lib/rate-limit"
 import { normalizePhoto } from "@/lib/images"
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
-import { HD_EDGE } from "@/lib/plans"
+import { HD_EDGE, renderOutput, type OutputTier } from "@/lib/plans"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds } from "@/lib/guest-render"
+import { photoHash, readRenderCache, renderCacheKey, saveRenderCache } from "@/lib/render-cache"
 
 export class JobError extends Error {
   constructor(
@@ -125,6 +126,10 @@ type PreparedRender = {
   logo?: { png: Buffer; placement: string; lines: string[] }
   prior: string[]
   photoKind: string
+  cacheKey: string | null
+  cacheTier: OutputTier
+  cached: { bytes: Buffer; provider: string; model: string; demo: boolean } | null
+  outputTier: OutputTier
 }
 
 const inflightRenders = new Map<string, Promise<void>>()
@@ -273,7 +278,7 @@ async function failRenderJob(id: string, failure: { code: string; message: strin
 }
 
 function isChargeSource(source: string | null): source is PaidCharge["source"] {
-  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest"
+  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest" || source === "cache"
 }
 
 function publicJob(row: {
@@ -415,7 +420,35 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     }
   }
 
-  const charge = input.userId
+  const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null
+  const lookupHd = Boolean(snap && snap.introRemaining <= 0 && snap.hd)
+  const sourcePath = parent ? parent.imagePath : upload.path
+  let cacheKey: string | null = null
+  let cached: PreparedRender["cached"] = null
+  if (product.category !== "fleet" && fs.existsSync(sourcePath)) {
+    cacheKey = renderCacheKey({
+      photoHash: photoHash(fs.readFileSync(sourcePath)),
+      vehicle: input.vehicle,
+      productId: product.id,
+      options,
+      tier: renderOutput(lookupHd).tier,
+      photoKind: upload.kind,
+    })
+    cached = await readRenderCache(cacheKey)
+  }
+
+  const charge = cached
+    ? {
+        source: "cache" as const,
+        watermark: false as const,
+        variants: 1 as const,
+        hd: lookupHd,
+        priority: false,
+        logo: false,
+        commercial: false,
+        planId: null,
+      }
+    : input.userId
     ? await chargeForRender({
         deviceId: input.deviceId,
         userId: input.userId,
@@ -439,7 +472,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       charge.code === "auth_required" ? 401 : 402,
       charge.code,
       charge.code === "auth_required"
-        ? "Sign in to render. The first five renders include every feature, and the saved file is not watermarked."
+        ? "Sign in to render. The first five renders are phone-size, and the saved file is not watermarked."
         : capped
           ? "Today's free renders are full. A plan or a $4.99 top-up still works. Driver is $9.99 a month, Pro is $19.99, and Business is $49."
           : "Those five renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
@@ -485,14 +518,69 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     logo,
     prior,
     photoKind: upload.kind,
+    cacheKey: product.category === "fleet" ? null : cacheKey,
+    cacheTier: renderOutput(lookupHd).tier,
+    cached,
+    outputTier: renderOutput(entitled.hd).tier,
   }
 }
 
+async function writeCachedRender(prepared: PreparedRender) {
+  const hit = prepared.cached
+  if (!hit) throw new JobError(500, "render_failed", "The saved image could not be opened.")
+  const { input, product: part, upload: photo, parent, options } = prepared
+  const row = await prisma.render.create({
+    data: {
+      deviceId: input.deviceId,
+      userId: input.userId,
+      uploadId: photo.id,
+      parentRenderId: parent?.id,
+      category: part.category,
+      productId: part.id,
+      label: productTitle(part),
+      optionLabel: optionLabel(part, options),
+      optionsJson: JSON.stringify(input.vehicle ? { ...options, _vehicle: input.vehicle } : options),
+      prompt: "",
+      provider: hit.provider || "cache",
+      model: hit.model || "cache",
+      demo: hit.demo,
+      costUsd: 0,
+      qaJson: JSON.stringify({ cached: true }),
+      attempts: 0,
+      watermarked: false,
+      imagePath: "pending",
+      displayPath: "pending",
+      entitlement: "cache",
+      commercial: false,
+      outputTier: prepared.outputTier,
+      shopSlug: input.shopSlug,
+      carLabel: input.carLabel?.slice(0, 80) || null,
+      title: (input.carLabel?.trim() || productTitle(part)).slice(0, 80),
+      photoKind: photo.kind,
+    },
+  })
+  const clean = renderPath(row.id, "clean")
+  const display = renderPath(row.id, "display")
+  fs.writeFileSync(clean, hit.bytes)
+  fs.writeFileSync(display, hit.bytes)
+  return prisma.render.update({
+    where: { id: row.id },
+    data: { imagePath: clean, displayPath: display },
+  })
+}
+
 async function executePrepared(prepared: PreparedRender, aborted?: () => Promise<boolean>) {
+  if (prepared.cached) {
+    const saved = await writeCachedRender(prepared)
+    const credits = await creditSnapshot(prepared.input.deviceId, prepared.input.userId)
+    const render = toDto(saved)
+    return { render, variants: [render], credits }
+  }
   const { input, charge: entitled, product: part, upload: photo, parent, options, logo, prior } = prepared
   const source = fs.readFileSync(photo.path)
   const started = Date.now()
   const watermark = entitled.watermark
+  let storedCache = false
 
   async function persistOne() {
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
@@ -502,7 +590,7 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
       options,
       priorLabels: prior,
       watermark,
-      maxEdge: entitled.hd ? HD_EDGE : undefined,
+      hd: entitled.hd,
       logo,
     })
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
@@ -529,6 +617,7 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
         displayPath: "pending",
         entitlement: entitled.source,
         commercial: entitled.commercial,
+        outputTier: prepared.outputTier,
         shopSlug: input.shopSlug,
         carLabel: input.carLabel?.slice(0, 80) || null,
         title: (input.carLabel?.trim() || productTitle(part)).slice(0, 80),
@@ -539,6 +628,18 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     const display = renderPath(row.id, "display")
     fs.writeFileSync(clean, result.clean)
     fs.writeFileSync(display, result.display)
+    if (!storedCache && prepared.cacheKey && prepared.cacheTier === prepared.outputTier) {
+      storedCache = true
+      await saveRenderCache({
+        cacheKey: prepared.cacheKey,
+        bytes: result.clean,
+        width: result.width,
+        height: result.height,
+        provider: result.provider,
+        model: result.model,
+        demo: result.demo,
+      })
+    }
     const saved = await prisma.render.update({
       where: { id: row.id },
       data: { imagePath: clean, displayPath: display },

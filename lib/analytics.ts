@@ -2,6 +2,7 @@ import { createHash } from "crypto"
 import { BRAND_NAME, SUPPORT_EMAIL } from "@/lib/brand"
 import { sessionSecret } from "@/lib/config"
 import { prisma } from "@/lib/db"
+import { dailySpend } from "@/lib/spend"
 import {
   assistantTopic,
   isAnalyticsEvent,
@@ -149,6 +150,7 @@ export async function insightsReport() {
       rendersFailed: count("render_failed"),
       churn: count("churn"),
     },
+    spend: await dailySpend(),
   }
 }
 

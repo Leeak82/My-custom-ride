@@ -953,6 +953,13 @@ export function StudioApp({
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
+            {active ? (
+              <div className="grid gap-3">
+                <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
+                <Button type="button" className="h-12" onClick={() => goTo(5)}>Get a quote</Button>
+                <p className="text-xs text-muted-foreground">From shops near you.</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

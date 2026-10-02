@@ -136,11 +136,25 @@ model Render {
   photoKind      String
   entitlement    String   @default("intro")
   commercial     Boolean  @default(false)
+  /** phone for free and guest renders. hd for a paid plan that includes HD. */
+  outputTier     String   @default("phone")
   createdAt      DateTime @default(now())
   leads          Lead[]
 
   @@index([deviceId, createdAt])
   @@index([userId])
+}
+
+/// Identical photo, vehicle, and mods. The bytes survive a restart so the next request skips the model.
+model RenderCache {
+  cacheKey  String   @id
+  bytes     Bytes
+  width     Int      @default(0)
+  height    Int      @default(0)
+  provider  String   @default("")
+  model     String   @default("")
+  demo      Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
 
 /** One successful free render for a signed guest cookie. IP and device are stored only as hashes. */

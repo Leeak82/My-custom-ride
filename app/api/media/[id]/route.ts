@@ -30,12 +30,20 @@ export async function GET(
     return NextResponse.json({ error: { code: "private", message: "This render is private." } }, { status: 404 })
   }
   const sharedView = Boolean(shared || childShare)
+  const paidHd =
+    Boolean(download) &&
+    Boolean(owns) &&
+    row.outputTier === "hd" &&
+    row.entitlement !== "guest" &&
+    row.entitlement !== "intro" &&
+    row.entitlement !== "cache" &&
+    fs.existsSync(row.imagePath)
   const file = sharedView
     ? await decorateDisplay(fs.readFileSync(fs.existsSync(row.imagePath) ? row.imagePath : row.displayPath), {
         watermark: true,
         demo: row.demo,
       })
-    : fs.readFileSync(row.displayPath)
+    : fs.readFileSync(paidHd ? row.imagePath : row.displayPath)
   const headers = new Headers({
     "Content-Type": "image/jpeg",
     "Cache-Control": "private, max-age=3600",

@@ -4,6 +4,7 @@ import {
   attachGuestRender,
   guestDeviceHash,
   guestIpHash,
+  guestDailyBudget,
   holdGuestRender,
   releaseGuestHold,
   signGuest,
@@ -14,15 +15,26 @@ import { creditSnapshot } from "@/lib/billing"
 
 const ORIGINAL_IP = process.env.GUEST_IP_DAILY_CAP
 const ORIGINAL_BUDGET = process.env.GUEST_RENDER_DAILY_CAP
+const ORIGINAL_NAMED_BUDGET = process.env.GUEST_DAILY_RENDER_CAP
 
 afterEach(() => {
   if (ORIGINAL_IP === undefined) delete process.env.GUEST_IP_DAILY_CAP
   else process.env.GUEST_IP_DAILY_CAP = ORIGINAL_IP
   if (ORIGINAL_BUDGET === undefined) delete process.env.GUEST_RENDER_DAILY_CAP
   else process.env.GUEST_RENDER_DAILY_CAP = ORIGINAL_BUDGET
+  if (ORIGINAL_NAMED_BUDGET === undefined) delete process.env.GUEST_DAILY_RENDER_CAP
+  else process.env.GUEST_DAILY_RENDER_CAP = ORIGINAL_NAMED_BUDGET
 })
 
 describe("guest render allowance", () => {
+  it("defaults the daily guest budget to 200 and still reads the named cap", () => {
+    delete process.env.GUEST_DAILY_RENDER_CAP
+    delete process.env.GUEST_RENDER_DAILY_CAP
+    expect(guestDailyBudget()).toBe(200)
+    process.env.GUEST_DAILY_RENDER_CAP = "7"
+    expect(guestDailyBudget()).toBe(7)
+  })
+
   it("signs a guest cookie and hashes the network instead of storing it", async () => {
     const token = await signGuest("11111111-1111-4111-8111-111111111111")
     expect(await readGuestToken(token)).toBe("11111111-1111-4111-8111-111111111111")
