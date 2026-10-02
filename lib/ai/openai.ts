@@ -89,6 +89,23 @@ type OpenAIUsage = {
   output_tokens_details?: { text_tokens?: number; image_tokens?: number }
 }
 
+/** Token counts from an images response, for logs. Dollars stay in openaiUsageCostUsd. */
+export function openaiUsageTokens(usage?: unknown) {
+  if (!usage || typeof usage !== "object") return null
+  const row = usage as OpenAIUsage
+  if (row.input_tokens == null && row.output_tokens == null && !row.input_tokens_details) return null
+  const textTokens = row.input_tokens_details?.text_tokens ?? 0
+  const imageTokens = row.input_tokens_details?.image_tokens ?? Math.max(0, (row.input_tokens ?? 0) - textTokens)
+  return {
+    inputTokens: row.input_tokens ?? textTokens + imageTokens,
+    textTokens,
+    imageTokens,
+    outputTokens: row.output_tokens ?? 0,
+    outputImageTokens: row.output_tokens_details?.image_tokens ?? null,
+    outputTextTokens: row.output_tokens_details?.text_tokens ?? null,
+  }
+}
+
 /** Text in $5/M, image in $8/M, image out $30/M (gpt-image-2 / 2.5 list, Sep 2026). */
 export function openaiUsageCostUsd(usage?: OpenAIUsage) {
   if (!usage) return null

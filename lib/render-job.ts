@@ -12,6 +12,7 @@ import {
 import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
+import { openaiUsageTokens } from "@/lib/ai/openai"
 import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
 import { chargeForRender, creditSnapshot, guestRenderCharge, refundCharge } from "@/lib/billing"
@@ -656,6 +657,14 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
       category: part.category,
       productId: part.id,
       watermarked: watermark,
+      outputTier: prepared.outputTier,
+      quality: entitled.hd ? "high" : "medium",
+      longEdge: entitled.hd ? 1536 : 1024,
+      usage: result.calls.map((call) => ({
+        attempt: call.attempt,
+        costUsd: call.costUsd,
+        tokens: openaiUsageTokens(call.usage),
+      })),
     })
     return saved
   }

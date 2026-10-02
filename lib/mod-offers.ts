@@ -10,38 +10,46 @@ export type ModGroup = {
   section?: InteriorSection
 }
 
-/** Every mod a driver can open, including interior pieces that live inside a catalog category. */
+/** Car categories, including finishes that apply to any vehicle. */
 export const MOD_GROUPS: ModGroup[] = [
   { id: "wheels", label: "Wheels", category: "wheels" },
   { id: "tires", label: "Tires", category: "tires" },
-  { id: "paint", label: "Paint / respray", category: "paint" },
+  { id: "paint", label: "Paint", category: "paint" },
   { id: "wrap", label: "Wrap", category: "wrap" },
   { id: "tint", label: "Tint", category: "tint" },
-  { id: "stance", label: "Lowering / lift", category: "stance" },
-  { id: "bodykit", label: "Body kits", category: "bodykit" },
+  { id: "stance", label: "Stance", category: "stance" },
+  { id: "bodykit", label: "Body", category: "bodykit" },
   { id: "lights", label: "Lights", category: "lights" },
   { id: "calipers", label: "Calipers", category: "calipers" },
   { id: "underglow", label: "Underglow", category: "underglow" },
   { id: "decal", label: "Decals", category: "decal" },
-  { id: "fleet", label: "Fleet logo", category: "fleet" },
+  { id: "fleet", label: "Fleet", category: "fleet" },
   { id: "seats", label: "Seats", category: "interior", section: "seats" },
-  { id: "steering", label: "Steering wheel", category: "interior", section: "steering" },
+  { id: "steering", label: "Steering", category: "interior", section: "steering" },
   { id: "upholstery", label: "Upholstery", category: "upholstery" },
   { id: "headliner", label: "Headliner", category: "upholstery", section: "headliner" },
   { id: "carpet", label: "Carpet", category: "upholstery", section: "floor" },
-  { id: "audio", label: "Audio / sub", category: "audio" },
+  { id: "audio", label: "Audio", category: "audio" },
 ]
 
-export function modGroups(): ModGroup[] {
-  const seen = new Set(MOD_GROUPS.map((group) => group.category))
-  const rest = catalog.categories
-    .filter((category) => !seen.has(category.id))
-    .map((category) => ({
-      id: category.id,
-      label: category.audience === "motorcycle" ? `${category.label} · motorcycle` : category.label,
-      category: category.id,
-    }))
-  return [...MOD_GROUPS, ...rest]
+/** Motorcycle categories only. Shared finishes stay, car-only groups do not. */
+const MOTO_GROUPS: ModGroup[] = [
+  { id: "mwheels", label: "Wheels", category: "mwheels" },
+  { id: "exhaust", label: "Exhaust", category: "exhaust" },
+  { id: "graphics", label: "Graphics", category: "graphics" },
+  { id: "mlights", label: "Lights", category: "mlights" },
+  { id: "mseats", label: "Seats", category: "mseats" },
+  { id: "bars", label: "Bars", category: "bars" },
+  { id: "levers", label: "Levers", category: "levers" },
+  { id: "screen", label: "Screen", category: "screen" },
+  { id: "tank", label: "Tank", category: "tank" },
+  { id: "paint", label: "Paint", category: "paint" },
+  { id: "decal", label: "Decals", category: "decal" },
+  { id: "fleet", label: "Fleet", category: "fleet" },
+]
+
+export function modGroups(vehicleClass?: "car" | "motorcycle" | null): ModGroup[] {
+  return vehicleClass === "motorcycle" ? MOTO_GROUPS : MOD_GROUPS
 }
 
 function isSpecific(product: Product) {

@@ -31,6 +31,8 @@ export type PipelineResult = {
   demo: boolean
   costUsd: number
   attempts: number
+  /** One entry per provider response, including its usage object when the model sent one. */
+  calls: Array<{ attempt: number; costUsd: number; usage?: unknown }>
   qa: { inside: number; outside: number; retried: boolean; passed: boolean }
 }
 
@@ -65,6 +67,7 @@ export async function runEditPipeline(input: {
   const maxAttempts = pipelineAttemptLimit(input.product.category)
   let attempt = 0
   let costUsd = 0
+  const calls: PipelineResult["calls"] = []
   let lastPrompt = ""
   let lastImage: Buffer = Buffer.from(normalized.jpeg)
   let lastDrift = { inside: 0, outside: 0 }
@@ -112,6 +115,7 @@ export async function runEditPipeline(input: {
     model = edited.model
     demo = edited.demo
     costUsd += edited.estimatedCostUsd
+    calls.push({ attempt, costUsd: edited.estimatedCostUsd, usage: edited.usage })
     input.onCall?.({ costUsd: edited.estimatedCostUsd, usage: edited.usage, attempt })
     lastImage = Buffer.from(edited.image)
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
@@ -151,6 +155,7 @@ export async function runEditPipeline(input: {
     demo,
     costUsd: Number(costUsd.toFixed(4)),
     attempts: attempt,
+    calls,
     qa: { ...lastDrift, retried: attempt > 1, passed },
   }
 }

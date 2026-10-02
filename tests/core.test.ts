@@ -7,7 +7,7 @@ import { buildEditMask, openaiMaskPng } from "@/lib/mask"
 import { coverage, detectEditMask } from "@/lib/segment"
 import { assessQa } from "@/lib/qa"
 import { geminiAspectRatio, geminiCostFromUsage } from "@/lib/ai/cost"
-import { openaiEditSize, openaiUsageCostUsd, shouldRetryOpenAIWithoutMask } from "@/lib/ai/openai"
+import { openaiEditSize, openaiUsageCostUsd, openaiUsageTokens, shouldRetryOpenAIWithoutMask } from "@/lib/ai/openai"
 import { buildGeminiPayload, geminiEndpoint } from "@/lib/ai/gemini"
 import { spokeLayout } from "@/lib/wheel-reference"
 import { validateLead } from "@/lib/leads"
@@ -256,6 +256,13 @@ describe("gemini request", () => {
     expect(openaiEditSize(640, 480)).toBe("1536x1152")
     expect(openaiEditSize(640, 480).split("x").every((edge) => Number(edge) % 16 === 0)).toBe(true)
     expect(openaiUsageCostUsd({ input_tokens_details: { text_tokens: 1000, image_tokens: 2000 }, output_tokens: 4000 })).toBeCloseTo(0.141, 3)
+    expect(openaiUsageTokens({ input_tokens: 3000, input_tokens_details: { text_tokens: 1000, image_tokens: 2000 }, output_tokens: 400, output_tokens_details: { image_tokens: 400 } })).toMatchObject({
+      inputTokens: 3000,
+      textTokens: 1000,
+      imageTokens: 2000,
+      outputTokens: 400,
+      outputImageTokens: 400,
+    })
     expect(shouldRetryOpenAIWithoutMask(new Error("insufficient_quota billing"), true)).toBe(false)
     expect(shouldRetryOpenAIWithoutMask(new Error("mask was rejected"), true)).toBe(true)
     expect(shouldRetryOpenAIWithoutMask(new Error("mask was rejected"), false)).toBe(false)

@@ -53,9 +53,21 @@ describe("guided studio", () => {
 
   it("lists every mod group and a generic option when nothing specific fits", () => {
     const labels = modGroups().map((group) => group.label)
-    for (const label of ["Wheels", "Tires", "Paint / respray", "Wrap", "Tint", "Lowering / lift", "Body kits", "Lights", "Calipers", "Underglow", "Decals", "Fleet logo", "Seats", "Steering wheel", "Headliner", "Carpet", "Audio / sub"]) {
+    for (const label of ["Wheels", "Tires", "Paint", "Wrap", "Tint", "Stance", "Body", "Lights", "Calipers", "Underglow", "Decals", "Fleet", "Seats", "Steering", "Headliner", "Carpet", "Audio"]) {
       expect(labels).toContain(label)
     }
+    const carIds = modGroups("car").map((group) => group.id)
+    const moto = modGroups("motorcycle")
+    const motoLabels = moto.map((group) => group.label)
+    expect(carIds).toContain("wheels")
+    expect(carIds).not.toContain("mwheels")
+    expect(carIds).not.toContain("exhaust")
+    expect(moto.map((group) => group.id)).toContain("mwheels")
+    expect(moto.map((group) => group.id)).not.toContain("wheels")
+    expect(moto.map((group) => group.id)).not.toContain("tint")
+    expect(motoLabels.filter((label) => label === "Seats")).toHaveLength(1)
+    expect(motoLabels).not.toContain("Seats · motorcycle")
+    expect(motoLabels).toContain("Exhaust")
     const unknown = { year: 2015, make: "Mazda", model: "MX-5", class: "car" as const, listed: true }
     const kits = offersForCategory("bodykit", unknown)
     expect(kits.some((item) => item.id === "generic-bodykit")).toBe(true)
