@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Copy, Facebook, Flame, Share2, Trash2, WandSparkles } from "lucide-react"
+import { Copy, ExternalLink, Flame, Share2, Trash2, WandSparkles } from "lucide-react"
 
 type Vote = "fire" | "trash"
 type Counts = { fire: number; trash: number }
@@ -75,7 +75,7 @@ export function ShareActions({ token }: { token: string }) {
       </button>
       <div className="mt-3 grid grid-cols-3 gap-2">
         <button type="button" onClick={share} className="rounded-xl border border-white/10 px-3 py-2 text-sm"><Share2 className="mx-auto mb-1 h-4 w-4" />Share</button>
-        <button type="button" onClick={facebook} className="rounded-xl border border-white/10 px-3 py-2 text-sm"><Facebook className="mx-auto mb-1 h-4 w-4" />Facebook</button>
+        <button type="button" onClick={facebook} className="rounded-xl border border-white/10 px-3 py-2 text-sm"><ExternalLink className="mx-auto mb-1 h-4 w-4" />Facebook</button>
         <button type="button" onClick={copyLink} className="rounded-xl border border-white/10 px-3 py-2 text-sm"><Copy className="mx-auto mb-1 h-4 w-4" />{copied ? "Copied" : "Copy"}</button>
       </div>
     </section>
