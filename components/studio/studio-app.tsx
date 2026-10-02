@@ -862,7 +862,6 @@ export function StudioApp({
           <div className="mt-4 grid gap-4">
             {carLabel ? <p className="text-sm">{carLabel}</p> : null}
             {photoNote ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
               {build.length ? (
@@ -954,23 +953,34 @@ export function StudioApp({
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
             {active ? (
-              <div className="grid gap-3">
-                <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
-                <Button type="button" className="h-12" onClick={() => goTo(5)}>Get a quote</Button>
-                <p className="text-xs text-muted-foreground">From shops near you.</p>
-              </div>
+              <ShopPanel
+                zip={zip}
+                onZip={setZip}
+                onCity={setQuoteCity}
+                kind={shopKind(editing, vehicle)}
+                selectedShop={quoteTarget}
+                onPick={pickQuoteShop}
+                onQuote={() => goTo(5)}
+              />
             ) : null}
           </div>
         ) : null}
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
+            <ShopPanel
+              zip={zip}
+              onZip={setZip}
+              onCity={setQuoteCity}
+              kind={shopKind(editing, vehicle)}
+              selectedShop={quoteTarget}
+              onPick={pickQuoteShop}
+            />
             <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
