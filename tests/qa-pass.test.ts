@@ -140,34 +140,49 @@ describe("qa pass", () => {
     expect(await uploadRateLimited({ deviceId, userId: null, ip: `${deviceId}-more` })).toBe("device")
   })
 
-  it("emails a named shop and tells the truth when no partner is nearby", async () => {
+  it("emails a named shop and does not send a quote to the demo shop", async () => {
     const previous = process.env.RESEND_API_KEY
     delete process.env.RESEND_API_KEY
+    await prisma.shop.create({
+      data: {
+        slug: "harbor-tint",
+        name: "Harbor Tint",
+        city: "Tacoma, WA",
+        zip: "98402",
+        accent: "#111111",
+        tagline: "Real shop",
+        categories: "tint,wrap",
+        notifyEmail: "harbor@example.com",
+        active: true,
+        demo: false,
+      },
+    })
     const named = await routeLead({
-      shopSlug: "northline",
+      shopSlug: "harbor-tint",
       category: "tint",
-      zip: "10001",
+      zip: "98444",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
       car: "2019 Civic",
       summary: "20% tint",
     })
-    expect(named.shopSlug).toBe("northline")
+    expect(named.shopSlug).toBe("harbor-tint")
     expect(named.emailed).toBe(false)
-    expect(named.notice).toContain("Northline")
+    expect(named.notice).toContain("Harbor Tint")
     expect(named.notice.toLowerCase()).toContain("not notified")
-    const away = await routeLead({
-      category: "wheels",
-      zip: "10001",
+    const demo = await routeLead({
+      shopSlug: "northline",
+      category: "tint",
+      zip: "98444",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
       car: "2019 Civic",
-      summary: "TE37",
+      summary: "20% tint",
     })
-    expect(away.shopSlug).toBeNull()
-    expect(away.notice).toContain("No partner shop is in your area yet")
+    expect(demo.shopSlug).toBeNull()
+    expect(demo.notice).not.toContain("Northline")
     const austin = await routeLead({
       category: "tint",
       zip: "78704",
@@ -177,17 +192,8 @@ describe("qa pass", () => {
       car: "2019 Civic",
       summary: "20% tint",
     })
-    expect(austin.shopSlug).toBe("northline")
-    const audio = await routeLead({
-      category: "audio",
-      zip: "78704",
-      name: "Ada",
-      email: "ada@example.com",
-      phone: "",
-      car: "2019 Civic",
-      summary: "sub",
-    })
-    expect(audio.shopSlug).toBeNull()
+    expect(austin.shopSlug).toBeNull()
+    expect(austin.notice).toContain("No partner shop is in your area yet")
     if (previous) process.env.RESEND_API_KEY = previous
   })
 

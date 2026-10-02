@@ -93,6 +93,8 @@ export async function suggestShops(input: { zip?: string | null; kind?: string |
       address: shop.address,
       partner: shop.partner,
       source: shop.source,
+      category: shop.category ?? null,
+      distanceMiles: shop.distanceMiles ?? null,
     })),
   }
 }

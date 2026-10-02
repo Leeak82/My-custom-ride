@@ -239,6 +239,8 @@ model Shop {
   categories  String
   notifyEmail String
   active      Boolean              @default(true)
+  /** Seeded sample shops stay out of customer nearby results. */
+  demo        Boolean              @default(false)
   ownerUserId String?              @unique
   owner       User?                @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   inventory   ShopInventoryItem[]

@@ -132,10 +132,8 @@ describe("headliner, floor, and cargo recognition", () => {
     delete process.env.GOOGLE_PLACES_API_KEY
     const audio = await findShops({ zip: "78704", kind: "audio" })
     expect(audio.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(audio.note).toContain("No car audio shops are listed yet")
-    expect(audio.note.toLowerCase()).toContain("car audio")
-    const wheels = await findShops({ zip: "78704", kind: "not-a-kind" })
-    expect(wheels.note.toLowerCase()).not.toContain("car audio")
+    expect(audio.note.toLowerCase()).not.toContain("not available")
+    expect(audio.note.toLowerCase()).not.toContain("austin")
     if (previous) process.env.GOOGLE_PLACES_API_KEY = previous
   })
 

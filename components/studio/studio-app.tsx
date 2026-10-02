@@ -105,6 +105,7 @@ export function StudioApp({
   const [zip, setZip] = useState("")
   const [compareOriginal, setCompareOriginal] = useState(false)
   const [pickedShop, setPickedShop] = useState<{ slug: string; name: string } | null>(shop ? { slug: shop.slug, name: shop.name } : null)
+  const [quoteTarget, setQuoteTarget] = useState<{ slug: string; name: string } | null>(null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
   const [renderFailed, setRenderFailed] = useState(false)
@@ -667,6 +668,11 @@ export function StudioApp({
     await navigator.clipboard?.writeText(body.url).catch(() => undefined)
   }
 
+  function pickQuoteShop(next: { slug: string; name: string } | null) {
+    setQuoteTarget(next)
+    if (next) setPickedShop(next)
+  }
+
   function goTo(next: StudioStep) {
     const reason = enterReason(next, flow)
     if (reason && next > step) {
@@ -838,7 +844,7 @@ export function StudioApp({
           <div className="mt-4 grid gap-4">
             {carLabel ? <p className="text-sm">{carLabel}</p> : null}
             {photoNote ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
               {build.length ? (
@@ -934,13 +940,13 @@ export function StudioApp({
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
-            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
+            <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={quoteTarget} onPick={pickQuoteShop} />
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
-            <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
+            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
               {credits?.signedIn && active ? <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Saved to My Garage</Link> : null}
@@ -1091,6 +1097,18 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
       <input className="h-11 rounded-lg border bg-background px-3" value={value} onChange={(event) => onChange(event.target.value)} />
     </label>
   )
+}
+
+function quoteSlug(target: { slug: string } | null, pageShop?: { slug: string } | null) {
+  if (target?.slug) return target.slug
+  if (pageShop && pageShop.slug !== "northline") return pageShop.slug
+  return undefined
+}
+
+function quoteName(target: { slug: string; name: string } | null, pageShop?: { slug: string; name: string } | null) {
+  if (target?.name) return target.name
+  if (pageShop && pageShop.slug !== "northline") return pageShop.name
+  return undefined
 }
 
 function shopKind(product: Product | null, vehicle: VehicleQuery | null) {

@@ -173,24 +173,22 @@ describe("vehicle catalog and fitment", () => {
     expect(matches.some((item) => item.productId === "enkei-rpf1")).toBe(true)
     expect(matches.every((item) => getProduct(item.productId))).toBe(true)
     const shops = await findShops({ zip: "78704", kind: "wheels" })
-    expect(shops.source).toBe("partners")
-    expect(shops.shops.map((shop) => shop.name)).toContain("Northline Tint & Wrap")
-    expect(shops.shops.every((shop) => shop.source === "partner")).toBe(true)
+    expect(shops.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
+    expect(shops.note.toLowerCase()).not.toContain("not available")
     const bikes = await findShops({ zip: "78704", kind: "motorcycle" })
     expect(bikes.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(bikes.note).toContain("No motorcycle shops are listed yet")
-    const upholstery = await findShops({ zip: "78704", kind: "upholstery" })
-    expect(upholstery.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(upholstery.note).toContain("Request a quote")
-    expect(upholstery.note.toLowerCase()).toContain("upholstery")
-    const calipers = await findShops({ zip: "78704", kind: "calipers" })
-    expect(calipers.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(calipers.note).toContain("Request a quote")
-    expect(calipers.note.toLowerCase()).toContain("brake")
-    const underglow = await findShops({ zip: "78704", kind: "underglow" })
-    expect(underglow.shops.map((shop) => shop.name)).not.toContain("Northline Tint & Wrap")
-    expect(underglow.note).toContain("Request a quote")
-    expect(underglow.note.toLowerCase()).toContain("underglow")
+    expect(bikes.note.toLowerCase()).not.toContain("not available")
+    const partner: ShopHit = {
+      id: "harbor",
+      name: "Harbor Tint",
+      address: null,
+      city: "Tacoma",
+      zip: "98402",
+      kinds: ["tint"],
+      partner: true,
+      source: "partner",
+      mapsUrl: null,
+    }
     const extra: ShopHit = {
       id: "place",
       name: "Example Tire",
@@ -202,7 +200,7 @@ describe("vehicle catalog and fitment", () => {
       source: "google-places",
       mapsUrl: null,
     }
-    expect(mergeShops(shops.shops, [extra])[0]?.partner).toBe(true)
+    expect(mergeShops([partner], [extra]).map((shop) => shop.name)).toEqual(["Harbor Tint", "Example Tire"])
     if (previous) process.env.GOOGLE_PLACES_API_KEY = previous
   })
 })

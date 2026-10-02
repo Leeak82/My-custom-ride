@@ -2,6 +2,7 @@ import { ensureReady } from "@/lib/bootstrap"
 import { equalsFold } from "@/lib/database-url"
 import { prisma } from "@/lib/db"
 import { sendResend } from "@/lib/mail"
+import { isDemoShop } from "@/lib/shops/rank"
 
 const AUSTIN_ZIP = /^787\d{2}$/
 
@@ -34,11 +35,11 @@ export async function routeLead(input: {
   await ensureReady()
   if (input.shopSlug) {
     const shop = await prisma.shop.findFirst({ where: { slug: equalsFold(input.shopSlug), active: true } })
-    if (!shop) {
+    if (!shop || isDemoShop(shop)) {
       return {
         shopSlug: null,
         emailed: false,
-        notice: "That shop is not active. The request is saved, and it was not emailed.",
+        notice: "No partner shop is in your area yet. The request is saved, and it was not sent to a shop.",
       }
     }
     const emailed = await emailShop(shop.notifyEmail, shop.name, input)
@@ -53,7 +54,7 @@ export async function routeLead(input: {
 
   const shops = await prisma.shop.findMany({ where: { active: true } })
   const matches = shops.filter(
-    (shop) => shopCovers(shop.categories, input.category) && shopServesZip(shop.city, input.zip),
+    (shop) => !isDemoShop(shop) && shopCovers(shop.categories, input.category) && shopServesZip(shop.city, input.zip),
   )
   if (!matches.length) {
     return {

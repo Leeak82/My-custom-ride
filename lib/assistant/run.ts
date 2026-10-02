@@ -163,7 +163,7 @@ async function* openaiAssistant(
     "Recommend only products and shops the tools return. Do not invent businesses, prices, or fitment.",
     "Upholstery notes are a published material price or Katzkin's starting install price. Do not turn a per-yard price into a full install quote.",
     "Do not invent caliper or underglow prices. G2's standard Gold is not Brembo gold. A screen hex is not a G2 custom kit. Underglow laws vary by state.",
-    "If fitment source is estimated, say estimated. If shops source is partners, say nearby search is not available and only partner shops are listed.",
+    "If fitment source is estimated, say estimated. Only mention shops the tool returns. Never call a shop in another state nearby.",
     kind === "exterior"
       ? "The studio is in exterior mode. Do not call plan_interior_build. Search wheels, wraps, tint, stance, and other exterior parts. A request such as aggressive JDM is an exterior build."
       : "When the user wants an interior or cabin build under a budget, call plan_interior_build. Recommend one listed part from each of steering wheel, shift knob, seats, and lighting when their published floors fit. Show every line and the total of those floors. Do not stop at seat covers.",

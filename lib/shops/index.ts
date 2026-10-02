@@ -1,34 +1,24 @@
-import { prisma } from "@/lib/db"
+import { readEnv } from "@/lib/ai/providers"
 import { ensureReady } from "@/lib/bootstrap"
+import { prisma } from "@/lib/db"
+import { geocodeZip } from "@/lib/shops/geocode"
+import { mapLink, milesBetween, type GeoPoint } from "@/lib/shops/geo"
+import { searchOverpass, type NearbyPlace } from "@/lib/shops/overpass"
+import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
+import type { ShopHit } from "@/lib/shops/types"
 
-export type ShopHit = {
-  id: string
-  name: string
-  address: string | null
-  city: string | null
-  zip: string | null
-  kinds: string[]
-  partner: boolean
-  source: "partner" | "google-places"
-  mapsUrl: string | null
-}
+export type { ShopHit } from "@/lib/shops/types"
+export { isDemoShop } from "@/lib/shops/rank"
 
-const QUERIES: Record<string, string[]> = {
-  wrap: ["vinyl wrap shop"],
-  tint: ["window tint shop"],
-  wheels: ["wheel and tire shop"],
-  interior: ["auto upholstery shop"],
-  upholstery: ["auto upholstery shop", "automotive upholstery"],
-  motorcycle: ["motorcycle dealer", "motorcycle custom shop"],
-  calipers: ["brake shop"],
-  underglow: ["underglow install", "car LED lighting shop"],
-  audio: ["car audio shop"],
-}
+const nearbyCache = new Map<string, { at: number; places: NearbyPlace[] }>()
+const NEARBY_TTL_MS = 6 * 60 * 60 * 1000
+
+export const SHOP_EMPTY_NOTE = "No shops within 25 miles yet."
 
 export async function listPartnerShops(): Promise<ShopHit[]> {
   await ensureReady()
-  const rows = await prisma.shop.findMany({ where: { active: true }, orderBy: { name: "asc" } })
-  return rows.map((shop) => ({
+  const rows = await prisma.shop.findMany({ where: { active: true, demo: false }, orderBy: { name: "asc" } })
+  return rows.filter((shop) => !isDemoShop(shop)).map((shop) => ({
     id: shop.slug,
     name: shop.name,
     address: null,
@@ -38,6 +28,7 @@ export async function listPartnerShops(): Promise<ShopHit[]> {
     partner: true,
     source: "partner" as const,
     mapsUrl: null,
+    demo: shop.demo,
   }))
 }
 
@@ -52,107 +43,157 @@ export function mergeShops(partners: ShopHit[], places: ShopHit[]) {
   return [...partners, ...extra]
 }
 
-export async function findShops(input: { zip?: string | null; kind?: string | null }): Promise<{
+export async function findShops(
+  input: { zip?: string | null; kind?: string | null },
+  hooks?: {
+    geocode?: (zip: string) => Promise<GeoPoint | null>
+    nearby?: (origin: GeoPoint) => Promise<NearbyPlace[]>
+  },
+): Promise<{
   shops: ShopHit[]
-  source: "partners" | "partners+places"
+  source: "nearby"
   note: string
+  place: { city: string; state: string } | null
 }> {
-  const allPartners = await listPartnerShops()
-  const kind = input.kind && QUERIES[input.kind] ? input.kind : "wheels"
-  const tagged = kind === "motorcycle" || kind === "upholstery" || kind === "calipers" || kind === "underglow" || kind === "audio"
-  const partners = tagged ? allPartners.filter((shop) => shop.kinds.includes(kind)) : allPartners
-  const zip = input.zip?.trim() ?? ""
-  const zipCode = zip.slice(0, 5)
-  if (/^\d{5}$/.test(zipCode)) {
-    partners.sort((a, b) => Number(b.zip === zipCode) - Number(a.zip === zipCode))
+  const kind = input.kind?.trim() || "wheels"
+  const zip = (input.zip ?? "").trim().slice(0, 5)
+  if (!/^\d{5}$/.test(zip)) {
+    return { shops: [], source: "nearby", note: "Enter a 5-digit ZIP to find shops near you.", place: null }
   }
-  const key = process.env.GOOGLE_PLACES_API_KEY
-  if (!key) {
-    return {
-      shops: partners,
-      source: "partners",
-      note: shopNote(kind, "no-key", zip),
-    }
+  const geocode = hooks?.geocode ?? (process.env.VITEST ? async () => null : geocodeZip)
+  let origin: GeoPoint | null = null
+  try {
+    origin = await geocode(zip)
+  } catch {
+    origin = null
   }
-  if (!/^\d{5}(-\d{4})?$/.test(zip)) {
-    return {
-      shops: partners,
-      source: "partners",
-      note: shopNote(kind, "bad-zip", zip),
-    }
+  if (!origin) {
+    return { shops: [], source: "nearby", note: SHOP_EMPTY_NOTE, place: null }
   }
-  const places = await searchPlaces({ zip, kind, key })
+  const partners = await locatedPartners(origin, hooks?.geocode)
+  let places: NearbyPlace[] = []
+  try {
+    places = hooks?.nearby ? await hooks.nearby(origin) : await cachedNearby(origin)
+  } catch (error) {
+    console.error(JSON.stringify({ event: "shop_search_failed", message: error instanceof Error ? error.message.slice(0, 200) : "failed" }))
+    places = []
+  }
+  const shops = assembleNearby({ origin, kind, partners, places })
   return {
-    shops: mergeShops(partners, places),
-    source: "partners+places",
-    note: shopNote(kind, "places", zip),
+    shops,
+    source: "nearby",
+    note: shops.length ? `Within 25 miles of ${origin.city || zip}.` : SHOP_EMPTY_NOTE,
+    place: { city: origin.city, state: origin.state },
   }
 }
 
-const SHOP_JOB: Record<string, string> = {
-  motorcycle: "motorcycle",
-  upholstery: "upholstery",
-  calipers: "brake",
-  underglow: "underglow",
-  audio: "car audio",
-}
-
-function shopJob(kind: string) {
-  return SHOP_JOB[kind] ?? ""
-}
-
-function shopNote(kind: string, situation: "no-key" | "bad-zip" | "places", zip: string) {
-  const job = shopJob(kind)
-  if (situation === "no-key" && job) {
-    return `No ${job} shops are listed yet. Request a quote and we will help you find one.`
+async function locatedPartners(origin: GeoPoint, geocode?: (zip: string) => Promise<GeoPoint | null>) {
+  const lookup = geocode ?? (process.env.VITEST ? async () => null : geocodeZip)
+  const partners = await listPartnerShops()
+  const located = []
+  for (const partner of partners) {
+    if (!partner.zip) continue
+    const geo = await lookup(partner.zip).catch(() => null)
+    if (!geo) continue
+    located.push({
+      ...partner,
+      lat: geo.lat,
+      lon: geo.lon,
+      state: geo.state,
+      city: cityName(partner.city) || geo.city,
+      distanceMiles: milesBetween(origin, geo),
+    })
   }
-  if (situation === "no-key") {
-    return zip
-      ? "These are shops we work with. A search near you is not available right now."
-      : "These are shops we work with. Enter a ZIP to look nearby."
-  }
-  if (situation === "bad-zip") {
-    return job
-      ? `Enter a 5-digit ZIP to find ${job} shops near you.`
-      : "Enter a 5-digit ZIP to find shops near you."
-  }
-  return job
-    ? `Shops we work with are listed first, then other ${job} shops near this ZIP.`
-    : "Shops we work with are listed first, then other shops near this ZIP."
+  return located
 }
 
-async function searchPlaces(input: { zip: string; kind: string; key: string }): Promise<ShopHit[]> {
-  const queries = QUERIES[input.kind] ?? QUERIES.wheels
-  const pages = await Promise.all(queries.map((query) => searchPlaceQuery({ ...input, query })))
-  return mergeShops([], pages.flat())
+async function cachedNearby(origin: GeoPoint) {
+  const key = `${origin.lat.toFixed(2)},${origin.lon.toFixed(2)}`
+  const cached = nearbyCache.get(key)
+  if (cached && Date.now() - cached.at < NEARBY_TTL_MS) return cached.places
+  const keyPresent = readEnv("GOOGLE_PLACES_API_KEY")
+  let places: NearbyPlace[] = []
+  if (keyPresent) {
+    try {
+      places = await searchPlaces(origin, keyPresent)
+    } catch (error) {
+      console.error(JSON.stringify({ event: "places_failed", message: error instanceof Error ? error.message.slice(0, 200) : "failed" }))
+    }
+  }
+  if (!places.length) places = await searchOverpass(origin)
+  nearbyCache.set(key, { at: Date.now(), places })
+  return places
 }
 
-async function searchPlaceQuery(input: { zip: string; kind: string; key: string; query: string }): Promise<ShopHit[]> {
-  const textQuery = `${input.query} ${input.zip}`
+function cityName(value: string | null) {
+  return (value || "").split(",")[0]?.trim() || ""
+}
+
+async function searchPlaces(origin: GeoPoint, key: string): Promise<NearbyPlace[]> {
+  const queries = ["auto repair", "tire shop", "window tint shop", "vinyl wrap shop", "car audio shop"]
+  const pages = await Promise.all(queries.map((query) => searchPlaceQuery(origin, key, query)))
+  return pages.flat()
+}
+
+async function searchPlaceQuery(origin: GeoPoint, key: string, query: string): Promise<NearbyPlace[]> {
   const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Goog-Api-Key": input.key,
-      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.googleMapsUri",
+      "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.location,places.nationalPhoneNumber",
     },
-    body: JSON.stringify({ textQuery, pageSize: 8 }),
+    body: JSON.stringify({
+      textQuery: `${query} near ${origin.city}`,
+      pageSize: 8,
+      locationBias: {
+        circle: { center: { latitude: origin.lat, longitude: origin.lon }, radius: 40234 },
+      },
+    }),
+    signal: AbortSignal.timeout(20_000),
   })
   if (!response.ok) throw new Error(`Google Places returned ${response.status}`)
   const body = (await response.json()) as {
-    places?: { id?: string; displayName?: { text?: string }; formattedAddress?: string; googleMapsUri?: string }[]
+    places?: {
+      id?: string
+      displayName?: { text?: string }
+      formattedAddress?: string
+      googleMapsUri?: string
+      nationalPhoneNumber?: string
+      location?: { latitude?: number; longitude?: number }
+    }[]
   }
-  return (body.places ?? [])
-    .filter((place) => place.id && place.displayName?.text)
-    .map((place) => ({
-      id: place.id as string,
-      name: place.displayName?.text as string,
-      address: place.formattedAddress ?? null,
-      city: null,
-      zip: null,
-      kinds: [input.kind],
-      partner: false,
-      source: "google-places" as const,
-      mapsUrl: place.googleMapsUri ?? null,
-    }))
+  return (body.places ?? []).flatMap((place) => {
+    const name = place.displayName?.text?.trim()
+    const lat = place.location?.latitude
+    const lon = place.location?.longitude
+    if (!place.id || !name || lat == null || lon == null) return []
+    const address = place.formattedAddress ?? null
+    return [{
+      id: place.id,
+      name,
+      lat,
+      lon,
+      city: origin.city || null,
+      state: stateFromAddress(address) || origin.state,
+      phone: place.nationalPhoneNumber ?? null,
+      category: shopCategoryFromQuery(query, name),
+      address,
+      mapsUrl: place.googleMapsUri || mapLink(lat, lon, name),
+      source: "google-places",
+    }]
+  })
+}
+
+function stateFromAddress(address: string | null) {
+  const match = address?.match(/,\s*([A-Z]{2})\s+\d{5}/)
+  return match?.[1] || ""
+}
+
+function shopCategoryFromQuery(query: string, name: string) {
+  if (/tint/i.test(query) || /tint/i.test(name)) return "Tint"
+  if (/wrap/i.test(query) || /wrap|vinyl/i.test(name)) return "Wrap"
+  if (/audio/i.test(query) || /audio|stereo/i.test(name)) return "Audio"
+  if (/tire/i.test(query) || /tire|wheel/i.test(name)) return "Wheels"
+  return "Repair"
 }

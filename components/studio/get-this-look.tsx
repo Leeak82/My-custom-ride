@@ -15,14 +15,18 @@ export function GetThisLook({
   render,
   mods,
   shopName,
+  shopSlug,
   carLabel,
   city,
+  defaultZip = "",
 }: {
   render: RenderDTO | null
   mods: Array<{ productId?: string; label: string; option?: string; shopItemId?: string; fromShop?: string }>
   shopName?: string
+  shopSlug?: string
   carLabel: string
   city?: string
+  defaultZip?: string
 }) {
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [message, setMessage] = useState("")
@@ -40,7 +44,7 @@ export function GetThisLook({
         zip: formData.get("zip"),
         car: formData.get("car") || carLabel,
         renderId: render.id,
-        shopSlug: render.shopSlug || undefined,
+        shopSlug: shopSlug || undefined,
         city: city || undefined,
         mods,
       }),
@@ -124,7 +128,7 @@ export function GetThisLook({
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="lead-zip">ZIP</Label>
-            <Input id="lead-zip" name="zip" inputMode="numeric" required autoComplete="postal-code" className="h-11" />
+            <Input id="lead-zip" name="zip" inputMode="numeric" required autoComplete="postal-code" className="h-11" defaultValue={defaultZip} key={defaultZip || "zip"} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="lead-car">Car</Label>
@@ -132,7 +136,7 @@ export function GetThisLook({
           </div>
         </div>
         <p className="text-xs text-muted-foreground" role="status">
-          {status === "idle" ? "Email or phone is enough, plus a ZIP. A quote is not a charge." : message}
+          {status === "idle" ? (shopSlug ? `This quote goes to ${shopName}. A quote is not a charge.` : "We'll save this request. It is only sent to a partner shop near you.") : message}
         </p>
       </form>
       <div className="grid gap-3 border-t pt-3">
