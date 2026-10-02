@@ -24,7 +24,9 @@ import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+import { PickRide } from "@/components/studio/pick-ride"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
+import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
@@ -107,6 +109,8 @@ export function StudioApp({
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
   const [renderFailed, setRenderFailed] = useState(false)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
+  const [photoNote, setPhotoNote] = useState("")
+  const [rideWait, setRideWait] = useState("")
   const resumeOnce = useRef(false)
 
   const flow = {
@@ -194,6 +198,7 @@ export function StudioApp({
     setVehicle(saved.vehicle)
     setVehicleConfirmed(saved.vehicleConfirmed)
     setDraft(saved.fields)
+    setPhotoNote(saved.photoNote || "")
     const mods: BuildMod[] = []
     for (const part of saved.mods) {
       const product = getProduct(part.productId)
@@ -222,9 +227,10 @@ export function StudioApp({
         fields: draft,
         mods: build.map((item) => ({ productId: item.product.id, options: item.options })),
         carLabel,
+        photoNote,
       }),
     )
-  }, [step, kind, upload, vehicle, vehicleConfirmed, draft, build, carLabel])
+  }, [step, kind, upload, vehicle, vehicleConfirmed, draft, build, carLabel, photoNote])
 
   useEffect(() => {
     void fetch("/api/session")
@@ -307,15 +313,90 @@ export function StudioApp({
     [stack, build],
   )
 
-  async function useSample(src: string) {
+  async function applySample(src: string) {
     const response = await fetch(src)
     const blob = await response.blob()
     await uploadPhoto(new File([blob], "sample.jpg", { type: blob.type || "image/jpeg" }))
   }
 
+  async function postRide(payload: { year: number; make: string; model: string; trim: string; color: string; class: RidePick["vehicleClass"] }, retry: boolean) {
+    const response = await fetch("/api/vehicle-base", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, retry }),
+    })
+    const body = (await response.json()) as {
+      status?: string
+      note?: string
+      upload?: UploadState
+      vehicle?: { year: number | null; make: string; model: string; trim?: string; color?: string; body?: string; class?: "car" | "motorcycle" }
+      error?: { message?: string }
+    }
+    if (!response.ok) throw new Error(body.error?.message || "Could not get that ride.")
+    return body
+  }
+
+  async function pickRide(ride: RidePick) {
+    const year = clampRideYear(ride.year)
+    const label = [year, ride.make, ride.model].filter(Boolean).join(" ")
+    setBusy("upload")
+    setRideWait(label)
+    setError("")
+    setLockNote("")
+    try {
+      const payload = {
+        year,
+        make: ride.make,
+        model: ride.model,
+        trim: ride.trim || "",
+        color: ride.color,
+        class: ride.vehicleClass,
+      }
+      let body = await postRide(payload, true)
+      const started = clockNow()
+      while (body.status === "pending") {
+        if (clockNow() - started > 120_000) throw new Error("That photo is taking too long. Try again.")
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        body = await postRide(payload, false)
+      }
+      if (body.status !== "ready" || !body.upload || !body.vehicle) throw new Error("Could not get that ride.")
+      setUpload(body.upload)
+      setKind("exterior")
+      setStack([])
+      setActive(null)
+      setVariants([])
+      setBuild([])
+      setDetection(null)
+      setDetecting(false)
+      setPhotoNote(body.note || "")
+      const nextYear = body.vehicle.year
+      const trim = body.vehicle.trim || ""
+      setDraft({ year: nextYear ? String(nextYear) : "", make: body.vehicle.make, model: body.vehicle.model, trim })
+      setVehicle({
+        year: nextYear,
+        make: body.vehicle.make,
+        model: body.vehicle.model,
+        trim,
+        body: body.vehicle.body,
+        class: body.vehicle.class || ride.vehicleClass,
+        listed: true,
+      })
+      setCarLabel([body.vehicle.color, nextYear, body.vehicle.make, body.vehicle.model, trim].filter(Boolean).join(" "))
+      setVehicleConfirmed(true)
+      setStep(3)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not get that ride.")
+    } finally {
+      setRideWait("")
+      setBusy(null)
+    }
+  }
+
   async function uploadPhoto(file: File) {
     setBusy("upload")
+    setRideWait("")
     setError("")
+    setPhotoNote("")
     setVehicleConfirmed(false)
     setDetection(null)
     try {
@@ -687,15 +768,7 @@ export function StudioApp({
 
         {step === 1 ? (
           <div className="mt-3 grid gap-3">
-            <p className="text-sm text-muted-foreground">Start with a photo of your vehicle, or try a sample below.</p>
-            <div>
-              <h2 className="text-sm font-medium">Try a sample</h2>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {STUDIO_SAMPLES.map((sample) => (
-                  <SampleButton key={sample.src} label={sample.label} credit={sample.credit} src={sample.src} onClick={() => void useSample(sample.src)} />
-                ))}
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground">A photo of your own vehicle gives the most realistic result.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">
                 <span className="text-sm">{busy === "upload" ? "Preparing…" : "Take a photo"}</span>
@@ -706,10 +779,23 @@ export function StudioApp({
                 <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file) }} />
               </label>
             </div>
+            <PickRide busy={busy === "upload"} onPick={(ride) => void pickRide(ride)} />
+            {rideWait ? <p className="text-sm" role="status">Getting a clean photo of your {rideWait}…</p> : null}
             {upload ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={upload.url} alt="Your uploaded vehicle" className="h-28 w-full rounded-2xl bg-black object-contain" />
+              <div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={upload.url} alt="Your uploaded vehicle" className="h-28 w-full rounded-2xl bg-black object-contain" />
+                {photoNote ? <p className="mt-1 text-xs text-muted-foreground">{photoNote}</p> : null}
+              </div>
             ) : null}
+            {STUDIO_SAMPLES.filter((sample) => sample.src.includes("interior")).map((sample) => (
+              <div key={sample.src}>
+                <h2 className="text-sm font-medium">Or start from a cabin</h2>
+                <div className="mt-2 max-w-[11rem]">
+                  <SampleButton label={sample.label} credit={sample.credit} src={sample.src} onClick={() => void applySample(sample.src)} />
+                </div>
+              </div>
+            ))}
           </div>
         ) : null}
 
@@ -727,9 +813,12 @@ export function StudioApp({
                     {isShown(guess.color, guess.confidence) ? ` · ${guess.color}` : ""}
                   </p>
                 </>
-              ) : detecting ? null : (
+              ) : detecting ? null : photoNote ? (
+                <p className="font-heading text-2xl">Your {carLabel || "ride"} is ready.</p>
+              ) : (
                 <p>We could not tell the vehicle from this photo. Enter it below.</p>
               )}
+              {photoNote ? <p className="mt-2 text-sm text-muted-foreground">{photoNote}</p> : null}
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 <Field label="Year" value={draft.year} onChange={(year) => { setDraft((current) => ({ ...current, year })); setVehicleConfirmed(false) }} />
                 <Field label="Make" value={draft.make} onChange={(make) => { setDraft((current) => ({ ...current, make })); setVehicleConfirmed(false) }} />
@@ -747,6 +836,8 @@ export function StudioApp({
 
         {step === 3 ? (
           <div className="mt-4 grid gap-4">
+            {carLabel ? <p className="text-sm">{carLabel}</p> : null}
+            {photoNote ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             <ShopPanel zip={zip} onZip={setZip} onCity={setQuoteCity} kind={shopKind(editing, vehicle)} selectedShop={pickedShop} onPick={setPickedShop} />
             <div>
               <h2 className="text-sm text-muted-foreground">Your build</h2>
@@ -836,6 +927,7 @@ export function StudioApp({
                 Compare to the original photo
               </label>
             ) : null}
+            {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
           </div>
         ) : null}
@@ -846,6 +938,7 @@ export function StudioApp({
             {active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : null}
+            {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
             <GetThisLook render={active} mods={mods} shopName={shop?.name} carLabel={carLabel} city={quoteCity} />
             <div className="flex flex-wrap gap-3 text-sm">

@@ -50,6 +50,28 @@ const SPORT_SAMPLE: BodySample = {
   note: "A 2008 Yamaha YZF-R1 by PekePON, CC BY-SA 3.0 and GFDL, via Wikimedia Commons. It is a sample, not a photo of the motorcycle you picked.",
 }
 
+/** A credited Wikimedia photo of this make and model, when we have one. */
+export function licensedRideSample(make: string, model: string): StudioSample | null {
+  const foldedMake = make.toLowerCase()
+  const foldedModel = model.toLowerCase().replace(/[^a-z0-9]+/g, "")
+  if (!foldedMake.includes("yamaha")) return null
+  if (foldedModel.includes("mt07")) {
+    return {
+      src: "/samples/motorcycle-mt07.jpg",
+      label: "Yamaha MT-07",
+      credit: "Trougnouf, CC BY 4.0, via Wikimedia Commons",
+    }
+  }
+  if (foldedModel === "yzfr1" || foldedModel === "r1") {
+    return {
+      src: "/samples/motorcycle-r1.jpg",
+      label: "Yamaha YZF-R1",
+      credit: "PekePON, CC BY-SA 3.0, via Wikimedia Commons",
+    }
+  }
+  return null
+}
+
 /** Photos offered on step 1. Each one is a credited Wikimedia Commons file. */
 export const STUDIO_SAMPLES: StudioSample[] = [
   {

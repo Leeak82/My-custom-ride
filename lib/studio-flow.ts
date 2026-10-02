@@ -86,7 +86,7 @@ export function suggestionLine(guess: VehicleGuess) {
 /** Why a later step cannot be opened yet. Completed and current steps stay open. */
 export function enterReason(step: StudioStep, state: FlowState): string | null {
   if (step <= 1) return null
-  if (!state.hasPhoto) return "Add a photo, use the camera, or pick a sample first."
+  if (!state.hasPhoto) return "Add a photo or pick your ride first."
   if (step >= 3 && !state.vehicleConfirmed) return "Confirm the vehicle first."
   if (step >= 4 && state.modCount < 1) return "Add at least one mod. Nothing is selected yet."
   if (step >= 5 && !state.hasRender) return "Render the build first."
@@ -96,7 +96,7 @@ export function enterReason(step: StudioStep, state: FlowState): string | null {
 export function primaryAction(step: StudioStep, state: FlowState): { label: string; disabled: boolean; reason: string | null } {
   const current = STUDIO_STEPS[step - 1]
   if (step === 1) {
-    const reason = state.hasPhoto ? null : "Add a photo, use the camera, or pick a sample first."
+    const reason = state.hasPhoto ? null : "Add a photo or pick your ride first."
     return { label: current.next, disabled: Boolean(reason), reason }
   }
   if (step === 2) {

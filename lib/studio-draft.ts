@@ -20,6 +20,7 @@ export type StudioDraft = {
   fields: { year: string; make: string; model: string; trim: string }
   mods: { productId: string; options: RenderOptions }[]
   carLabel: string
+  photoNote?: string
 }
 
 export function serializeStudioDraft(draft: StudioDraft) {
@@ -64,6 +65,7 @@ export function parseStudioDraft(raw: string | null): StudioDraft | null {
       },
       mods,
       carLabel: typeof value.carLabel === "string" ? value.carLabel.slice(0, 80) : "",
+      photoNote: typeof value.photoNote === "string" ? value.photoNote.slice(0, 180) : "",
     }
   } catch {
     return null

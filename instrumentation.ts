@@ -8,5 +8,11 @@ export async function register() {
     } catch (error) {
       console.error(JSON.stringify({ event: "render_recovery_failed", message: error instanceof Error ? error.message : String(error) }))
     }
+    try {
+      const { failInterruptedVehicleBases } = await import("@/lib/vehicle-base")
+      await failInterruptedVehicleBases()
+    } catch (error) {
+      console.error(JSON.stringify({ event: "vehicle_base_recovery_failed", message: error instanceof Error ? error.message : String(error) }))
+    }
   }
 }
