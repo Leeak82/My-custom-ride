@@ -1,63 +1,77 @@
 import { Agent } from "undici"
+import { circuitFailure, circuitOpen, circuitSuccess } from "@/lib/shops/breaker"
+import { createBoundedCache } from "@/lib/shops/cache"
 import type { GeoPoint, PostalCode } from "@/lib/shops/geo"
 import { normalizePostal, normalizeState } from "@/lib/shops/geo"
 import { pace } from "@/lib/shops/limit"
 
 const ipv4 = new Agent({ connect: { family: 4 } })
 const USER_AGENT = "MyCustomRide/1.0 (shop search; https://my-custom-ride.onrender.com)"
-const cache = new Map<string, { at: number; geo: GeoPoint | null }>()
 const TTL_MS = 24 * 60 * 60 * 1000
 const MISS_TTL_MS = 60 * 60 * 1000
+export const GEOCODE_TIMEOUT_MS = 4_000
+const cache = createBoundedCache<GeoPoint | null>({
+  max: 1_000,
+  ttlMs: TTL_MS,
+  missTtlMs: MISS_TTL_MS,
+  isMiss: (geo) => !geo,
+})
 
 export async function geocodeZip(raw: string): Promise<GeoPoint | null> {
   const postal = normalizePostal(raw)
   if (!postal) return null
   const key = `${postal.country}:${postal.code}`
   const cached = cache.get(key)
-  if (cached && Date.now() - cached.at < (cached.geo ? TTL_MS : MISS_TTL_MS)) return cached.geo
+  if (cached !== undefined) return cached
   const geo = postal.country === "CA" ? await geocodeCanada(postal) : await geocodeUs(postal.code)
-  cache.set(key, { at: Date.now(), geo })
+  cache.set(key, geo)
   return geo
 }
 
 export async function reverseGeocode(lat: number, lon: number): Promise<GeoPoint | null> {
   const key = `rev:${lat.toFixed(2)},${lon.toFixed(2)}`
   const cached = cache.get(key)
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.geo
+  if (cached !== undefined) return cached
   const geo = await photonReverse(lat, lon)
-  if (geo) cache.set(key, { at: Date.now(), geo })
+  if (geo) cache.set(key, geo)
   return geo
 }
 
 async function geocodeUs(zip: string): Promise<GeoPoint | null> {
-  try {
-    const fromZip = await zippopotam("us", zip)
-    if (fromZip) return fromZip
-  } catch (error) {
-    const named = await nominatim(zip, "us")
-    if (named) return named
-    throw error
-  }
-  return nominatim(zip, "us")
+  const primary = await callProvider("zippopotam", () => zippopotam("us", zip))
+  if (primary.ok && primary.value) return primary.value
+  const fallback = await callProvider("nominatim", () => nominatim(zip, "us"))
+  if (fallback.ok && fallback.value) return fallback.value
+  if (!primary.ok && !fallback.ok) throw new Error("geocoder busy")
+  return null
 }
 
 async function geocodeCanada(postal: PostalCode): Promise<GeoPoint | null> {
+  const primary = await callProvider("nominatim", () => nominatim(postal.code, "ca"))
+  if (primary.ok && primary.value) return primary.value
+  const fallback = await callProvider("zippopotam", () => zippopotam("ca", postal.code.slice(0, 3)))
+  if (fallback.ok && fallback.value) return fallback.value
+  if (!primary.ok && !fallback.ok) throw new Error("geocoder busy")
+  return null
+}
+
+async function callProvider<T>(name: string, run: () => Promise<T | null>): Promise<{ ok: true; value: T | null } | { ok: false }> {
+  if (circuitOpen(name)) return { ok: false }
   try {
-    const fromName = await nominatim(postal.code, "ca")
-    if (fromName) return fromName
-  } catch (error) {
-    const fromZip = await zippopotam("ca", postal.code.slice(0, 3))
-    if (fromZip) return fromZip
-    throw error
+    const value = await run()
+    circuitSuccess(name)
+    return { ok: true, value }
+  } catch {
+    circuitFailure(name)
+    return { ok: false }
   }
-  return zippopotam("ca", postal.code.slice(0, 3))
 }
 
 async function zippopotam(country: "us" | "ca", code: string): Promise<GeoPoint | null> {
   const response = await fetch(`https://api.zippopotam.us/${country}/${encodeURIComponent(code)}`, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT },
     dispatcher: ipv4,
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
   } as RequestInit)
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`ZIP lookup returned ${response.status}`)
@@ -79,9 +93,9 @@ async function nominatim(postal: string, country: "us" | "ca"): Promise<GeoPoint
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT },
     dispatcher: ipv4,
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
   } as RequestInit)
-  if (response.status === 429) return null
+  if (response.status === 429) throw new Error("Nominatim returned 429")
   if (!response.ok) throw new Error(`Nominatim returned ${response.status}`)
   const body = (await response.json()) as {
     lat?: string
@@ -106,7 +120,7 @@ async function photonReverse(lat: number, lon: number): Promise<GeoPoint | null>
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT },
     dispatcher: ipv4,
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
   } as RequestInit)
   if (!response.ok) return null
   const body = (await response.json()) as {
