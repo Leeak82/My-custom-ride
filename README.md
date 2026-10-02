@@ -58,6 +58,7 @@ See `.env.example`. The important ones:
 | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Test-mode Checkout subscriptions. Leave blank for the labeled demo plan. |
 | `RESEND_API_KEY` | Sends magic links. Without it, development returns the link. |
 | `EMAIL_FROM` | Sender after `mycustomride.app` is verified in Resend. Until then, leave it unset or set `RESEND_SANDBOX=1` so mail goes from `onboarding@resend.dev`. |
+| `EMAIL_LOGIN_ENABLED` | Set to `1` to show the magic-link form while mail is still in the Resend sandbox. Leave unset and the form returns on its own once `EMAIL_FROM` is a verified domain. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `VERIFY_SERVICE_SID` | Twilio Verify for referral phone checks. Without them, development returns a labeled code. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in, shown first once both are set. Register the redirect URI `{APP_URL}/api/auth/google/callback`. |
 | `SOVRN_COMMERCE_KEY` | Default wrap for CARiD, Tire Rack, Crutchfield, and Sonic Electronix (`redirect.viglink.com`). |

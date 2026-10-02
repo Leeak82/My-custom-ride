@@ -26,6 +26,36 @@ export function shouldRetryUnverifiedDomain(from: string, message: string) {
   return /domain is not verified/i.test(message)
 }
 
+type DomainCache = { domain: string; at: number; verified: boolean }
+let domainCache: DomainCache | null = null
+
+export function clearResendDomainCache() {
+  domainCache = null
+}
+
+/** True when this sender domain is verified in the Resend account. Sandbox and lookup failures are not verified. */
+export async function resendDomainVerified(key: string, domain: string) {
+  const name = domain.trim().toLowerCase()
+  if (!key || !name || name === "resend.dev") return false
+  const now = Date.now()
+  if (domainCache && domainCache.domain === name && now - domainCache.at < 5 * 60 * 1000) return domainCache.verified
+  try {
+    const response = await fetch("https://api.resend.com/domains", {
+      headers: { Authorization: `Bearer ${key}` },
+    })
+    if (!response.ok) {
+      domainCache = { domain: name, at: now, verified: false }
+      return false
+    }
+    const body = (await response.json()) as { data?: { name?: string; status?: string }[] }
+    const verified = (body.data ?? []).some((row) => row.name?.toLowerCase() === name && row.status === "verified")
+    domainCache = { domain: name, at: now, verified }
+    return verified
+  } catch {
+    return false
+  }
+}
+
 export function resendErrorDetail(status: number, body: string) {
   const cleaned = body.replace(/re_[A-Za-z0-9_]+/g, "[redacted]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
   try {

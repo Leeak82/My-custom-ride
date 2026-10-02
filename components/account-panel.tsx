@@ -19,7 +19,7 @@ export function AccountPanel() {
     user: { email: string } | null
     credits?: CreditSnapshot
     google?: boolean
-    auth?: { google?: boolean }
+    auth?: { email?: boolean; google?: boolean }
   } | null>(null)
 
   async function refresh() {
@@ -118,13 +118,15 @@ export function AccountPanel() {
           ) : (
             <p className="text-sm text-[var(--muted-ink)]">Google sign-in stays off until client credentials are set.</p>
           )}
-          <form onSubmit={(event) => void sendLink(event)} className="grid gap-3">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" />
-            <Button type="submit" variant={session?.google || session?.auth?.google ? "outline" : "default"} className="h-11">
-              Email me a sign-in link
-            </Button>
-          </form>
+          {session?.auth?.email ? (
+            <form onSubmit={(event) => void sendLink(event)} className="grid gap-3">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" autoComplete="email" />
+              <Button type="submit" variant={session?.google || session?.auth?.google ? "outline" : "default"} className="h-11">
+                Email me a sign-in link
+              </Button>
+            </form>
+          ) : null}
         </div>
       )}
       {message || queryNote ? <p role="status">{message || queryNote}</p> : null}

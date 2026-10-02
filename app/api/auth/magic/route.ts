@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db"
 import { getActor } from "@/lib/actor"
 import { newMagicToken } from "@/lib/session"
 import { fail, withDevice } from "@/lib/respond"
-import { EMAIL_SIGNIN_LATER } from "@/lib/auth-methods"
+import { authMethodsFromEnv, EMAIL_SIGNIN_LATER } from "@/lib/auth-methods"
 import { safeNextPath } from "@/lib/return-path"
 import { JobError } from "@/lib/render-job"
 
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { email?: string; next?: string }
     const email = (body.email ?? "").trim().toLowerCase()
     if (!EMAIL.test(email)) throw new JobError(400, "bad_email", "Enter a real email address.")
+    if (!(await authMethodsFromEnv()).email) throw new JobError(503, "email_unavailable", EMAIL_SIGNIN_LATER)
     const next = safeNextPath(body.next)
     const { token, tokenHash } = newMagicToken()
     await prisma.magicLink.create({

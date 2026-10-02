@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { RESEND_SANDBOX_FROM, resendErrorDetail, resendFromAddress, sendResend } from "@/lib/mail"
+import { clearResendDomainCache, RESEND_SANDBOX_FROM, resendDomainVerified, resendErrorDetail, resendFromAddress, sendResend } from "@/lib/mail"
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -42,6 +42,22 @@ describe("resend sender", () => {
     expect(JSON.parse(bodies[0]).from).toContain("renders@mycustomride.app")
     expect(JSON.parse(bodies[1]).from).toBe(RESEND_SANDBOX_FROM)
     expect(bodies.join("")).not.toContain("re_testkey")
+  })
+
+  it("treats a verified domain as ready and the sandbox sender as not", async () => {
+    clearResendDomainCache()
+    await expect(resendDomainVerified("re_testkey", "resend.dev")).resolves.toBe(false)
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ data: [{ name: "mycustomride.app", status: "pending" }] }), { status: 200 })),
+    )
+    await expect(resendDomainVerified("re_testkey", "mycustomride.app")).resolves.toBe(false)
+    clearResendDomainCache()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ data: [{ name: "mycustomride.app", status: "verified" }] }), { status: 200 })),
+    )
+    await expect(resendDomainVerified("re_testkey", "mycustomride.app")).resolves.toBe(true)
   })
 
   it("does not retry when the key itself is rejected", async () => {

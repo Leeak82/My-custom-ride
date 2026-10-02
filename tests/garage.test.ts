@@ -2,7 +2,7 @@ import fs from "fs"
 import sharp from "sharp"
 import { afterEach, describe, expect, it } from "vitest"
 import { deleteUserAccount } from "@/lib/account-delete"
-import { authMethods, EMAIL_SIGNIN_LATER } from "@/lib/auth-methods"
+import { authMethods, emailLoginDecision, EMAIL_SIGNIN_LATER } from "@/lib/auth-methods"
 import { prisma } from "@/lib/db"
 import { estimateLabel, priceRange } from "@/lib/estimate"
 import { deleteBuild, duplicateBuild, listBuilds, renameBuild, createVehicle, updateVehicle, deleteVehicle } from "@/lib/garage"
@@ -44,8 +44,18 @@ describe("sign-in availability", () => {
       google: true,
       comingSoon: false,
     })
-    expect(authMethods({ resend: "re_test", googleId: "", googleSecret: "", production: true }).email).toBe(true)
+    expect(authMethods({ resend: "re_test", googleId: "id", googleSecret: "secret", production: true }).email).toBe(false)
+    expect(authMethods({ resend: "re_test", googleId: "id", googleSecret: "secret", production: true, emailLogin: true })).toEqual({
+      email: true,
+      google: true,
+      comingSoon: false,
+    })
     expect(authMethods({ resend: "", googleId: "", googleSecret: "", production: false }).email).toBe(true)
+    expect(emailLoginDecision({ EMAIL_FROM: "", RESEND_SANDBOX: "" }, true)).toBe("off")
+    expect(emailLoginDecision({ EMAIL_FROM: "My Custom Ride <renders@mycustomride.app>", RESEND_SANDBOX: "1" }, true)).toBe("off")
+    expect(emailLoginDecision({ EMAIL_FROM: "My Custom Ride <renders@mycustomride.app>" }, true)).toBe("check")
+    expect(emailLoginDecision({ EMAIL_FROM: "", EMAIL_LOGIN_ENABLED: "1" }, true)).toBe("on")
+    expect(emailLoginDecision({ EMAIL_FROM: "My Custom Ride <renders@mycustomride.app>", EMAIL_LOGIN_ENABLED: "0" }, true)).toBe("off")
     expect(EMAIL_SIGNIN_LATER).not.toMatch(/not configured/i)
   })
 })

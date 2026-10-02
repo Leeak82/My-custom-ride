@@ -87,7 +87,7 @@ export function StudioApp({
   const [paywall, setPaywall] = useState<null | "auth" | "pay">(null)
   const [signedIn, setSignedIn] = useState(false)
   const [sessionReady, setSessionReady] = useState(false)
-  const [authMethods, setAuthMethods] = useState({ email: true, google: false })
+  const [authMethods, setAuthMethods] = useState({ email: false, google: false })
   const signedInRef = useRef(false)
   const [group, setGroup] = useState<ModGroup | null>(null)
   const [changeOpen, setChangeOpen] = useState(false)
