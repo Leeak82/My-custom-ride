@@ -1,0 +1,116 @@
+import crypto from "crypto"
+import fs from "fs"
+import sharp from "sharp"
+import { afterEach, describe, expect, it } from "vitest"
+import { creditSnapshot } from "@/lib/billing"
+import { prisma } from "@/lib/db"
+import { enqueueRender, expireStaleRenderJobs, readRenderJob, saveUpload, waitForRenderJob } from "@/lib/render-job"
+import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
+
+async function fixture(label: string) {
+  const deviceId = crypto.randomUUID()
+  await prisma.device.create({ data: { id: deviceId } })
+  const user = await prisma.user.create({ data: { email: `${label}-${deviceId}@example.com` } })
+  const image = await sharp({
+    create: { width: 640, height: 480, channels: 3, background: { r: 40, g: 40, b: 40 } },
+  })
+    .jpeg()
+    .toBuffer()
+  const upload = await saveUpload({
+    deviceId,
+    userId: user.id,
+    bytes: image,
+    mime: "image/jpeg",
+    kind: "exterior",
+    ip: `job-${deviceId}`,
+  })
+  return { deviceId, user, upload }
+}
+
+describe("render jobs", () => {
+  const files: string[] = []
+
+  afterEach(() => {
+    for (const file of files.splice(0)) fs.rmSync(file, { force: true })
+  })
+
+  it("finishes a job without a second charge when the same request is repeated", async () => {
+    const { deviceId, user, upload } = await fixture("job")
+    const requestId = crypto.randomUUID()
+    const first = await enqueueRender({
+      deviceId,
+      userId: user.id,
+      uploadId: upload.id,
+      productId: "enkei-rpf1",
+      options: { finish: "Gold", size: "17x9" },
+      ip: `job-render-${deviceId}`,
+      clientRequestId: requestId,
+    })
+    const second = await enqueueRender({
+      deviceId,
+      userId: user.id,
+      uploadId: upload.id,
+      productId: "enkei-rpf1",
+      options: { finish: "Gold", size: "17x9" },
+      ip: `job-render-again-${deviceId}`,
+      clientRequestId: requestId,
+    })
+    expect(second.id).toBe(first.id)
+    await waitForRenderJob(first.id)
+    const done = await readRenderJob(first.id, { deviceId, userId: user.id })
+    expect(done.status).toBe("done")
+    expect(done.refunded).toBe(false)
+    const result = done.result as { render: { id: string } }
+    expect(result.render.id).toBeTruthy()
+    const stored = await prisma.render.findUnique({ where: { id: result.render.id } })
+    expect(stored?.userId).toBe(user.id)
+    if (stored) files.push(stored.imagePath, stored.displayPath)
+    const credits = await creditSnapshot(deviceId, user.id)
+    expect(credits.introRemaining).toBe(4)
+  })
+
+  it("refunds a render that was still running when the process stopped", async () => {
+    const { deviceId, user, upload } = await fixture("stale")
+    await prisma.user.update({ where: { id: user.id }, data: { introUsed: 1 } })
+    const job = await prisma.renderJob.create({
+      data: {
+        deviceId,
+        userId: user.id,
+        status: "running",
+        stage: "building",
+        uploadId: upload.id,
+        productId: "enkei-rpf1",
+        chargeSource: "intro",
+        startedAt: new Date(Date.now() - 3 * 60 * 1000),
+      },
+    })
+    expect(await expireStaleRenderJobs()).toBe(1)
+    const failed = await prisma.renderJob.findUnique({ where: { id: job.id } })
+    expect(failed?.status).toBe("failed")
+    expect(failed?.refunded).toBe(true)
+    expect(failed?.error).toBe("That render didn't finish. Try again")
+    const credits = await creditSnapshot(deviceId, user.id)
+    expect(credits.introRemaining).toBe(5)
+    expect(await expireStaleRenderJobs()).toBe(0)
+  })
+
+  it("returns the credit for an upload that was charged and never saved", async () => {
+    const { user, upload } = await fixture("stranded")
+    await prisma.user.update({ where: { id: user.id }, data: { introUsed: 1 } })
+    await prisma.upload.update({
+      where: { id: upload.id },
+      data: { createdAt: new Date("2026-10-02T01:20:00.000Z") },
+    })
+    const window = {
+      now: new Date("2026-10-02T02:00:00.000Z"),
+      start: new Date("2026-10-02T01:15:00.000Z"),
+      end: new Date("2026-10-02T01:25:00.000Z"),
+    }
+    const once = await refundStrandedRenderCredits(window)
+    expect(once).toEqual([{ userId: user.id, source: "intro" }])
+    const again = await refundStrandedRenderCredits(window)
+    expect(again).toEqual([])
+    const saved = await prisma.user.findUnique({ where: { id: user.id } })
+    expect(saved?.introUsed).toBe(0)
+  })
+})

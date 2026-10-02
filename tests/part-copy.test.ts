@@ -34,4 +34,25 @@ describe("part card copy", () => {
     expect(shortPrice(getProduct("caliper-brembo-style")!)).toBeNull()
     expect(stripPreviewPrefix("Early preview. Black covers.")).toBe("Black covers.")
   })
+
+  it("replaces cut-off upholstery lines with chips and unit prices", () => {
+    expect(partChips(getProduct("uph-alcantara-avant")!)).toContain("Camel")
+    expect(partChips(getProduct("uph-suedezkin")!)).toContain("Microfiber suede")
+    expect(partCaption(getProduct("uph-alcantara-avant")!)).toBeNull()
+    expect(partCaption(getProduct("uph-suedezkin")!)).toBeNull()
+    expect(shortPrice(getProduct("uph-alcantara-avant")!)).toBe("$127/yd")
+    expect(shortPrice(getProduct("uph-suedezkin")!)).toBe("$159/yd")
+    expect(shortPrice(getProduct("uph-spradling-vinyl")!)).toBe("$11/yd")
+    expect(shortPrice(getProduct("uph-dash-2080-m12")!)).toBe("$14/ft")
+    expect(shortPrice(getProduct("uph-katzkin-thread")!)).toBe("$48/spool")
+    expect(shortPrice(getProduct("uph-starlight-sedan")!)).toBe("$127.87")
+    expect(shortPrice(getProduct("uph-katzkin-leather")!)).toBe("$2,195")
+
+    for (const product of catalog.products) {
+      const caption = partCaption(product)
+      if (!caption) continue
+      const sentence = stripPreviewPrefix(product.about).split(/[.!?]/)[0]?.trim() ?? ""
+      expect(caption.replace(/[.!?]+$/, "")).toBe(sentence)
+    }
+  })
 })

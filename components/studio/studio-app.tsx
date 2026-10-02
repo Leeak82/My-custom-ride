@@ -17,6 +17,7 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 import { PartThumb } from "@/components/studio/part-illustration"
+import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { trackClient } from "@/lib/track-client"
@@ -26,6 +27,7 @@ import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
+import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroups, type ModGroup } from "@/lib/mod-offers"
@@ -103,6 +105,10 @@ export function StudioApp({
   const [compareOriginal, setCompareOriginal] = useState(false)
   const [pickedShop, setPickedShop] = useState<{ slug: string; name: string } | null>(shop ? { slug: shop.slug, name: shop.name } : null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
+  const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
+  const [renderFailed, setRenderFailed] = useState(false)
+  const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
+  const resumeOnce = useRef(false)
 
   const flow = {
     hasPhoto: Boolean(upload),
@@ -424,6 +430,58 @@ export function StudioApp({
     setBuild((rows) => rows.map((row) => (row.product.id === editing.id ? { ...row, options: next } : row)))
   }
 
+  function rememberJob(job: StoredRenderJob | null) {
+    if (!job) window.sessionStorage.removeItem(RENDER_JOB_KEY)
+    else window.sessionStorage.setItem(RENDER_JOB_KEY, JSON.stringify(job))
+  }
+
+  function applyRenderFailure(code: string | undefined, message: string | undefined) {
+    setBusy(null)
+    setRenderStartedAt(null)
+    if (code === "auth_required") setPaywall("auth")
+    if (code === "payment_required" || code === "plan_required") setPaywall("pay")
+    const keepMessage = code === "auth_required" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    if (keepMessage) {
+      setRenderFailed(false)
+      setError(message || "Render failed")
+      return
+    }
+    setError("")
+    setRenderFailed(true)
+  }
+
+  async function pollRenderJob(id: string, startedAt: number) {
+    while (clockNow() - startedAt < RENDER_DEADLINE_MS) {
+      let job: { status?: string; result?: { render?: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }; error?: string; errorCode?: string } | null = null
+      try {
+        const response = await fetch(`/api/render-jobs/${id}`, { cache: "no-store" })
+        if (response.status === 404) break
+        const body = await response.json()
+        job = body.job ?? null
+      } catch {
+        job = null
+      }
+      if (job?.status === "done" && job.result?.render) return job.result
+      if (job?.status === "failed") {
+        throw Object.assign(new Error(job.errorCode === "no_visible_change" && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+    }
+    await fetch(`/api/render-jobs/${id}/cancel`, { method: "POST" }).catch(() => undefined)
+    throw Object.assign(new Error(UNFINISHED_RENDER), { code: "render_timeout" })
+  }
+
+  function showRenderResult(result: { render: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }, done: RenderDTO[]) {
+    if (result.credits) setCredits(result.credits)
+    const pair = (Array.isArray(result.variants) && result.variants.length ? result.variants : [result.render]) as RenderDTO[]
+    setVariants(pair)
+    const primaryRender = pair[0] ?? result.render
+    const next = [...done, primaryRender]
+    setActive(primaryRender)
+    setStack(next)
+    return primaryRender.id
+  }
+
   async function renderBuild() {
     if (!upload || !build.length) return
     const preview = build.filter((mod) => !mod.product.shopItemId)
@@ -433,50 +491,90 @@ export function StudioApp({
     }
     setBusy("render")
     setError("")
+    setRenderFailed(false)
     setShareUrl("")
-    let parent: string | null = null
-    const done: RenderDTO[] = []
-    for (const mod of preview) {
-      const response = await fetch("/api/render", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uploadId: upload.id,
-          productId: mod.product.id,
-          options: mod.options,
-          parentRenderId: parent,
-          stack: Boolean(parent),
-          carLabel,
-          vehicle: vehicle
-            ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
-            : undefined,
-          shopSlug: shop?.slug,
-          photoKind: kindOf(mod.product.category),
-        }),
-      })
-      const body = await response.json()
-      if (body.credits) setCredits(body.credits)
-      if (!response.ok) {
-        if (body.error?.code === "auth_required") setPaywall("auth")
-        if (body.error?.code === "payment_required" || body.error?.code === "plan_required") setPaywall("pay")
-        setError(body.error?.message || "Render failed")
-        setBusy(null)
-        if (done.length) {
-          setStack(done)
-          setActive(done[done.length - 1] ?? null)
+    let parent: string | null = stack.at(-1)?.id ?? null
+    const done: RenderDTO[] = [...stack]
+    const remaining = preview.slice(Math.min(done.length, preview.length))
+    setRenderMod({ index: done.length + 1, count: preview.length })
+    for (const [offset, mod] of remaining.entries()) {
+      const modStarted = clockNow()
+      setRenderStartedAt(modStarted)
+      setRenderMod({ index: done.length + offset + 1, count: preview.length })
+      const pending = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
+      const requestId = pending && !pending.jobId ? pending.requestId : crypto.randomUUID()
+      rememberJob({ requestId, startedAt: modStarted })
+      try {
+        const response = await fetch("/api/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uploadId: upload.id,
+            productId: mod.product.id,
+            options: mod.options,
+            parentRenderId: parent,
+            stack: Boolean(parent),
+            carLabel,
+            vehicle: vehicle
+              ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
+              : undefined,
+            shopSlug: shop?.slug,
+            photoKind: kindOf(mod.product.category),
+            clientRequestId: requestId,
+          }),
+        })
+        const body = await response.json().catch(() => null)
+        if (!response.ok || !body?.job?.id) {
+          applyRenderFailure(body?.error?.code, body?.error?.message)
+          rememberJob(null)
+          return
         }
+        rememberJob({ requestId, jobId: body.job.id, startedAt: modStarted })
+        const result = await pollRenderJob(body.job.id, modStarted)
+        if (!result.render) throw Object.assign(new Error(UNFINISHED_RENDER), { code: "render_timeout" })
+        parent = showRenderResult({ render: result.render, variants: result.variants, credits: result.credits }, done)
+        done.push(result.render)
+      } catch (error) {
+        const coded = error as Error & { code?: string }
+        applyRenderFailure(coded.code, coded.message)
+        const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
+        if (pendingJob?.jobId) rememberJob(null)
         return
       }
-      const rendered = body.render as RenderDTO
-      const pair = (Array.isArray(body.variants) ? body.variants : [rendered]) as RenderDTO[]
-      setVariants(pair)
-      parent = (pair[0] ?? rendered).id
-      done.push(pair[0] ?? rendered)
-      setActive(pair[0] ?? rendered)
-      setStack([...done])
     }
+    rememberJob(null)
     setBusy(null)
+    setRenderStartedAt(null)
   }
+
+  useEffect(() => {
+    if (resumeOnce.current) return
+    resumeOnce.current = true
+    const saved = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
+    if (!saved?.jobId) return
+    const timer = window.setTimeout(() => {
+      setStep(4)
+      setBusy("render")
+      setRenderFailed(false)
+      setRenderStartedAt(saved.startedAt)
+      void pollRenderJob(saved.jobId!, saved.startedAt)
+        .then((result) => {
+          if (!result.render) throw Object.assign(new Error(UNFINISHED_RENDER), { code: "render_timeout" })
+          showRenderResult({ render: result.render, variants: result.variants, credits: result.credits }, [])
+          rememberJob(null)
+          setBusy(null)
+          setRenderStartedAt(null)
+        })
+        .catch((error: unknown) => {
+          const coded = error as Error & { code?: string }
+          applyRenderFailure(coded.code, coded.message)
+          rememberJob(null)
+        })
+    }, 0)
+    return () => window.clearTimeout(timer)
+    // The saved job id is read once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function share() {
     if (!active) return
@@ -707,11 +805,24 @@ export function StudioApp({
 
         {step === 4 ? (
           <div className="mt-4 grid gap-3">
-            {active && framed ? (
+            {busy === "render" && upload && renderStartedAt ? (
+              <RenderProgress
+                photoUrl={active?.imageUrl || upload.url}
+                startedAt={renderStartedAt}
+                modIndex={renderMod.index}
+                modCount={renderMod.count}
+              />
+            ) : active && framed ? (
               <BeforeAfter key={sliderIdentity(active.id, framed.url)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
             ) : upload ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={upload.url} alt="Your uploaded vehicle" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
+            ) : null}
+            {renderFailed ? (
+              <div data-render-state="retry" className="rounded-2xl border px-3 py-3">
+                <p role="alert">That render didn't finish. Try again</p>
+                <Button type="button" className="mt-3 h-12 w-full" onClick={() => void renderBuild()}>Try again</Button>
+              </div>
             ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
               {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
@@ -759,7 +870,7 @@ export function StudioApp({
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
           ) : null}
           <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null} onClick={onPrimary}>
-            {busy === "render" ? "Rendering…" : primary.label}
+            {busy === "render" ? "Rendering…" : renderFailed && step === 4 && !active ? "Try again" : primary.label}
           </Button>
         </div>
         {primary.reason ? <p className="mx-auto mt-2 max-w-3xl text-sm text-muted-foreground" role="status">{primary.reason}</p> : null}

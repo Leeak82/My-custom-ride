@@ -2,5 +2,11 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { assertBootConfig } = await import("@/lib/boot")
     assertBootConfig()
+    try {
+      const { recoverInterruptedRenders } = await import("@/lib/render-job")
+      await recoverInterruptedRenders()
+    } catch (error) {
+      console.error(JSON.stringify({ event: "render_recovery_failed", message: error instanceof Error ? error.message : String(error) }))
+    }
   }
 }

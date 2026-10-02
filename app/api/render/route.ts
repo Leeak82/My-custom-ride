@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { getActor, clientIp } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { getProduct, type RenderOptions } from "@/lib/catalog"
-import { createRender, JobError } from "@/lib/render-job"
+import { enqueueRender, JobError } from "@/lib/render-job"
 import { renderRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     category = product?.category ?? "unknown"
     part = product?.id ?? "unknown"
     await trackRequest(request, "render_started", { category, part }, actor.deviceId)
-    const result = await createRender({
+    const job = await enqueueRender({
       deviceId: actor.deviceId,
       userId: actor.user.id,
       uploadId: body.uploadId,
@@ -54,9 +54,9 @@ export async function POST(request: Request) {
       shopSlug: body.shopSlug,
       photoKind: body.photoKind,
       ip: clientIp(request),
+      clientRequestId: body.clientRequestId,
     })
-    await trackRequest(request, "render_completed", { category, part }, actor.deviceId)
-    return withDevice(NextResponse.json(result), actor.deviceId, actor.needsDeviceCookie)
+    return withDevice(NextResponse.json({ job }), actor.deviceId, actor.needsDeviceCookie)
   } catch (error) {
     const reason = error instanceof JobError ? error.code : "render_failed"
     await trackRequest(request, "render_failed", { category, part, reason }, actor.deviceId)

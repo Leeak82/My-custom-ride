@@ -25,6 +25,8 @@ import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { HD_EDGE } from "@/lib/plans"
 import { withRenderSlot } from "@/lib/render-slot"
+import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
+import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 
 export class JobError extends Error {
   constructor(
@@ -93,7 +95,7 @@ export async function saveUpload(input: {
   return { ...saved, headOn, calipersHidden: calipersHiddenFlag }
 }
 
-export async function createRender(input: {
+type RenderInput = {
   deviceId: string
   userId: string | null
   uploadId: string
@@ -105,7 +107,248 @@ export async function createRender(input: {
   shopSlug?: string | null
   photoKind?: PhotoKind
   ip: string
+  clientRequestId?: string | null
+}
+
+type PaidCharge = Exclude<Awaited<ReturnType<typeof chargeForRender>>, { source: "none" }>
+
+type PreparedRender = {
+  input: RenderInput
+  charge: PaidCharge
+  product: NonNullable<ReturnType<typeof getProduct>>
+  upload: { id: string; path: string; kind: string }
+  parent: { id: string } | null
+  options: RenderOptions
+  logo?: { png: Buffer; placement: string; lines: string[] }
+  prior: string[]
+  photoKind: string
+}
+
+const inflightRenders = new Map<string, Promise<void>>()
+
+export function waitForRenderJob(id: string) {
+  return inflightRenders.get(id) ?? Promise.resolve()
+}
+
+export async function createRender(input: RenderInput) {
+  const prepared = await prepareRender(input)
+  try {
+    return await executePrepared(prepared)
+  } catch (error) {
+    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId })
+    if (error instanceof JobError) throw error
+    if (error instanceof NoVisibleChangeError) {
+      throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
+    }
+    console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
+    throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
+  }
+}
+
+export async function enqueueRender(input: RenderInput) {
+  await expireStaleRenderJobs()
+  if (input.clientRequestId) {
+    const existing = await findOwnedJob(input.clientRequestId, input)
+    if (existing) return publicJob(existing)
+  }
+  let job
+  try {
+    job = await prisma.renderJob.create({
+      data: {
+        clientRequestId: input.clientRequestId || null,
+        deviceId: input.deviceId,
+        userId: input.userId,
+        status: "running",
+        stage: "uploading",
+        uploadId: input.uploadId,
+        productId: input.productId,
+        optionsJson: JSON.stringify(input.options ?? {}),
+        parentRenderId: input.parentRenderId,
+        carLabel: input.carLabel?.slice(0, 80) || null,
+        vehicleJson: input.vehicle ? JSON.stringify(input.vehicle) : null,
+        shopSlug: input.shopSlug,
+        photoKind: input.photoKind,
+        startedAt: new Date(),
+      },
+    })
+  } catch {
+    if (input.clientRequestId) {
+      const existing = await findOwnedJob(input.clientRequestId, input)
+      if (existing) return publicJob(existing)
+    }
+    throw new JobError(502, "render_failed", UNFINISHED_RENDER)
+  }
+  let prepared: PreparedRender
+  try {
+    prepared = await prepareRender(input)
+  } catch (error) {
+    const code = error instanceof JobError ? error.code : "render_failed"
+    const message = error instanceof JobError ? error.message : UNFINISHED_RENDER
+    await prisma.renderJob.update({
+      where: { id: job.id },
+      data: { status: "failed", stage: "failed", errorCode: code, error: message },
+    })
+    throw error
+  }
+  await prisma.renderJob.update({
+    where: { id: job.id },
+    data: { chargeSource: prepared.charge.source, photoKind: prepared.photoKind, startedAt: new Date() },
+  })
+  const work = runQueuedRender(job.id, prepared).finally(() => inflightRenders.delete(job.id))
+  inflightRenders.set(job.id, work)
+  const queued = await prisma.renderJob.findUnique({ where: { id: job.id } })
+  return publicJob(queued ?? job)
+}
+
+async function findOwnedJob(clientRequestId: string, input: { deviceId: string; userId: string | null }) {
+  return prisma.renderJob.findFirst({
+    where: {
+      clientRequestId,
+      OR: input.userId ? [{ deviceId: input.deviceId }, { userId: input.userId }] : [{ deviceId: input.deviceId }],
+    },
+  })
+}
+
+export async function readRenderJob(id: string, actor: { deviceId: string; userId: string | null }) {
+  const row = await ownedJob(id, actor)
+  if (!row) throw new JobError(404, "missing_job", "That render is not on this account.")
+  if (row.status === "running" && row.startedAt && Date.now() - row.startedAt.getTime() >= RENDER_DEADLINE_MS) {
+    await failRenderJob(row.id, { code: "render_timeout", message: UNFINISHED_RENDER })
+  }
+  const next = await prisma.renderJob.findUnique({ where: { id: row.id } })
+  return publicJob(next ?? row)
+}
+
+export async function cancelRenderJob(id: string, actor: { deviceId: string; userId: string | null }) {
+  const row = await ownedJob(id, actor)
+  if (!row) throw new JobError(404, "missing_job", "That render is not on this account.")
+  await failRenderJob(row.id, { code: "render_timeout", message: UNFINISHED_RENDER })
+  const next = await prisma.renderJob.findUnique({ where: { id: row.id } })
+  return publicJob(next ?? row)
+}
+
+export async function expireStaleRenderJobs(now = Date.now(), options?: { allRunning?: boolean }) {
+  const cutoff = new Date(now - RENDER_DEADLINE_MS)
+  const rows = await prisma.renderJob.findMany({
+    where: options?.allRunning ? { status: "running" } : { status: "running", startedAt: { lt: cutoff } },
+    select: { id: true },
+  })
+  for (const row of rows) {
+    await failRenderJob(row.id, { code: "render_timeout", message: UNFINISHED_RENDER })
+  }
+  return rows.length
+}
+
+export async function recoverInterruptedRenders() {
+  const expired = await expireStaleRenderJobs(Date.now(), { allRunning: true })
+  const refunded = await refundStrandedRenderCredits()
+  return { expired, refunded: refunded.length }
+}
+
+async function ownedJob(id: string, actor: { deviceId: string; userId: string | null }) {
+  return prisma.renderJob.findFirst({
+    where: {
+      id,
+      OR: actor.userId ? [{ deviceId: actor.deviceId }, { userId: actor.userId }] : [{ deviceId: actor.deviceId }],
+    },
+  })
+}
+
+async function failRenderJob(id: string, failure: { code: string; message: string }) {
+  const row = await prisma.renderJob.findUnique({ where: { id } })
+  if (!row || row.status !== "running") return
+  const claimed = await prisma.renderJob.updateMany({
+    where: { id, status: "running" },
+    data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message },
+  })
+  if (claimed.count !== 1 || row.refunded || !row.userId || !isChargeSource(row.chargeSource)) return
+  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId })
+  await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
+}
+
+function isChargeSource(source: string | null): source is PaidCharge["source"] {
+  return source === "intro" || source === "plan" || source === "bonus" || source === "topup"
+}
+
+function publicJob(row: {
+  id: string
+  status: string
+  stage: string
+  error: string | null
+  errorCode: string | null
+  refunded: boolean
+  resultJson: string | null
+  renderId: string | null
 }) {
+  let result: unknown = null
+  if (row.status === "done" && row.resultJson) {
+    try {
+      result = JSON.parse(row.resultJson)
+    } catch {
+      result = null
+    }
+  }
+  return {
+    id: row.id,
+    status: row.status,
+    stage: row.stage,
+    error: row.error,
+    errorCode: row.errorCode,
+    refunded: row.refunded,
+    renderId: row.renderId,
+    result,
+  }
+}
+
+async function touchStage(id: string, stage: string) {
+  await prisma.renderJob.updateMany({ where: { id, status: "running" }, data: { stage } })
+}
+
+async function runQueuedRender(id: string, prepared: PreparedRender) {
+  const timers = [
+    setTimeout(() => void touchStage(id, "building"), 3_000),
+    setTimeout(() => void touchStage(id, "details"), 20_000),
+    setTimeout(() => void touchStage(id, "finishing"), 40_000),
+  ]
+  const timeout = setTimeout(() => {
+    void failRenderJob(id, { code: "render_timeout", message: UNFINISHED_RENDER })
+  }, RENDER_DEADLINE_MS)
+  try {
+    const result = await executePrepared(prepared, async () => {
+      const current = await prisma.renderJob.findUnique({ where: { id }, select: { status: true } })
+      return current?.status !== "running"
+    })
+    await prisma.renderJob.updateMany({
+      where: { id, status: "running" },
+      data: {
+        status: "done",
+        stage: "done",
+        renderId: result.render.id,
+        resultJson: JSON.stringify(result),
+        error: null,
+        errorCode: null,
+      },
+    })
+  } catch (error) {
+    const code = error instanceof JobError ? error.code : "render_failed"
+    const message =
+      error instanceof NoVisibleChangeError
+        ? "That edit did not change the photo, so the render was not charged."
+        : error instanceof JobError && error.code === "no_visible_change"
+          ? error.message
+          : UNFINISHED_RENDER
+    const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
+    await failRenderJob(id, { code: reported, message })
+    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError)) {
+      console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
+    }
+  } finally {
+    clearTimeout(timeout)
+    for (const timer of timers) clearTimeout(timer)
+  }
+}
+
+async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   const upload = await prisma.upload.findFirst({
     where: {
       id: input.uploadId,
@@ -222,14 +465,27 @@ export async function createRender(input: {
     }
   }
   const prior = parent ? await chainLabels(parent.id) : []
-  const photo = upload
-  const part = product
-  const watermark = entitled.watermark
-  const source = fs.readFileSync(parent ? parent.imagePath : photo.path)
+  return {
+    input,
+    charge: entitled,
+    product,
+    upload: { id: upload.id, path: parent ? parent.imagePath : upload.path, kind: upload.kind },
+    parent: parent ? { id: parent.id } : null,
+    options,
+    logo,
+    prior,
+    photoKind: upload.kind,
+  }
+}
+
+async function executePrepared(prepared: PreparedRender, aborted?: () => Promise<boolean>) {
+  const { input, charge: entitled, product: part, upload: photo, parent, options, logo, prior } = prepared
+  const source = fs.readFileSync(photo.path)
   const started = Date.now()
-  const variantCount = entitled.variants
+  const watermark = entitled.watermark
 
   async function persistOne() {
+    if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
     const result = await runEditPipeline({
       image: source,
       product: part,
@@ -239,6 +495,7 @@ export async function createRender(input: {
       maxEdge: entitled.hd ? HD_EDGE : undefined,
       logo,
     })
+    if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
     const row = await prisma.render.create({
       data: {
         deviceId: input.deviceId,
@@ -292,51 +549,41 @@ export async function createRender(input: {
     return saved
   }
 
-  try {
-    const saved = await withRenderSlot(charge.priority, async () => {
-      const settled = await settleVariants(variantCount, persistOne)
-      for (const error of settled.errors) {
-        console.error(
-          JSON.stringify({
-            event: "variant_failed",
-            kept: settled.rows[0]?.id,
-            message: error instanceof Error ? error.message : String(error),
-          }),
-        )
-      }
-      if (settled.rows.length > 1) {
-        const primary = settled.rows[0]
-        await prisma.render.updateMany({
-          where: { id: { in: settled.rows.slice(1).map((row) => row.id) } },
-          data: { variantOfId: primary.id },
-        })
-      }
-      return settled.rows
-    })
-    if (input.userId) {
-      try {
-        await settleUserReferral(input.userId, input.deviceId)
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            event: "referral_settle_failed",
-            message: error instanceof Error ? error.message : String(error),
-          }),
-        )
-      }
+  const saved = await withRenderSlot(entitled.priority, async () => {
+    const settled = await settleVariants(entitled.variants, persistOne)
+    for (const error of settled.errors) {
+      console.error(
+        JSON.stringify({
+          event: "variant_failed",
+          kept: settled.rows[0]?.id,
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
     }
-    const credits = await creditSnapshot(input.deviceId, input.userId)
-    const variants = saved.map((row) => toDto(row))
-    return { render: variants[0], variants, credits }
-  } catch (error) {
-    await refundCharge({ source: charge.source, deviceId: input.deviceId, userId: input.userId })
-    if (error instanceof JobError) throw error
-    if (error instanceof NoVisibleChangeError) {
-      throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
+    if (settled.rows.length > 1) {
+      const primary = settled.rows[0]
+      await prisma.render.updateMany({
+        where: { id: { in: settled.rows.slice(1).map((row) => row.id) } },
+        data: { variantOfId: primary.id },
+      })
     }
-    console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
-    throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
+    return settled.rows
+  })
+  if (input.userId) {
+    try {
+      await settleUserReferral(input.userId, input.deviceId)
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "referral_settle_failed",
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
+    }
   }
+  const credits = await creditSnapshot(input.deviceId, input.userId)
+  const variants = saved.map((row) => toDto(row))
+  return { render: variants[0], variants, credits }
 }
 
 async function chainLabels(id: string) {

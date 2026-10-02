@@ -250,6 +250,15 @@ body:has([data-slot="sheet-content"]:not([hidden])) {
   overflow: hidden;
 }
 
+@keyframes mcr-shimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

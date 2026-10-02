@@ -17,6 +17,7 @@ export const renderRequestSchema = z.object({
   shopSlug: z.string().trim().max(80).nullable().optional(),
   photoKind: z.enum(["exterior", "interior"]).optional(),
   stack: z.boolean().optional(),
+  clientRequestId: z.string().trim().min(8).max(80).optional(),
 })
 
 export const detectRequestSchema = z.object({

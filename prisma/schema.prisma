@@ -73,6 +73,35 @@ model Upload {
   renders   Render[]
 }
 
+model RenderJob {
+  id              String    @id @default(cuid())
+  clientRequestId String?   @unique
+  deviceId        String
+  userId          String?
+  status          String
+  stage           String    @default("uploading")
+  uploadId        String
+  productId       String
+  optionsJson     String    @default("{}")
+  parentRenderId  String?
+  carLabel        String?
+  vehicleJson     String?
+  shopSlug        String?
+  photoKind       String?
+  chargeSource    String?
+  refunded        Boolean   @default(false)
+  renderId        String?
+  errorCode       String?
+  error           String?
+  resultJson      String?
+  startedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([deviceId, createdAt])
+  @@index([status, startedAt])
+}
+
 model Render {
   id             String   @id @default(cuid())
   deviceId       String

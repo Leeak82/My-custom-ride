@@ -67,31 +67,73 @@ function styleChips(product: Product) {
   return []
 }
 
+/** A color or material, when the card would otherwise repeat a cut-off sentence. */
+function detailChips(product: Product) {
+  const known: Record<string, string> = {
+    "uph-alcantara-avant": "Camel",
+    "uph-suedezkin": "Microfiber suede",
+    "uph-perf-suedezkin": "Perforated",
+    "uph-spradling-vinyl": "Vinyl",
+    "uph-katzkin-door-vinyl": "Vinyl",
+    "uph-silver-lining-headliner": "Foam-backed",
+    "uph-alcantara-headliner": "Foam-backed",
+    "uph-suede-headliner": "Stretch suede",
+    "uph-starlight-sedan": "Fiber optic",
+    "uph-weathertech-civic-2022": "Floor liner",
+    "uph-dash-2080-m12": "Matte black",
+    "uph-katzkin-thread": "Thread",
+  }
+  const chip = known[product.id]
+  return chip ? [chip] : []
+}
+
 /** Short labels for a part card. Each chip is at most three words. */
 export function partChips(product: Product) {
-  return unique([...styleChips(product), ...finishChips(product)])
+  return unique([...styleChips(product), ...finishChips(product), ...detailChips(product)])
     .filter((chip) => wordCount(chip) <= 3)
     .slice(0, 3)
 }
 
-/** A dollar range from the first sentence, when the note is a price. */
+/** First sentence, without treating a price decimal as a period. */
+function firstSentence(text: string) {
+  const match = text.match(/^[\s\S]*?[.!?]+(?=\s|$)/)
+  return (match ? match[0] : text).trim()
+}
+
+function priceUnit(sentence: string) {
+  const text = sentence.toLowerCase()
+  if (/per linear yard|\ba yard\b|per yard|by the yard|linear yard/.test(text)) return "/yd"
+  if (/linear foot|\ba foot\b|per foot|by the foot/.test(text)) return "/ft"
+  if (/\ba spool\b|per spool/.test(text)) return "/spool"
+  return ""
+}
+
+function withPriceUnit(amount: string, unit: string) {
+  const compact = amount.replace(/\s+/g, "")
+  if (!unit || /[–-]/.test(compact)) return compact
+  const match = compact.match(/^\$(\d{1,3}(?:,\d{3})*|\d+)(?:\.\d{2})?$/)
+  if (!match) return `${compact}${unit}`
+  return `$${match[1]}${unit}`
+}
+
+/** A dollar amount from the first sentence, with /yd, /ft, or /spool when that sentence sells a unit. */
 export function shortPrice(product: Pick<Product, "feedPrice" | "priceNote">) {
   const feed = product.feedPrice?.trim()
   if (feed && wordCount(feed) <= 6) return feed
   const note = product.priceNote?.trim() ?? ""
-  const first = note.split(/[.!?]/)[0] ?? ""
+  const first = firstSentence(note)
   const match = first.match(/\$[\d,]+(?:\.\d{2})?(?:\s*[–-]\s*\$?[\d,]+(?:\.\d{2})?)?/)
-  return match ? match[0].replace(/\s+/g, "") : null
+  if (!match) return null
+  return withPriceUnit(match[0], priceUnit(first))
 }
 
-/** One line of at most six words, used only when the part has no chips. */
+/** A complete line of at most six words. Longer sentences stay behind the info control. */
 export function partCaption(product: Product) {
   if (partChips(product).length) return null
   const about = stripPreviewPrefix(product.about)
-  const sentence = about.split(/[.!?]/)[0]?.trim() ?? ""
-  if (!sentence) return null
-  const words = sentence.split(/\s+/).filter(Boolean)
-  return words.slice(0, 6).join(" ")
+  const sentence = firstSentence(about)
+  if (!sentence || wordCount(sentence) > 6) return null
+  return sentence
 }
 
 /** Longer copy for the info control. Empty when the card already says it. */
