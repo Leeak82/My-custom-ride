@@ -747,7 +747,7 @@ export function StudioApp({
   const groups = modGroups(vehicle?.class)
 
   return (
-    <div className="dark flex h-dvh flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
+    <div className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           {shop ? (
