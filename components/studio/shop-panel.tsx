@@ -16,6 +16,7 @@ export function ShopPanel({
   kind,
   selectedShop = null,
   onPick,
+  onQuote,
 }: {
   zip: string
   onZip: (zip: string) => void
@@ -23,6 +24,7 @@ export function ShopPanel({
   kind: string
   selectedShop?: { slug: string; name: string } | null
   onPick?: (shop: { slug: string; name: string } | null) => void
+  onQuote?: () => void
 }) {
   const [shops, setShops] = useState<ShopHit[] | null>(null)
   const [note, setNote] = useState("")
@@ -133,8 +135,8 @@ export function ShopPanel({
   return (
     <section className="grid gap-3 rounded-2xl border p-4">
       <div>
-        <p className="font-heading text-xl">Shops near you</p>
-        <p className="text-sm text-muted-foreground">Shops that can install this build.</p>
+        <p className="font-heading text-xl">Get this built near you</p>
+        <p className="text-sm text-muted-foreground">ZIP or your location, then a shop that can install this build.</p>
       </div>
       <form
         className="flex gap-2"
@@ -202,15 +204,16 @@ export function ShopPanel({
           </div>
         )
       ) : null}
-      {quoted ? (
-        <Button
-          type="button"
-          className="h-11"
-          onClick={() => document.getElementById("studio-quote")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-        >
-          Get a quote
-        </Button>
-      ) : null}
+      <Button
+        type="button"
+        className="h-11"
+        onClick={() => {
+          if (onQuote) onQuote()
+          else document.getElementById("studio-quote")?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }}
+      >
+        Get a quote
+      </Button>
     </section>
   )
 }
