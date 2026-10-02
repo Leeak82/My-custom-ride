@@ -1,4 +1,6 @@
-import { getActor } from "@/lib/actor"
+import { clientIp, getActor } from "@/lib/actor"
+import { beginGuest, guestToolAccess, withGuest } from "@/lib/guest-render"
+import { NextResponse } from "next/server"
 import { topicForAssistant, trackRequest } from "@/lib/analytics"
 import { runAssistant, type ChatMessage } from "@/lib/assistant/run"
 import type { VehicleQuery } from "@/lib/catalog"
@@ -12,21 +14,33 @@ export const maxDuration = 60
 
 export async function POST(request: Request) {
   const actor = await getActor()
-  if (!actor.user) {
-    return Response.json(
-      { error: { code: "auth_required", message: "Sign in to get your 5 free renders." } },
-      { status: 401 },
-    )
+  const guest = actor.user ? null : await beginGuest(request)
+  if (!actor.user && guest) {
+    const access = await guestToolAccess({
+      guestId: guest.guestId,
+      deviceId: actor.deviceId,
+      ip: clientIp(request),
+      userAgent: request.headers.get("user-agent") || "",
+    })
+    if (!access.ok) {
+      return withGuest(
+        NextResponse.json({ error: { code: access.code, message: access.message } }, { status: access.status }),
+        guest.token,
+      )
+    }
   }
+  const respond = (response: NextResponse) => withGuest(response, guest?.token ?? null)
   if (await hitRateLimit(`assistant:${actor.deviceId}`, 20, 10 * 60)) {
-    return Response.json(
-      { error: { code: "rate_limited", message: "Too many assistant messages. Try again in a few minutes." } },
-      { status: 429 },
+    return respond(
+      NextResponse.json(
+        { error: { code: "rate_limited", message: "Too many assistant messages. Try again in a few minutes." } },
+        { status: 429 },
+      ),
     )
   }
   const parsed = assistantRequestSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
-    return Response.json({ error: { code: "bad_request", message: "Send a short message." } }, { status: 400 })
+    return respond(NextResponse.json({ error: { code: "bad_request", message: "Send a short message." } }, { status: 400 }))
   }
   const body = parsed.data
   const messages = (body.messages ?? []).slice(-8) as ChatMessage[]
@@ -50,10 +64,12 @@ export async function POST(request: Request) {
       }
     },
   })
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-    },
-  })
+  return respond(
+    new NextResponse(stream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+      },
+    }),
+  )
 }

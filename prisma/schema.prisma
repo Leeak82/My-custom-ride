@@ -88,6 +88,7 @@ model RenderJob {
   vehicleJson     String?
   shopSlug        String?
   photoKind       String?
+  guestId         String?
   chargeSource    String?
   refunded        Boolean   @default(false)
   renderId        String?
@@ -140,6 +141,22 @@ model Render {
 
   @@index([deviceId, createdAt])
   @@index([userId])
+}
+
+/** One successful free render for a signed guest cookie. IP and device are stored only as hashes. */
+model GuestClaim {
+  id           String   @id
+  deviceHash   String
+  ipHash       String
+  status       String
+  renderId     String?  @unique
+  introCounted Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([ipHash, createdAt])
+  @@index([deviceHash, status])
+  @@index([status, createdAt])
 }
 
 model Subscription {

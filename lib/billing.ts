@@ -1,5 +1,6 @@
 import { trackOptedInUser } from "@/lib/analytics"
 import { prisma } from "@/lib/db"
+import { releaseGuestHold } from "@/lib/guest-render"
 import {
   getPlan,
   INTRO_RENDERS,
@@ -11,7 +12,7 @@ import {
 
 export type Charge =
   | {
-      source: "intro" | "plan" | "bonus" | "topup"
+      source: "intro" | "plan" | "bonus" | "topup" | "guest"
       watermark: false
       variants: 1 | 2
       hd: boolean
@@ -113,6 +114,10 @@ function featuresOf(plan: Plan) {
   }
 }
 
+export function guestRenderCharge() {
+  return { source: "guest" as const, watermark: false as const, planId: null, ...INTRO_FEATURES }
+}
+
 function driverFloor() {
   return featuresOf(PLANS.driver)
 }
@@ -192,10 +197,15 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
 }
 
 export async function refundCharge(input: {
-  source: "intro" | "plan" | "bonus" | "topup"
+  source: "intro" | "plan" | "bonus" | "topup" | "guest"
   deviceId: string
   userId: string | null
+  guestId?: string | null
 }) {
+  if (input.source === "guest") {
+    if (input.guestId) await releaseGuestHold(input.guestId)
+    return
+  }
   if (!input.userId) return
   if (input.source === "intro") {
     await prisma.user.updateMany({
