@@ -1,5 +1,5 @@
 import { Agent } from "undici"
-import { milesBetween, NEARBY_MILES, normalizeState, shopCategory, type GeoPoint } from "@/lib/shops/geo"
+import { milesBetween, normalizeState, shopCategory, type GeoPoint } from "@/lib/shops/geo"
 import type { NearbyPlace } from "@/lib/shops/overpass"
 
 const ipv4 = new Agent({ connect: { family: 4 } })
@@ -21,7 +21,7 @@ type PhotonFeature = {
   }
 }
 
-export function parsePhoton(payload: unknown, origin: GeoPoint): NearbyPlace[] {
+export function parsePhoton(payload: unknown, origin: GeoPoint, maxMiles = 100): NearbyPlace[] {
   const features = (payload as { features?: PhotonFeature[] } | null)?.features ?? []
   const places: NearbyPlace[] = []
   for (const feature of features) {
@@ -31,10 +31,8 @@ export function parsePhoton(payload: unknown, origin: GeoPoint): NearbyPlace[] {
     const lon = coords?.[0]
     const lat = coords?.[1]
     if (!name || lat == null || lon == null) continue
-    if (props.osm_value === "car") continue
-    const tagged = props.osm_key === "shop" || props.osm_key === "craft"
-    if (props.osm_value && !ALLOWED.has(props.osm_value) && !tagged) continue
-    if (milesBetween(origin, { lat, lon }) > NEARBY_MILES) continue
+    if (!props.osm_value || props.osm_value === "car" || !ALLOWED.has(props.osm_value)) continue
+    if (milesBetween(origin, { lat, lon }) > maxMiles) continue
     const state = normalizeState(props.state)
     if (state && state !== origin.state) continue
     const street = [props.housenumber, props.street].filter(Boolean).join(" ")
@@ -53,12 +51,12 @@ export function parsePhoton(payload: unknown, origin: GeoPoint): NearbyPlace[] {
   return places
 }
 
-export async function searchPhoton(origin: GeoPoint): Promise<NearbyPlace[]> {
-  const pages = await Promise.all(QUERIES.map((query) => searchPhotonQuery(origin, query)))
+export async function searchPhoton(origin: GeoPoint, maxMiles = 100): Promise<NearbyPlace[]> {
+  const pages = await Promise.all(QUERIES.map((query) => searchPhotonQuery(origin, query, maxMiles)))
   return pages.flat()
 }
 
-async function searchPhotonQuery(origin: GeoPoint, query: string): Promise<NearbyPlace[]> {
+async function searchPhotonQuery(origin: GeoPoint, query: string, maxMiles: number): Promise<NearbyPlace[]> {
   const url = new URL("https://photon.komoot.io/api/")
   url.searchParams.set("q", query)
   url.searchParams.set("lat", String(origin.lat))
@@ -71,5 +69,5 @@ async function searchPhotonQuery(origin: GeoPoint, query: string): Promise<Nearb
     signal: AbortSignal.timeout(8_000),
   } as RequestInit)
   if (!response.ok) throw new Error(`Photon returned ${response.status}`)
-  return parsePhoton(await response.json(), origin)
+  return parsePhoton(await response.json(), origin, maxMiles)
 }

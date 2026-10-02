@@ -1,5 +1,6 @@
 import { Agent } from "undici"
-import { shopCategory, type GeoPoint } from "@/lib/shops/geo"
+import { milesToMeters, shopCategory, type GeoPoint } from "@/lib/shops/geo"
+import { pace } from "@/lib/shops/limit"
 
 const ipv4 = new Agent({ connect: { family: 4 } })
 
@@ -27,9 +28,14 @@ type OsmElement = {
 }
 
 const USER_AGENT = "MyCustomRide/1.0 (shop search; https://my-custom-ride.onrender.com)"
+const ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
+]
 
-export function overpassQuery(origin: GeoPoint) {
-  const around = `around:40234,${origin.lat},${origin.lon}`
+export function overpassQuery(origin: GeoPoint, miles = 25) {
+  const around = `around:${milesToMeters(miles)},${origin.lat},${origin.lon}`
   const clauses = [
     `node["shop"="car_repair"](${around})`,
     `node["shop"="tyres"](${around})`,
@@ -75,19 +81,33 @@ export function parseOverpass(payload: unknown): NearbyPlace[] {
   return places
 }
 
-export async function searchOverpass(origin: GeoPoint): Promise<NearbyPlace[]> {
-  const body = new URLSearchParams({ data: overpassQuery(origin) })
-  const response = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent": USER_AGENT,
-    },
-    body,
-    dispatcher: ipv4,
-    signal: AbortSignal.timeout(25_000),
-  } as RequestInit)
-  if (!response.ok) throw new Error(`Overpass returned ${response.status}`)
-  return parseOverpass(await response.json())
+export async function searchOverpass(origin: GeoPoint, miles = 25): Promise<NearbyPlace[]> {
+  const body = new URLSearchParams({ data: overpassQuery(origin, miles) })
+  let last: unknown = new Error("Overpass failed")
+  for (const endpoint of ENDPOINTS) {
+    const turn = await pace("overpass", 1_200)
+    if (turn === "busy") break
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": USER_AGENT,
+        },
+        body,
+        dispatcher: ipv4,
+        signal: AbortSignal.timeout(12_000),
+      } as RequestInit)
+      if (response.status === 403 || response.status === 429 || response.status === 504 || response.status >= 500) {
+        last = new Error(`Overpass returned ${response.status}`)
+        continue
+      }
+      if (!response.ok) throw new Error(`Overpass returned ${response.status}`)
+      return parseOverpass(await response.json())
+    } catch (error) {
+      last = error
+    }
+  }
+  throw last instanceof Error ? last : new Error("Overpass failed")
 }

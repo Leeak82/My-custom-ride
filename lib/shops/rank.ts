@@ -13,15 +13,17 @@ export function assembleNearby(input: {
   kind: string
   partners: Array<ShopHit & { lat?: number | null; lon?: number | null; state?: string | null; demo?: boolean }>
   places: NearbyPlace[]
+  maxMiles?: number
 }): ShopHit[] {
+  const maxMiles = input.maxMiles ?? NEARBY_MILES
   const hits: ShopHit[] = []
   for (const partner of input.partners) {
     if (isDemoShop(partner)) continue
     if (partner.lat == null || partner.lon == null) continue
     const state = partner.state || ""
-    if (state && !sameState(state, input.origin.state)) continue
+    if (input.origin.state && state && !sameState(state, input.origin.state)) continue
     const distanceMiles = milesBetween(input.origin, { lat: partner.lat, lon: partner.lon })
-    if (distanceMiles > NEARBY_MILES) continue
+    if (distanceMiles > maxMiles) continue
     hits.push({
       ...partner,
       partner: true,
@@ -34,9 +36,9 @@ export function assembleNearby(input: {
     })
   }
   for (const place of input.places) {
-    if (place.state && !sameState(place.state, input.origin.state)) continue
+    if (input.origin.state && place.state && !sameState(place.state, input.origin.state)) continue
     const distanceMiles = milesBetween(input.origin, place)
-    if (distanceMiles > NEARBY_MILES) continue
+    if (distanceMiles > maxMiles) continue
     hits.push({
       id: place.id,
       name: place.name,

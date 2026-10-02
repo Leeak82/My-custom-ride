@@ -1,10 +1,29 @@
 export const NEARBY_MILES = 25
+export const SEARCH_RADII = [25, 50, 100] as const
 
 export type GeoPoint = {
   lat: number
   lon: number
   city: string
   state: string
+}
+
+export type PostalCode = {
+  country: "US" | "CA"
+  code: string
+}
+
+const CA_POSTAL = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/
+
+export function normalizePostal(raw: string | null | undefined): PostalCode | null {
+  const compact = (raw || "").trim().toUpperCase().replace(/[\s-]/g, "")
+  if (/^\d{5}$/.test(compact) || /^\d{9}$/.test(compact)) return { country: "US", code: compact.slice(0, 5) }
+  if (CA_POSTAL.test(compact)) return { country: "CA", code: `${compact.slice(0, 3)} ${compact.slice(3)}` }
+  return null
+}
+
+export function milesToMeters(miles: number) {
+  return Math.round(miles * 1609.344)
 }
 
 const STATE_ABBR: Record<string, string> = {
@@ -17,6 +36,10 @@ const STATE_ABBR: Record<string, string> = {
   ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
   "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA",
   washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+  alberta: "AB", "british columbia": "BC", manitoba: "MB", "new brunswick": "NB",
+  "newfoundland and labrador": "NL", newfoundland: "NL", "northwest territories": "NT",
+  "nova scotia": "NS", nunavut: "NU", ontario: "ON", "prince edward island": "PE",
+  quebec: "QC", saskatchewan: "SK", yukon: "YT",
 }
 
 export function milesBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -56,7 +79,7 @@ export function shopCategory(tags: Record<string, string | undefined>, name: str
   if (/audio|stereo|speaker/.test(label)) return "Audio"
   if (/wheel|\btire|\btyre/.test(label) || tags.shop === "tyres") return "Wheels"
   if (/performance|tuning|exhaust/.test(label) || tags.craft === "car_tuning") return "Performance"
-  if (/body|collision|\bpaint\b/.test(label)) return "Body"
+  if (/\bbody shop\b|autobody|collision|\bpaint\b/.test(label)) return "Body"
   if (tags.shop === "motorcycle" || tags.shop === "motorcycle_repair") return "Motorcycle"
   if (tags.shop === "car_parts") return "Parts"
   return "Repair"

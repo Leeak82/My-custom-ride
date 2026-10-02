@@ -1,8 +1,8 @@
 import { readEnv } from "@/lib/ai/providers"
 import { ensureReady } from "@/lib/bootstrap"
 import { prisma } from "@/lib/db"
-import { geocodeZip } from "@/lib/shops/geocode"
-import { mapLink, milesBetween, type GeoPoint } from "@/lib/shops/geo"
+import { geocodeZip, reverseGeocode } from "@/lib/shops/geocode"
+import { mapLink, milesBetween, milesToMeters, normalizePostal, type GeoPoint } from "@/lib/shops/geo"
 import { searchPhoton } from "@/lib/shops/photon"
 import { searchOverpass, type NearbyPlace } from "@/lib/shops/overpass"
 import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
@@ -12,9 +12,16 @@ export type { ShopHit } from "@/lib/shops/types"
 export { isDemoShop } from "@/lib/shops/rank"
 
 const nearbyCache = new Map<string, { at: number; places: NearbyPlace[] }>()
+const inflight = new Map<string, Promise<NearbyPlace[]>>()
 const NEARBY_TTL_MS = 6 * 60 * 60 * 1000
 
-export const SHOP_EMPTY_NOTE = "No shops within 25 miles yet."
+export const SHOP_EMPTY_NOTE = "No shops within 100 miles yet."
+export const SHOP_ZIP_NOTE = "Enter a ZIP or postal code."
+export const SHOP_MISSING_NOTE = "That ZIP was not found. Try another, or use your location."
+
+export function emptyShopNote(miles: number, city?: string | null) {
+  return city ? `No shops within ${miles} miles of ${city} yet.` : `No shops within ${miles} miles yet.`
+}
 
 export async function listPartnerShops(): Promise<ShopHit[]> {
   await ensureReady()
@@ -45,46 +52,89 @@ export function mergeShops(partners: ShopHit[], places: ShopHit[]) {
 }
 
 export async function findShops(
-  input: { zip?: string | null; kind?: string | null },
+  input: { zip?: string | null; kind?: string | null; lat?: number | null; lon?: number | null },
   hooks?: {
     geocode?: (zip: string) => Promise<GeoPoint | null>
-    nearby?: (origin: GeoPoint) => Promise<NearbyPlace[]>
+    reverse?: (lat: number, lon: number) => Promise<GeoPoint | null>
+    nearby?: (origin: GeoPoint, miles: number) => Promise<NearbyPlace[]>
   },
 ): Promise<{
   shops: ShopHit[]
   source: "nearby"
   note: string
   place: { city: string; state: string } | null
+  radiusMiles: number | null
 }> {
   const kind = input.kind?.trim() || "wheels"
-  const zip = (input.zip ?? "").trim().slice(0, 5)
-  if (!/^\d{5}$/.test(zip)) {
-    return { shops: [], source: "nearby", note: "Enter a 5-digit ZIP to find shops near you.", place: null }
-  }
-  const geocode = hooks?.geocode ?? (process.env.VITEST ? async () => null : geocodeZip)
-  let origin: GeoPoint | null = null
-  try {
-    origin = await geocode(zip)
-  } catch {
-    origin = null
-  }
-  if (!origin) {
-    return { shops: [], source: "nearby", note: SHOP_EMPTY_NOTE, place: null }
-  }
+  const located = await resolveOrigin(input, hooks)
+  if (!located.ok) return { shops: [], source: "nearby", note: located.note, place: null, radiusMiles: null }
+  const origin = located.origin
   const partners = await locatedPartners(origin, hooks?.geocode)
-  let places: NearbyPlace[] = []
-  try {
-    places = hooks?.nearby ? await hooks.nearby(origin) : await cachedNearby(origin)
-  } catch (error) {
-    console.error(JSON.stringify({ event: "shop_search_failed", message: error instanceof Error ? error.message.slice(0, 200) : "failed" }))
-    places = []
+  const load = async (miles: number) => {
+    try {
+      return hooks?.nearby ? await hooks.nearby(origin, miles) : await cachedNearby(origin, miles)
+    } catch (error) {
+      console.error(JSON.stringify({ event: "shop_search_failed", message: errorText(error) }))
+      return [] as NearbyPlace[]
+    }
   }
-  const shops = assembleNearby({ origin, kind, partners, places })
+  let pool = await load(25)
+  let shops = assembleNearby({ origin, kind, partners, places: pool, maxMiles: 25 })
+  if (!shops.length) {
+    const wider = await load(100)
+    if (wider.length) pool = wider
+    shops = assembleNearby({ origin, kind, partners, places: pool, maxMiles: 25 })
+  }
+  if (shops.length) return packed(origin, shops, 25)
+  shops = assembleNearby({ origin, kind, partners, places: pool, maxMiles: 50 })
+  if (shops.length) return packed(origin, shops, 50)
+  shops = assembleNearby({ origin, kind, partners, places: pool, maxMiles: 100 })
+  if (shops.length) return packed(origin, shops, 100)
+  return {
+    shops: [],
+    source: "nearby",
+    note: emptyShopNote(100, origin.city),
+    place: origin.city ? { city: origin.city, state: origin.state } : null,
+    radiusMiles: 100,
+  }
+}
+
+function packed(origin: GeoPoint, shops: ShopHit[], radiusMiles: number) {
+  const where = origin.city || "you"
   return {
     shops,
-    source: "nearby",
-    note: shops.length ? `Within 25 miles of ${origin.city || zip}.` : SHOP_EMPTY_NOTE,
-    place: { city: origin.city, state: origin.state },
+    source: "nearby" as const,
+    note: `Within ${radiusMiles} miles of ${where}.`,
+    place: origin.city ? { city: origin.city, state: origin.state } : null,
+    radiusMiles,
+  }
+}
+
+async function resolveOrigin(
+  input: { zip?: string | null; lat?: number | null; lon?: number | null },
+  hooks?: {
+    geocode?: (zip: string) => Promise<GeoPoint | null>
+    reverse?: (lat: number, lon: number) => Promise<GeoPoint | null>
+  },
+): Promise<{ ok: true; origin: GeoPoint } | { ok: false; note: string }> {
+  const lat = input.lat == null ? Number.NaN : Number(input.lat)
+  const lon = input.lon == null ? Number.NaN : Number(input.lon)
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return { ok: false, note: SHOP_ZIP_NOTE }
+    const reverse = hooks?.reverse ?? (process.env.VITEST ? async () => null : reverseGeocode)
+    const named = await reverse(lat, lon).catch(() => null)
+    return { ok: true, origin: named ?? { lat, lon, city: "", state: "" } }
+  }
+  const postal = normalizePostal(input.zip)
+  if (!postal) return { ok: false, note: SHOP_ZIP_NOTE }
+  const geocode = hooks?.geocode ?? (process.env.VITEST ? async () => null : geocodeZip)
+  try {
+    const origin = await geocode(postal.code)
+    if (!origin) return { ok: false, note: SHOP_MISSING_NOTE }
+    return { ok: true, origin }
+  } catch (error) {
+    console.error(JSON.stringify({ event: "geocode_failed", message: errorText(error) }))
+    return { ok: false, note: "Shop search is busy. Try again in a moment." }
   }
 }
 
@@ -108,35 +158,50 @@ async function locatedPartners(origin: GeoPoint, geocode?: (zip: string) => Prom
   return located
 }
 
-async function cachedNearby(origin: GeoPoint) {
-  const key = `${origin.lat.toFixed(2)},${origin.lon.toFixed(2)}`
+async function cachedNearby(origin: GeoPoint, miles: number) {
+  const key = `${origin.lat.toFixed(2)},${origin.lon.toFixed(2)},${miles}`
   const cached = nearbyCache.get(key)
   if (cached && Date.now() - cached.at < NEARBY_TTL_MS) return cached.places
+  const pending = inflight.get(key)
+  if (pending) return pending
+  const promise = fetchNearby(origin, miles)
+    .then((places) => {
+      if (places.length || miles === 25) nearbyCache.set(key, { at: Date.now(), places })
+      return places
+    })
+    .finally(() => inflight.delete(key))
+  inflight.set(key, promise)
+  return promise
+}
+
+async function fetchNearby(origin: GeoPoint, miles: number) {
   const keyPresent = readEnv("GOOGLE_PLACES_API_KEY")
-  let places: NearbyPlace[] = []
   if (keyPresent) {
     try {
-      places = await searchPlaces(origin, keyPresent)
+      const places = await searchPlaces(origin, keyPresent, miles)
+      if (places.length) return places
     } catch (error) {
       console.error(JSON.stringify({ event: "places_failed", message: errorText(error) }))
     }
   }
-  if (!places.length) {
-    try {
-      places = await searchOverpass(origin)
-    } catch (error) {
-      console.error(JSON.stringify({ event: "overpass_failed", message: errorText(error) }))
-    }
+  try {
+    const places = await searchOverpass(origin, miles)
+    if (places.length) return places
+  } catch (error) {
+    console.error(JSON.stringify({ event: "overpass_failed", message: errorText(error) }))
+    return photonPlaces(origin)
   }
-  if (!places.length) {
-    try {
-      places = await searchPhoton(origin)
-    } catch (error) {
-      console.error(JSON.stringify({ event: "photon_failed", message: errorText(error) }))
-    }
+  if (miles >= 100) return photonPlaces(origin)
+  return []
+}
+
+async function photonPlaces(origin: GeoPoint) {
+  try {
+    return await searchPhoton(origin, 100)
+  } catch (error) {
+    console.error(JSON.stringify({ event: "photon_failed", message: errorText(error) }))
+    return []
   }
-  if (places.length) nearbyCache.set(key, { at: Date.now(), places })
-  return places
 }
 
 function errorText(error: unknown) {
@@ -150,13 +215,13 @@ function cityName(value: string | null) {
   return (value || "").split(",")[0]?.trim() || ""
 }
 
-async function searchPlaces(origin: GeoPoint, key: string): Promise<NearbyPlace[]> {
+async function searchPlaces(origin: GeoPoint, key: string, miles: number): Promise<NearbyPlace[]> {
   const queries = ["auto repair", "tire shop", "window tint shop", "vinyl wrap shop", "car audio shop"]
-  const pages = await Promise.all(queries.map((query) => searchPlaceQuery(origin, key, query)))
+  const pages = await Promise.all(queries.map((query) => searchPlaceQuery(origin, key, query, miles)))
   return pages.flat()
 }
 
-async function searchPlaceQuery(origin: GeoPoint, key: string, query: string): Promise<NearbyPlace[]> {
+async function searchPlaceQuery(origin: GeoPoint, key: string, query: string, miles: number): Promise<NearbyPlace[]> {
   const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: {
@@ -168,7 +233,7 @@ async function searchPlaceQuery(origin: GeoPoint, key: string, query: string): P
       textQuery: `${query} near ${origin.city}`,
       pageSize: 8,
       locationBias: {
-        circle: { center: { latitude: origin.lat, longitude: origin.lon }, radius: 40234 },
+        circle: { center: { latitude: origin.lat, longitude: origin.lon }, radius: milesToMeters(miles) },
       },
     }),
     signal: AbortSignal.timeout(20_000),

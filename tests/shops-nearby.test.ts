@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest"
 import { prisma } from "@/lib/db"
 import { routeLead } from "@/lib/lead-route"
-import { milesBetween, sameState, shopCategory } from "@/lib/shops/geo"
-import { findShops, SHOP_EMPTY_NOTE } from "@/lib/shops"
+import { milesBetween, normalizePostal, sameState, shopCategory } from "@/lib/shops/geo"
+import { findShops, SHOP_MISSING_NOTE, SHOP_ZIP_NOTE } from "@/lib/shops"
 import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
 import { parseOverpass } from "@/lib/shops/overpass"
 import { parsePhoton } from "@/lib/shops/photon"
@@ -25,7 +25,12 @@ describe("nearby shops", () => {
   it("keeps Tacoma and Austin far apart and reads a shop category", () => {
     expect(milesBetween(TACOMA, AUSTIN)).toBeGreaterThan(25)
     expect(sameState("Washington", "WA")).toBe(true)
+    expect(sameState("Ontario", "ON")).toBe(true)
     expect(sameState("TX", "WA")).toBe(false)
+    expect(normalizePostal("10001-1234")).toEqual({ country: "US", code: "10001" })
+    expect(normalizePostal("m5v2t6")).toEqual({ country: "CA", code: "M5V 2T6" })
+    expect(normalizePostal("abc")).toBeNull()
+    expect(normalizePostal("1234")).toBeNull()
     expect(shopCategory({ shop: "tyres" }, "S & S Tire")).toBe("Wheels")
     expect(shopCategory({ shop: "car" }, "Dealer")).toBe("Repair")
     expect(isDemoShop({ slug: "northline", demo: false })).toBe(true)
@@ -134,7 +139,55 @@ describe("nearby shops", () => {
     await prisma.shop.delete({ where: { slug: SLUG } })
     const none = await findShops({ zip: "98444", kind: "audio" }, { geocode, nearby: async () => [] })
     expect(none.shops).toEqual([])
-    expect(none.note).toBe(SHOP_EMPTY_NOTE)
+    expect(none.note).toBe("No shops within 100 miles of Tacoma yet.")
+    expect(none.radiusMiles).toBe(100)
+  })
+
+  it("widens the radius when the closest shop is farther than 25 miles", async () => {
+    const calls: number[] = []
+    const missoula = { lat: 46.8721, lon: -113.994, city: "Missoula", state: "MT" }
+    const widened = await findShops(
+      { zip: "59801", kind: "wheels" },
+      {
+        geocode: async (zip) => (zip === "59801" ? missoula : null),
+        nearby: async (_origin, miles) => {
+          calls.push(miles)
+          if (miles < 100) return []
+          return [{ id: "valley", name: "Valley Repair", lat: 47.45, lon: -113.994, city: "Kalispell", state: "MT", phone: null, category: "Repair", address: null }]
+        },
+      },
+    )
+    expect(calls).toEqual([25, 100])
+    expect(widened.radiusMiles).toBe(50)
+    expect(widened.shops.map((shop) => shop.name)).toEqual(["Valley Repair"])
+    expect(widened.note).toContain("50 miles")
+    const onlyFar = await findShops(
+      { zip: "59801", kind: "wheels" },
+      {
+        geocode: async (zip) => (zip === "59801" ? missoula : null),
+        nearby: async (_origin, miles) => (miles < 100 ? [] : [{ id: "far", name: "Highline Repair", lat: 48.05, lon: -113.994, city: "Kalispell", state: "MT", phone: null, category: "Repair", address: null }]),
+      },
+    )
+    expect(onlyFar.radiusMiles).toBe(100)
+    expect(onlyFar.shops[0]?.name).toBe("Highline Repair")
+  })
+
+  it("rejects an invalid ZIP and a location that is not a code", async () => {
+    const invalid = await findShops({ zip: "nope" })
+    expect(invalid.shops).toEqual([])
+    expect(invalid.note).toBe(SHOP_ZIP_NOTE)
+    const missing = await findShops({ zip: "00000" }, { geocode: async () => null })
+    expect(missing.note).toBe(SHOP_MISSING_NOTE)
+    const canada = await findShops(
+      { zip: "M5V 2T6", kind: "wheels" },
+      {
+        geocode: async (zip) => (zip.startsWith("M5V") ? { lat: 43.6426, lon: -79.3871, city: "Toronto", state: "ON" } : null),
+        nearby: async () => [{ id: "king", name: "King Auto", lat: 43.65, lon: -79.38, city: "Toronto", state: "Ontario", phone: null, category: "Repair", address: null }],
+      },
+    )
+    expect(canada.place).toEqual({ city: "Toronto", state: "ON" })
+    expect(canada.shops.map((shop) => shop.name)).toEqual(["King Auto"])
+    expect(canada.note).toContain("Toronto")
   })
 
   it("sends a quote only to a real shop", async () => {
