@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import { prisma } from "@/lib/db"
 import { routeLead } from "@/lib/lead-route"
 import { milesBetween, normalizePostal, sameState, shopCategory } from "@/lib/shops/geo"
-import { findShops, SHOP_MISSING_NOTE, SHOP_ZIP_NOTE } from "@/lib/shops"
+import { findShops, rememberShopPoint, SHOP_MISSING_NOTE, SHOP_ZIP_NOTE } from "@/lib/shops"
 import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
 import { parseOverpass } from "@/lib/shops/overpass"
 import { parsePhoton } from "@/lib/shops/photon"
@@ -19,7 +19,7 @@ function geocode(zip: string) {
 
 describe("nearby shops", () => {
   afterAll(async () => {
-    await prisma.shop.deleteMany({ where: { slug: SLUG } })
+    await prisma.shop.deleteMany({ where: { OR: [{ slug: SLUG }, { slug: { startsWith: "review-shop-" } }] } })
   })
 
   it("keeps Tacoma and Austin far apart and reads a shop category", () => {
@@ -235,4 +235,75 @@ describe("nearby shops", () => {
     expect(demo.notice).not.toContain("Northline")
     if (previous) process.env.RESEND_API_KEY = previous
   })
+
+  it("uses a saved partner point and limits live geocodes", async () => {
+    await saveShop("review-shop-stored", "99999", TACOMA.lat, TACOMA.lon)
+    await saveShop("review-shop-hook", "44444")
+    let storedLookups = 0
+    const found = await findShops(
+      { zip: "98444", kind: "wheels" },
+      {
+        geocode: async (zip) => {
+          if (zip === "99999") storedLookups += 1
+          if (zip === "98444" || zip === "44444") return { ...TACOMA }
+          return null
+        },
+        nearby: async () => [],
+      },
+    )
+    expect(storedLookups).toBe(0)
+    expect(found.shops.some((shop) => shop.id === "review-shop-stored")).toBe(true)
+    const hooked = await prisma.shop.findUnique({ where: { slug: "review-shop-hook" } })
+    expect(hooked?.lat).toBeNull()
+
+    await saveShop("review-shop-save", "33333")
+    await rememberShopPoint("review-shop-save", 47.2, -122.4)
+    const saved = await prisma.shop.findUnique({ where: { slug: "review-shop-save" } })
+    expect(saved?.lat).toBeCloseTo(47.2)
+    expect(saved?.lon).toBeCloseTo(-122.4)
+
+    const slugs = Array.from({ length: 6 }, (_, index) => `review-shop-pool-${index}`)
+    for (const [index, slug] of slugs.entries()) await saveShop(slug, `1111${index}`)
+    let current = 0
+    let peak = 0
+    const pooled = await findShops(
+      { zip: "98444", kind: "wheels" },
+      {
+        geocode: async (zip) => {
+          if (zip === "98444") return { ...TACOMA }
+          if (!zip.startsWith("1111")) return null
+          current += 1
+          peak = Math.max(peak, current)
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          current -= 1
+          return { lat: 47.2, lon: -122.4, city: "Tacoma", state: "WA" }
+        },
+        nearby: async () => [],
+      },
+    )
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(pooled.shops.filter((shop) => shop.id.startsWith("review-shop-pool-"))).toHaveLength(6)
+  })
 })
+
+async function saveShop(slug: string, zip: string, lat?: number, lon?: number) {
+  await prisma.shop.upsert({
+    where: { slug },
+    update: { zip, city: "Tacoma, WA", lat: lat ?? null, lon: lon ?? null, demo: false, active: true },
+    create: {
+      slug,
+      name: slug,
+      city: "Tacoma, WA",
+      zip,
+      lat: lat ?? null,
+      lon: lon ?? null,
+      accent: "#111111",
+      tagline: "Real shop",
+      categories: "tint",
+      notifyEmail: `${slug}@example.com`,
+      active: true,
+      demo: false,
+    },
+  })
+}

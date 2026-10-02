@@ -234,6 +234,9 @@ model Shop {
   name        String
   city        String
   zip         String               @default("")
+  /** Filled after the first successful geocode of zip, so later searches skip the lookup. */
+  lat         Float?
+  lon         Float?
   accent      String
   tagline     String
   categories  String

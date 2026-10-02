@@ -1,6 +1,7 @@
 import { Agent } from "undici"
 import { milesBetween, normalizeState, shopCategory, type GeoPoint } from "@/lib/shops/geo"
 import type { NearbyPlace } from "@/lib/shops/overpass"
+import { settleAll } from "@/lib/shops/pool"
 
 const ipv4 = new Agent({ connect: { family: 4 } })
 const USER_AGENT = "MyCustomRide/1.0 (shop search; https://my-custom-ride.onrender.com)"
@@ -52,7 +53,7 @@ export function parsePhoton(payload: unknown, origin: GeoPoint, maxMiles = 100):
 }
 
 export async function searchPhoton(origin: GeoPoint, maxMiles = 100): Promise<NearbyPlace[]> {
-  const pages = await Promise.all(QUERIES.map((query) => searchPhotonQuery(origin, query, maxMiles)))
+  const pages = await settleAll(QUERIES.map((query) => searchPhotonQuery(origin, query, maxMiles)))
   return pages.flat()
 }
 
