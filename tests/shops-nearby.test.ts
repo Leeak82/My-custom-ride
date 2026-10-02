@@ -5,6 +5,7 @@ import { milesBetween, sameState, shopCategory } from "@/lib/shops/geo"
 import { findShops, SHOP_EMPTY_NOTE } from "@/lib/shops"
 import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
 import { parseOverpass } from "@/lib/shops/overpass"
+import { parsePhoton } from "@/lib/shops/photon"
 import type { ShopHit } from "@/lib/shops/types"
 
 const TACOMA = { lat: 47.1464, lon: -122.4572, city: "Tacoma", state: "WA" }
@@ -42,6 +43,15 @@ describe("nearby shops", () => {
     expect(places.map((place) => place.name)).toEqual(["Paulson's Auto Repair"])
     expect(places[0]?.category).toBe("Repair")
     expect(places[0]?.city).toBe("Tacoma")
+    const photon = parsePhoton({
+      features: [
+        { geometry: { coordinates: [-122.45, 47.159] }, properties: { name: "Paulson's Auto Repair", city: "Tacoma", state: "Washington", osm_id: 9, osm_key: "shop", osm_value: "car_repair" } },
+        { geometry: { coordinates: [-97.74, 30.27] }, properties: { name: "Austin Motors", city: "Austin", state: "Texas", osm_id: 10, osm_key: "shop", osm_value: "car_repair" } },
+        { geometry: { coordinates: [-122.45, 47.16] }, properties: { name: "City Motors", city: "Tacoma", state: "WA", osm_id: 11, osm_key: "shop", osm_value: "car" } },
+      ],
+    }, TACOMA)
+    expect(photon.map((place) => place.name)).toEqual(["Paulson's Auto Repair"])
+    expect(photon[0]?.state).toBe("WA")
   })
 
   it("ranks a nearby partner first and hides out-of-state and demo shops", () => {

@@ -1,4 +1,7 @@
+import { Agent } from "undici"
 import { shopCategory, type GeoPoint } from "@/lib/shops/geo"
+
+const ipv4 = new Agent({ connect: { family: 4 } })
 
 export type NearbyPlace = {
   id: string
@@ -82,8 +85,9 @@ export async function searchOverpass(origin: GeoPoint): Promise<NearbyPlace[]> {
       "User-Agent": USER_AGENT,
     },
     body,
+    dispatcher: ipv4,
     signal: AbortSignal.timeout(25_000),
-  })
+  } as RequestInit)
   if (!response.ok) throw new Error(`Overpass returned ${response.status}`)
   return parseOverpass(await response.json())
 }

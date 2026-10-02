@@ -3,6 +3,7 @@ import { ensureReady } from "@/lib/bootstrap"
 import { prisma } from "@/lib/db"
 import { geocodeZip } from "@/lib/shops/geocode"
 import { mapLink, milesBetween, type GeoPoint } from "@/lib/shops/geo"
+import { searchPhoton } from "@/lib/shops/photon"
 import { searchOverpass, type NearbyPlace } from "@/lib/shops/overpass"
 import { assembleNearby, isDemoShop } from "@/lib/shops/rank"
 import type { ShopHit } from "@/lib/shops/types"
@@ -117,12 +118,32 @@ async function cachedNearby(origin: GeoPoint) {
     try {
       places = await searchPlaces(origin, keyPresent)
     } catch (error) {
-      console.error(JSON.stringify({ event: "places_failed", message: error instanceof Error ? error.message.slice(0, 200) : "failed" }))
+      console.error(JSON.stringify({ event: "places_failed", message: errorText(error) }))
     }
   }
-  if (!places.length) places = await searchOverpass(origin)
-  nearbyCache.set(key, { at: Date.now(), places })
+  if (!places.length) {
+    try {
+      places = await searchOverpass(origin)
+    } catch (error) {
+      console.error(JSON.stringify({ event: "overpass_failed", message: errorText(error) }))
+    }
+  }
+  if (!places.length) {
+    try {
+      places = await searchPhoton(origin)
+    } catch (error) {
+      console.error(JSON.stringify({ event: "photon_failed", message: errorText(error) }))
+    }
+  }
+  if (places.length) nearbyCache.set(key, { at: Date.now(), places })
   return places
+}
+
+function errorText(error: unknown) {
+  if (!(error instanceof Error)) return "failed"
+  const cause = error.cause
+  const code = cause && typeof cause === "object" && "code" in cause ? String((cause as { code?: unknown }).code || "") : ""
+  return `${error.message}${code ? ` ${code}` : ""}`.slice(0, 200)
 }
 
 function cityName(value: string | null) {
