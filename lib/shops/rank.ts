@@ -1,4 +1,4 @@
-import { NEARBY_MILES, categoryMatchesKind, mapLink, milesBetween, normalizeState, sameState, type GeoPoint } from "@/lib/shops/geo"
+import { NEARBY_MILES, mapLink, milesBetween, normalizeState, sameState, type GeoPoint } from "@/lib/shops/geo"
 import type { NearbyPlace } from "@/lib/shops/overpass"
 import type { ShopHit } from "@/lib/shops/types"
 
@@ -58,10 +58,6 @@ export function assembleNearby(input: {
   const ranked = dedupe(hits).sort((a, b) => {
     const partner = Number(b.partner) - Number(a.partner)
     if (partner) return partner
-    const match = Number(categoryMatchesKind(b.category || "", input.kind)) - Number(categoryMatchesKind(a.category || "", input.kind))
-    if (match) return match
-    const parts = Number((a.category === "Parts")) - Number((b.category === "Parts"))
-    if (parts) return parts
     return (a.distanceMiles ?? 99) - (b.distanceMiles ?? 99)
   })
   return ranked.slice(0, 12)

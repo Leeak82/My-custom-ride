@@ -84,7 +84,7 @@ describe("nearby shops", () => {
         { id: "far", name: "Far Repair", lat: 47.7, lon: -122.45, city: "Tacoma", state: "WA", phone: null, category: "Repair", address: null },
       ],
     })
-    expect(ranked.map((shop) => shop.name)).toEqual(["Harbor Tint", "S & S Tire", "NAPA", "Paulson's Auto Repair"])
+    expect(ranked.map((shop) => shop.name)).toEqual(["Harbor Tint", "NAPA", "Paulson's Auto Repair", "S & S Tire"])
     expect(ranked[0]?.partner).toBe(true)
     expect(ranked[0]?.distanceMiles).toBeLessThan(1)
     expect(ranked.every((shop) => (shop.distanceMiles ?? 99) <= 25)).toBe(true)
