@@ -252,7 +252,7 @@ describe("interior studio behavior", () => {
     spy.mockRestore()
   })
 
-  it("renders variants together and keeps a finished one", async () => {
+  it("renders variants one at a time and keeps a finished one", async () => {
     let running = 0
     let peak = 0
     const settled = await settleVariants(2, async () => {
@@ -262,7 +262,7 @@ describe("interior studio behavior", () => {
       running -= 1
       return "ok"
     })
-    expect(peak).toBe(2)
+    expect(peak).toBe(1)
     expect(settled.rows).toEqual(["ok", "ok"])
     let calls = 0
     const partial = await settleVariants(2, async () => {

@@ -1,13 +1,17 @@
-/** Run every variant at once. Keep the ones that finish when another fails. */
+/**
+ * One variant at a time. Two image edits at once exhaust the 512 MB instance.
+ * A failed variant does not discard one that already finished.
+ */
 export async function settleVariants<T>(count: number, persist: () => Promise<T>): Promise<{ rows: T[]; errors: unknown[] }> {
   const n = Math.max(0, Math.floor(count))
-  if (n === 0) return { rows: [], errors: [] }
-  const settled = await Promise.allSettled(Array.from({ length: n }, () => persist()))
   const rows: T[] = []
   const errors: unknown[] = []
-  for (const item of settled) {
-    if (item.status === "fulfilled") rows.push(item.value)
-    else errors.push(item.reason)
+  for (let index = 0; index < n; index += 1) {
+    try {
+      rows.push(await persist())
+    } catch (error) {
+      errors.push(error)
+    }
   }
   if (!rows.length && errors.length) {
     const first = errors[0]
