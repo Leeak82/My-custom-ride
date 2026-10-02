@@ -425,15 +425,15 @@ export function StudioApp({
       setActive(null)
       setVariants([])
       setBuild([])
-      if (signedInRef.current) {
-        setDetecting(true)
-        const detected = await fetch("/api/detect", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uploadId: body.upload.id }),
-        }).then((result) => result.json())
-        if (detected.detection) applyGuess(detected.detection as PhotoDetection, body.upload.kind)
-      }
+      setDetecting(true)
+      const detected = await fetch("/api/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uploadId: body.upload.id }),
+      })
+        .then((result) => (result.ok ? result.json() : null))
+        .catch(() => null)
+      if (detected?.detection) applyGuess(detected.detection as PhotoDetection, body.upload.kind)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Upload failed")
     } finally {
@@ -706,10 +706,7 @@ export function StudioApp({
   function onPrimary() {
     if (primary.disabled) return
     if (step === 4 && (!active || renderFailed)) {
-      if (sessionReady && !signedIn) {
-        setPaywall("auth")
-        return
-      }
+      if (!sessionReady) return
       void renderBuild()
       return
     }
@@ -982,7 +979,7 @@ export function StudioApp({
           {step > 1 ? (
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
           ) : null}
-          <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null} onClick={onPrimary}>
+          <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null || (step === 4 && (!active || renderFailed) && !sessionReady)} onClick={onPrimary}>
             {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : step === 4 && !signedIn && !active ? GUEST_OFFER : primary.label}
           </Button>
         </div>
