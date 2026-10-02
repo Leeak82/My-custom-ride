@@ -18,7 +18,7 @@ const mode = testMode
           : ""
 const commands = {
   test: "prisma generate && vitest run",
-  build: "prisma generate && next build",
+  build: "prisma generate && rm -rf .next && next build",
   dev: "node scripts/prepare.mjs && next dev -H 0.0.0.0 -p 43123",
   deploy: "prisma db push --skip-generate",
   migrate: "prisma migrate deploy",
