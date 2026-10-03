@@ -59,7 +59,7 @@ export function BeforeAfter({
         onError={() => { setFailedAfter(after); setAfterSettled(true) }}
         onLoad={() => { setFailedAfter(null); setAfterSettled(true) }}
         className="absolute inset-0 h-full w-full object-contain"
-        style={{ clipPath: beforeMissing ? "none" : `inset(0 ${100 - value}% 0 0)`, visibility: afterMissing ? "hidden" : "visible" }}
+        style={{ clipPath: beforeMissing ? "none" : `inset(0 0 0 ${value}%)`, visibility: afterMissing ? "hidden" : "visible" }}
       />
       {!beforeSettled || !afterSettled ? (
         <div aria-hidden className="absolute inset-0 z-30 animate-pulse bg-gradient-to-r from-neutral-700 via-neutral-600 to-neutral-700" />
@@ -80,7 +80,7 @@ export function BeforeAfter({
           aria-valuemin={2}
           aria-valuemax={98}
           aria-valuenow={Math.round(value)}
-          aria-valuetext={`${afterLabel} ${Math.round(value)} percent`}
+          aria-valuetext={`${beforeLabel} ${Math.round(value)} percent, ${afterLabel} ${Math.round(100 - value)} percent`}
           className="absolute top-1/2 z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#111] bg-[#C6FF00] text-[#111] shadow-[0_0_0_4px_rgb(34_230_255_/_40%),0_0_22px_#C6FF00] focus-visible:ring-3 focus-visible:ring-[#22E6FF] focus-visible:outline-none"
           style={{ left: `${value}%` }}
           onKeyDown={(event) => {

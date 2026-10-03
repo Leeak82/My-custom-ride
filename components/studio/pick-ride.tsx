@@ -47,7 +47,7 @@ export function PickRide({
           <RideCard
             key={ride.id}
             ride={ride}
-            thumbnail={thumbnails[vehicleBaseKey(ride)] || `/api/vehicle-base/thumbnail?key=${encodeURIComponent(vehicleBaseKey(ride))}`}
+            thumbnail={thumbnails[vehicleBaseKey(ride)]}
             disabled={busy}
             onClick={() => onPick(ride)}
           />
@@ -227,7 +227,7 @@ function RideCard({
   const name = `${ride.make} ${ride.model}`
   const photo = ride.photo || thumbnail
   const [failedPhoto, setFailedPhoto] = useState("")
-  const showPhoto = photo && failedPhoto !== photo
+  const showPhoto = Boolean(photo && failedPhoto !== photo)
   return (
     <button
       type="button"
@@ -237,11 +237,11 @@ function RideCard({
       onClick={onClick}
       className="overflow-hidden rounded-2xl border bg-[#0c0d0f] text-left disabled:opacity-60 aria-pressed:border-[#C6FF00]"
     >
-      <span className="block aspect-[4/3] overflow-hidden bg-neutral-800">
+      <span className={`block aspect-[4/3] overflow-hidden ${showPhoto ? "bg-neutral-800" : "animate-pulse bg-neutral-700/60"}`}>
         {showPhoto ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo} alt={`${name} ${ride.photo ? "sample photo" : "studio image"}`} loading="lazy" onError={() => setFailedPhoto(photo)} className="size-full object-cover" />
+            <img src={photo} alt={`${name} ${ride.credit ? "sample photo" : "studio image"}`} loading="lazy" onError={() => { if (photo) setFailedPhoto(photo) }} className="size-full object-cover" />
           </>
         ) : null}
       </span>
