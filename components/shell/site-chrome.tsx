@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
 import { AccountMenu } from "@/components/shell/account-menu"
-import { SUPPORT_EMAIL } from "@/lib/brand"
+import { FACEBOOK_PAGE_URL, SUPPORT_EMAIL } from "@/lib/brand"
 
 const LINKS = [
   ["Studio", "/studio"],
@@ -35,6 +35,7 @@ export function SiteHeader() {
               {label}
             </Link>
           ))}
+          <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-2 text-[var(--muted-ink)] hover:underline">Facebook ↗</a>
           <AccountMenu />
           <Link
             href="/studio"
@@ -53,6 +54,7 @@ export function SiteHeader() {
                 {label}
               </Link>
             ))}
+            <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Facebook ↗</a>
             <Link href="/referrals" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Referrals</Link>
             <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">My Garage</Link>
           </nav>
@@ -69,6 +71,7 @@ export function SiteFooter() {
         <div>
           <Wordmark size="sm" />
           <p className="mt-3 max-w-md">Previews are AI renders. Always confirm fitment with your shop.</p>
+          <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4 text-[var(--ink)] hover:underline">Follow My Custom Ride on Facebook ↗</a>
           <p className="mt-2">
             <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </p>
@@ -83,3 +86,4 @@ export function SiteFooter() {
     </footer>
   )
 }
+

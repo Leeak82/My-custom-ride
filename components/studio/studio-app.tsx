@@ -7,7 +7,7 @@ import Link from "next/link"
 import type { CSSProperties } from "react"
 import { audienceOf, getProduct, kindOf, normalizeOptions, optionLabel, productTitle, type CategoryId, type PhotoKind, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
-import { BRAND_TAGLINE } from "@/lib/brand"
+import { BRAND_TAGLINE, FACEBOOK_PAGE_URL } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -804,6 +804,9 @@ export function StudioApp({
             )
           })}
         </ol>
+        {!embed && !shop && step === 1 ? (
+          <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded-full border px-4 text-sm underline-offset-4 hover:underline">Follow My Custom Ride on Facebook ↗</a>
+        ) : null}
         <h1 className="mt-4 font-heading text-3xl">{STUDIO_STEPS[step - 1].label}</h1>
         {lockNote ? <p className="mt-2 text-sm text-muted-foreground" role="status">{lockNote}</p> : null}
         {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
