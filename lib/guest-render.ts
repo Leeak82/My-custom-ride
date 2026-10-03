@@ -2,7 +2,6 @@ import { createHash } from "crypto"
 import { SignJWT, jwtVerify } from "jose"
 import { sessionSecret, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
-import { INTRO_RENDERS } from "@/lib/plans"
 import { GUEST_SIGN_IN } from "@/lib/guest-copy"
 import type { NextResponse } from "next/server"
 
@@ -189,7 +188,7 @@ export async function releaseStaleGuestHolds(now = Date.now()) {
   })
 }
 
-/** Move the guest render onto the signed-in account and count it as the first of the four free renders. */
+/** Move the guest render onto the signed-in account. It does not spend one of the four intro renders. */
 export async function attachGuestRender(userId: string, cookieHeader: string | null) {
   const guestId = await readGuestToken(readCookie(cookieHeader, GUEST_COOKIE))
   if (!guestId) return { attached: 0 }
@@ -203,15 +202,6 @@ export async function attachGuestRender(userId: string, cookieHeader: string | n
     const render = await tx.render.findUnique({ where: { id: claim.renderId! }, select: { uploadId: true } })
     if (render) {
       await tx.upload.updateMany({ where: { id: render.uploadId, userId: null }, data: { userId } })
-    }
-    if (!claim.introCounted) {
-      const updated = await tx.user.updateMany({
-        where: { id: userId, introUsed: { lt: INTRO_RENDERS } },
-        data: { introUsed: { increment: 1 } },
-      })
-      if (updated.count === 1) {
-        await tx.guestClaim.update({ where: { id: guestId }, data: { introCounted: true } })
-      }
     }
   })
   return { attached: 1 }

@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           <p>Photos you upload can show a license plate, a face, and a location. Treat them as personal data. My Custom Ride stores the resized JPEG, the render, and the device id.</p>
           <p>Quote requests store your name, email or phone, ZIP, car, the parts you picked, and the render id. A shop page tags the lead with that shop.</p>
           <p>Payments go through Stripe. My Custom Ride stores the customer, the subscription, and how many renders were used in the period, not your card number. Cancel and upgrade go through the Stripe Customer Portal.</p>
-          <p>One render is free without sign-in. Sign in to save it and get three more free renders, then choose a paid plan. Shared links add “Made with My Custom Ride” when someone else opens them. Do not upload a photo you do not have the right to use.</p>
+          <p>One render is free without sign-in. Sign in to save it and get four more free renders, then choose a paid plan. Shared links add “Made with My Custom Ride” when someone else opens them. Do not upload a photo you do not have the right to use.</p>
           <h2 className="pt-4 text-2xl text-[var(--ink)]">Product analytics</h2>
           <p>
             If you allow analytics, My Custom Ride stores aggregated product events for 90 days and can forward the same events to PostHog. The PostHog key is optional. With no key, nothing is sent there. We do not sell personal data, and the admin view shows counts only.

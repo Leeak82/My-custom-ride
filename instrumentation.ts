@@ -9,6 +9,12 @@ export async function register() {
       console.error(JSON.stringify({ event: "render_recovery_failed", message: error instanceof Error ? error.message : String(error) }))
     }
     try {
+      const { seedCatalogPhotos } = await import("@/lib/catalog-photo-store")
+      await seedCatalogPhotos()
+    } catch (error) {
+      console.error(JSON.stringify({ event: "catalog_photo_seed_failed", message: error instanceof Error ? error.message : String(error) }))
+    }
+    try {
       const { failInterruptedVehicleBases } = await import("@/lib/vehicle-base")
       await failInterruptedVehicleBases()
     } catch (error) {

@@ -12,20 +12,24 @@ import {
 } from "@/lib/catalog"
 import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
-import { logRenderCost, runEditPipeline } from "@/lib/ai/pipeline"
+import { logRenderCost, RenderQualityError, runEditPipeline } from "@/lib/ai/pipeline"
 import { openaiUsageTokens } from "@/lib/ai/openai"
 import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
+import { withDatabaseRetry } from "@/lib/db-retry"
+import { noteMemory, peakRenderRss } from "@/lib/render-memory"
 import { chargeForRender, creditSnapshot, guestRenderCharge, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
 import { equalsFold } from "@/lib/database-url"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
-import { normalizePhoto } from "@/lib/images"
+import { assertRenderOutput, normalizePhoto, RenderOutputError } from "@/lib/images"
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
-import { HD_EDGE, renderOutput, type OutputTier } from "@/lib/plans"
+import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
+import { fitmentBadge, wontFitYour } from "@/lib/fitment/badge"
+import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
@@ -69,7 +73,7 @@ export async function saveUpload(input: {
   }
   let normalized
   try {
-    normalized = await normalizePhoto(input.bytes, HD_EDGE)
+    normalized = await normalizePhoto(input.bytes, UPLOAD_EDGE)
   } catch (error) {
     throw new JobError(400, "bad_upload", error instanceof Error ? error.message : "Could not read that photo.")
   }
@@ -130,7 +134,7 @@ type PreparedRender = {
   photoKind: string
   cacheKey: string | null
   cacheTier: OutputTier
-  cached: { bytes: Buffer; provider: string; model: string; demo: boolean } | null
+  cached: { bytes: Buffer; width: number; height: number; provider: string; model: string; demo: boolean } | null
   outputTier: OutputTier
 }
 
@@ -147,6 +151,9 @@ export async function createRender(input: RenderInput) {
   } catch (error) {
     await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
     if (error instanceof JobError) throw error
+    if (error instanceof RenderOutputError) {
+      throw new JobError(502, "bad_render_output", error.message)
+    }
     if (error instanceof NoVisibleChangeError) {
       throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
     }
@@ -170,7 +177,7 @@ export async function enqueueRender(input: RenderInput) {
         userId: input.userId,
         guestId: input.guestId || null,
         status: "running",
-        stage: "uploading",
+        stage: "preparing",
         uploadId: input.uploadId,
         productId: input.productId,
         optionsJson: JSON.stringify(input.options ?? {}),
@@ -221,6 +228,10 @@ async function findOwnedJob(clientRequestId: string, input: { deviceId: string; 
 }
 
 export async function readRenderJob(id: string, actor: { deviceId: string; userId: string | null }) {
+  return withDatabaseRetry(() => readRenderJobOnce(id, actor))
+}
+
+async function readRenderJobOnce(id: string, actor: { deviceId: string; userId: string | null }) {
   const row = await ownedJob(id, actor)
   if (!row) throw new JobError(404, "missing_job", "That render is not on this account.")
   if (row.status === "running" && row.startedAt && Date.now() - row.startedAt.getTime() >= RENDER_DEADLINE_MS) {
@@ -314,24 +325,25 @@ function publicJob(row: {
 }
 
 async function touchStage(id: string, stage: string) {
-  await prisma.renderJob.updateMany({ where: { id, status: "running" }, data: { stage } })
+  try {
+    await withDatabaseRetry(() => prisma.renderJob.updateMany({ where: { id, status: "running" }, data: { stage } }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: "render_stage_failed", stage, message: error instanceof Error ? error.message : String(error) }))
+  }
 }
 
 async function runQueuedRender(id: string, prepared: PreparedRender) {
-  const timers = [
-    setTimeout(() => void touchStage(id, "building"), 3_000),
-    setTimeout(() => void touchStage(id, "details"), 20_000),
-    setTimeout(() => void touchStage(id, "finishing"), 40_000),
-  ]
   const timeout = setTimeout(() => {
     void failRenderJob(id, { code: "render_timeout", message: UNFINISHED_RENDER })
   }, RENDER_DEADLINE_MS)
   try {
+    noteMemory("preparing")
+    await touchStage(id, "preparing")
     const result = await executePrepared(prepared, async () => {
-      const current = await prisma.renderJob.findUnique({ where: { id }, select: { status: true } })
+      const current = await withDatabaseRetry(() => prisma.renderJob.findUnique({ where: { id }, select: { status: true } }))
       return current?.status !== "running"
-    })
-    await prisma.renderJob.updateMany({
+    }, (stage) => touchStage(id, stage))
+    await withDatabaseRetry(() => prisma.renderJob.updateMany({
       where: { id, status: "running" },
       data: {
         status: "done",
@@ -341,23 +353,31 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         error: null,
         errorCode: null,
       },
-    })
+    }))
   } catch (error) {
-    const code = error instanceof JobError ? error.code : "render_failed"
-    const message =
-      error instanceof NoVisibleChangeError
+    const code = error instanceof RenderOutputError
+      ? "bad_render_output"
+      : error instanceof RenderQualityError
+        ? "visual_qa"
+        : error instanceof JobError
+        ? error.code
+        : "render_failed"
+    const message = error instanceof RenderOutputError
+      ? error.message
+      : error instanceof RenderQualityError
+        ? "That edit didn't pass a visual check, so it wasn't saved and wasn't charged."
+        : error instanceof NoVisibleChangeError
         ? "That edit did not change the photo, so the render was not charged."
         : error instanceof JobError && error.code === "no_visible_change"
           ? error.message
           : UNFINISHED_RENDER
     const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
     await failRenderJob(id, { code: reported, message })
-    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError)) {
+    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError)) {
       console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     }
   } finally {
     clearTimeout(timeout)
-    for (const timer of timers) clearTimeout(timer)
   }
 }
 
@@ -411,6 +431,18 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
   }
   const options = normalizeOptions(product, input.options)
+  if (product.category === "wheels" && input.vehicle?.make && input.vehicle.model && input.vehicle.year) {
+    const spec = lookupLocalFitment({
+      year: input.vehicle.year,
+      make: input.vehicle.make,
+      model: input.vehicle.model,
+      trim: input.vehicle.trim,
+    })
+    const badge = fitmentBadge({ productId: product.id, size: options.size, spec })
+    if (badge?.status === "wont") {
+      throw new JobError(400, "wont_fit", `${wontFitYour(input.vehicle.make, input.vehicle.model)}. Pick a wheel and size this vehicle can use.`)
+    }
+  }
   if (product.category === "fleet") {
     const snap = await creditSnapshot(input.deviceId, input.userId)
     if (!snap.logo) {
@@ -488,13 +520,19 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     }
     const asset = await prisma.logoAsset.findFirst({
       where: { id: options.logoId, deviceId: input.deviceId },
+      select: { path: true, bytes: true },
     })
-    if (!asset || !fs.existsSync(asset.path)) {
+    const logoBytes = asset?.bytes?.byteLength
+      ? Buffer.from(asset.bytes)
+      : asset?.path && fs.existsSync(asset.path)
+        ? fs.readFileSync(asset.path)
+        : null
+    if (!logoBytes) {
       await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
       throw new JobError(404, "missing_logo", "Upload the logo again.")
     }
     logo = {
-      png: fs.readFileSync(asset.path),
+      png: logoBytes,
       placement: options.placement || "doors",
       lines: [options.company, options.phone, options.website].filter((line): line is string => Boolean(line)),
     }
@@ -561,7 +599,19 @@ async function writeCachedRender(prepared: PreparedRender) {
   })
 }
 
-async function executePrepared(prepared: PreparedRender, aborted?: () => Promise<boolean>) {
+async function executePrepared(
+  prepared: PreparedRender,
+  aborted?: () => Promise<boolean>,
+  onStage?: (stage: "generating" | "checking" | "applying" | "saving") => void | Promise<void>,
+) {
+  if (prepared.cached) {
+    try {
+      await assertRenderOutput(prepared.cached.bytes, prepared.cached.width, prepared.cached.height)
+    } catch (error) {
+      if (!(error instanceof RenderOutputError)) throw error
+      prepared.cached = null
+    }
+  }
   if (prepared.cached) {
     const saved = await writeCachedRender(prepared)
     if (prepared.charge.source === "guest" && prepared.input.guestId) {
@@ -579,16 +629,35 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
 
   async function persistOne() {
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
-    const result = await runEditPipeline({
-      image: source,
-      product: part,
-      options,
-      priorLabels: prior,
-      watermark,
-      hd: entitled.hd,
-      logo,
-    })
+    let result: Awaited<ReturnType<typeof runEditPipeline>>
+    let outputAttempt = 0
+    while (true) {
+      outputAttempt += 1
+      try {
+        result = await runEditPipeline({
+          image: source,
+          product: part,
+          options,
+          priorLabels: prior,
+          watermark,
+          hd: entitled.hd,
+          logo,
+          onStage,
+        })
+        await assertRenderOutput(result.raw, result.width, result.height)
+        await assertRenderOutput(result.clean, result.width, result.height)
+        await assertRenderOutput(result.display, result.width, result.height)
+        break
+      } catch (error) {
+        if (!(error instanceof RenderOutputError) || outputAttempt >= 2) throw error
+      }
+    }
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
+    const clean = result.clean
+    const display = result.display
+    result.raw = Buffer.alloc(0)
+    result.clean = Buffer.alloc(0)
+    result.display = Buffer.alloc(0)
     const row = await prisma.render.create({
       data: {
         deviceId: input.deviceId,
@@ -619,15 +688,17 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
         photoKind: photo.kind,
       },
     })
-    const clean = renderPath(row.id, "clean")
-    const display = renderPath(row.id, "display")
-    await writeMedia(clean, result.clean)
-    await writeMedia(display, result.display)
+    const cleanPath = renderPath(row.id, "clean")
+    const displayPath = renderPath(row.id, "display")
+    await onStage?.("saving")
+    noteMemory("saving")
+    await writeMedia(cleanPath, clean)
+    await writeMedia(displayPath, display)
     if (!storedCache && prepared.cacheKey && prepared.cacheTier === prepared.outputTier) {
       storedCache = true
       await saveRenderCache({
         cacheKey: prepared.cacheKey,
-        bytes: result.clean,
+        bytes: clean,
         width: result.width,
         height: result.height,
         provider: result.provider,
@@ -637,7 +708,7 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     }
     const saved = await prisma.render.update({
       where: { id: row.id },
-      data: { imagePath: clean, displayPath: display },
+      data: { imagePath: cleanPath, displayPath: displayPath },
     })
     logRenderCost({
       renderId: saved.id,
@@ -683,6 +754,8 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     }
     return settled.rows
   })
+  noteMemory("done")
+  console.log(JSON.stringify({ event: "render_memory_peak", peakRss: peakRenderRss(), variants: saved.length }))
   if (entitled.source === "guest" && input.guestId && saved[0]) {
     await finishGuestRender(input.guestId, saved[0].id)
   }

@@ -9,6 +9,7 @@ import { audienceOf, getProduct, kindOf, normalizeOptions, optionLabel, productT
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { BRAND_TAGLINE, FACEBOOK_PAGE_URL } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
+import { AccountMenu } from "@/components/shell/account-menu"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -17,6 +18,7 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 import { PartThumb } from "@/components/studio/part-illustration"
+import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
@@ -28,10 +30,11 @@ import { PickRide } from "@/components/studio/pick-ride"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
-import { GUEST_OFFER } from "@/lib/guest-copy"
+import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
+import { fitmentBadge, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroupDescription, modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -91,6 +94,7 @@ export function StudioApp({
   const [paywall, setPaywall] = useState<null | "auth" | "pay" | "save">(null)
   const [signedIn, setSignedIn] = useState(false)
   const [accountEmail, setAccountEmail] = useState("")
+  const [accountName, setAccountName] = useState("")
   const [sessionReady, setSessionReady] = useState(false)
   const [authMethods, setAuthMethods] = useState({ email: false, google: false })
   const signedInRef = useRef(false)
@@ -110,6 +114,7 @@ export function StudioApp({
   const [quoteTarget, setQuoteTarget] = useState<{ slug: string; name: string } | null>(null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
+  const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
   const [photoNote, setPhotoNote] = useState("")
@@ -249,22 +254,40 @@ export function StudioApp({
         signedInRef.current = signed
         setSignedIn(signed)
         setAccountEmail(typeof body.user?.email === "string" ? body.user.email : "")
+        setAccountName(typeof body.user?.name === "string" ? body.user.name : "")
         setAuthMethods({
           email: Boolean(body.auth?.email),
           google: Boolean(body.auth?.google),
         })
         setCredits(body.credits)
         setSessionReady(true)
-        if (!signed) return
         const savedId = window.sessionStorage.getItem(GUEST_RESULT_KEY)
         if (!savedId) return
         const listed = await fetch(`/api/renders?ids=${encodeURIComponent(savedId)}`).then((response) => response.json()).catch(() => null)
-        const render = listed?.renders?.find((item: RenderDTO) => item.id === savedId) ?? listed?.renders?.[0]
+        const renders = Array.isArray(listed?.renders) ? (listed.renders as RenderDTO[]) : []
+        const render = renders.find((item) => item.id === savedId) ?? renders[0]
         if (!render) return
-        window.sessionStorage.removeItem(GUEST_RESULT_KEY)
+        if (signed) window.sessionStorage.removeItem(GUEST_RESULT_KEY)
         setActive(render)
-        setStack([render])
-        setVariants(Array.isArray(listed.renders) ? listed.renders : [render])
+        setStack(renders)
+        setVariants(renders)
+        setUpload((current) =>
+          current ?? {
+            id: render.uploadId,
+            url: render.originalUrl,
+            kind: "exterior",
+            width: 1024,
+            height: 768,
+          },
+        )
+        setVehicleConfirmed(true)
+        if (render.carLabel) setCarLabel((current) => current || render.carLabel || "")
+        setBuild((current) => {
+          if (current.length) return current
+          const product = getProduct(render.productId)
+          if (!product) return current
+          return [{ product, options: normalizeOptions(product, {}) }]
+        })
         setStep(4)
       })
       .catch(() => {
@@ -515,7 +538,15 @@ export function StudioApp({
       removeMod(item.id)
       return
     }
-    const nextOptions = normalizeOptions(item)
+    if (item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && item.sizes?.length) {
+      const offered = offeredWheelSizes(item.id, item.sizes, spec)
+      if (!offered.length) {
+        toast.error(wontFitYour(vehicle?.make, vehicle?.model), { position: "bottom-center", duration: 2800 })
+        return
+      }
+    }
+    const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec) : undefined
+    const nextOptions = fitted ? { ...normalizeOptions(item), size: fitted } : normalizeOptions(item)
     setBuild((current) => [...current, { product: item, options: nextOptions }])
     setEditing(item)
     setOptions(nextOptions)
@@ -541,10 +572,11 @@ export function StudioApp({
   function applyRenderFailure(code: string | undefined, message: string | undefined) {
     setBusy(null)
     setRenderStartedAt(null)
+    setRenderStage("preparing")
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -556,18 +588,27 @@ export function StudioApp({
 
   async function pollRenderJob(id: string, startedAt: number) {
     while (clockNow() - startedAt < RENDER_DEADLINE_MS) {
-      let job: { status?: string; result?: { render?: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }; error?: string; errorCode?: string } | null = null
+      let job: { status?: string; stage?: string; result?: { render?: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }; error?: string; errorCode?: string } | null = null
       try {
         const response = await fetch(`/api/render-jobs/${id}`, { cache: "no-store" })
+        const body = await response.json().catch(() => null)
+        const dropped = response.status === 502 || response.status === 504 || (response.status === 503 && (body?.error?.code === "db_retry" || !body?.job))
+        if (dropped) {
+          setRenderStage("retrying")
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          continue
+        }
         if (response.status === 404) break
-        const body = await response.json()
-        job = body.job ?? null
+        job = body?.job ?? null
       } catch {
+        setRenderStage("retrying")
         job = null
       }
+      if (job?.stage) setRenderStage(job.stage)
       if (job?.status === "done" && job.result?.render) return job.result
       if (job?.status === "failed") {
-        throw Object.assign(new Error(job.errorCode === "no_visible_change" && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
+        const keep = job.errorCode === "no_visible_change" || job.errorCode === "visual_qa" || job.errorCode === "bad_render_output"
+        throw Object.assign(new Error(keep && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
       }
       await new Promise((resolve) => setTimeout(resolve, 1500))
     }
@@ -585,9 +626,6 @@ export function StudioApp({
     setStack(next)
     if (!signedInRef.current && typeof window !== "undefined") {
       window.sessionStorage.setItem(GUEST_RESULT_KEY, primaryRender.id)
-      window.setTimeout(() => {
-        if (!signedInRef.current) setPaywall("save")
-      }, 800)
     } else if (result.credits && result.credits.rendersRemaining <= 0) {
       setPaywall("pay")
     }
@@ -606,6 +644,11 @@ export function StudioApp({
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
     }
+    const blocked = preview.find((mod) => mod.product.category === "wheels" && fitmentBadge({ productId: mod.product.id, size: mod.options.size, spec })?.status === "wont")
+    if (blocked && vehicle?.listed !== false && vehicle?.class !== "motorcycle") {
+      setError(`${wontFitYour(vehicle?.make, vehicle?.model)}. Pick a wheel and size this vehicle can use.`)
+      return
+    }
     setBusy("render")
     setError("")
     setRenderFailed(false)
@@ -617,6 +660,7 @@ export function StudioApp({
     for (const [offset, mod] of remaining.entries()) {
       const modStarted = clockNow()
       setRenderStartedAt(modStarted)
+      setRenderStage("preparing")
       setRenderMod({ index: done.length + offset + 1, count: preview.length })
       const pending = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
       const requestId = pending && !pending.jobId ? pending.requestId : crypto.randomUUID()
@@ -743,23 +787,10 @@ export function StudioApp({
         compareOriginal,
       })
     : null
-  const creditLabel = credits
-    ? !credits.signedIn
-      ? "Sign in"
-      : credits.introRemaining > 0
-        ? `${credits.introRemaining} of ${credits.introAllowance} intro`
-        : credits.planName
-          ? `${credits.planName} · ${credits.planRemaining + credits.bonusRemaining + credits.topupRemaining} left`
-          : credits.bonusRemaining > 0
-            ? `${credits.bonusRemaining} bonus`
-            : credits.topupRemaining > 0
-              ? `${credits.topupRemaining} top-up`
-              : "Subscribe"
-    : "…"
   const groups = modGroups(vehicle?.class)
 
   return (
-    <div className="dark flex h-dvh flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
+    <div className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           {shop ? (
@@ -773,8 +804,10 @@ export function StudioApp({
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : BRAND_TAGLINE}</p>
         </div>
-        {embed ? null : (
-          <Link href={credits?.signedIn ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
+        {embed ? null : sessionReady && signedIn ? (
+          <AccountMenu initialUser={{ email: accountEmail, name: accountName || null }} />
+        ) : (
+          <Link href="/login" className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">Sign in</Link>
         )}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -813,7 +846,7 @@ export function StudioApp({
 
         {step === 1 ? (
           <div className="mt-3 grid gap-3">
-            {signedIn ? null : <p className="text-sm">{GUEST_OFFER}</p>}
+            {signedIn ? null : <p className="text-sm">{FREE_THEN_SIGN_IN}</p>}
             <p className="text-sm text-muted-foreground">A photo of your own vehicle gives the most realistic result.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">
@@ -918,11 +951,14 @@ export function StudioApp({
                     type="button"
                     aria-pressed={selected}
                     aria-label={chosen.length ? `${item.label}, ${chosen.length} added` : item.label}
-                    className={`relative flex min-h-28 flex-col justify-center gap-2 rounded-2xl border p-4 text-left transition hover:border-[#C6FF00]/60 ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : "bg-card"}`}
+                    className={`relative flex min-h-36 flex-col justify-end gap-1 overflow-hidden rounded-2xl border p-3 text-left text-white transition hover:border-[#C6FF00]/60 ${selected ? "border-[#C6FF00]" : "border-transparent"}`}
                     onClick={() => { setGroup(item); setCategory(item.category) }}
                   >
-                    <span className="pr-5 font-heading text-xl">{item.label}</span>
-                    <span className="text-xs leading-relaxed text-muted-foreground">{modGroupDescription(item)}</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={groupPhotoUrl(item.id)} alt="" className="absolute inset-0 size-full object-cover" />
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10" aria-hidden />
+                    <span className="relative pr-5 font-heading text-xl">{item.label}</span>
+                    <span className="relative text-xs leading-relaxed text-white/80">{modGroupDescription(item)}</span>
                     {chosen.length ? (
                       <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-[#C6FF00] text-xs font-medium text-black" aria-hidden>
                         {chosen.length}
@@ -941,6 +977,7 @@ export function StudioApp({
               <RenderProgress
                 photoUrl={active?.imageUrl || upload.url}
                 startedAt={renderStartedAt}
+                stage={renderStage}
                 modIndex={renderMod.index}
                 modCount={renderMod.count}
               />
@@ -955,6 +992,11 @@ export function StudioApp({
                 <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
+            {active && !signedIn ? (
+              <Button type="button" variant="outline" className="h-9 w-fit rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
+                Save to garage
+              </Button>
+            ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
               {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
             </ul>
@@ -962,8 +1004,7 @@ export function StudioApp({
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
                 {variants.map((item, index) => (
                   <button key={item.id} type="button" aria-pressed={active?.id === item.id} className="overflow-hidden rounded-xl border text-left aria-pressed:border-primary" onClick={() => setActive(item)}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.imageUrl} alt="" className="aspect-[4/3] w-full bg-black object-contain" />
+                    <RenderVariantThumbnail src={item.imageUrl} />
                     <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
                   </button>
                 ))}
@@ -993,22 +1034,29 @@ export function StudioApp({
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
-            {active && framed ? (
-              <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
+            {active ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={active.imageUrl} alt="Your build" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
-            <ShopPanel
-              zip={zip}
-              onZip={setZip}
-              onCity={setQuoteCity}
-              kind={shopKind(editing, vehicle)}
-              selectedShop={quoteTarget}
-              onPick={pickQuoteShop}
-            />
-            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail} />
+            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail}>
+              <ShopPanel
+                zip={zip}
+                onZip={setZip}
+                onCity={setQuoteCity}
+                kind={shopKind(editing, vehicle)}
+                selectedShop={quoteTarget}
+                onPick={pickQuoteShop}
+              />
+            </GetThisLook>
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {active && !signedIn ? (
+                <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
+                  Save to garage
+                </Button>
+              ) : null}
               {credits?.signedIn && active ? <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Saved to My Garage</Link> : null}
               {shareUrl ? <p className="break-all">Link copied. {shareUrl}</p> : null}
             </div>
@@ -1017,7 +1065,7 @@ export function StudioApp({
       </div>
       </div>
 
-      <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="studio-actions shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-3xl gap-2">
           {step > 1 ? (
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
@@ -1118,6 +1166,25 @@ export function StudioApp({
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+function RenderVariantThumbnail({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <span className="relative block aspect-[4/3] overflow-hidden bg-neutral-700/60">
+      {!loaded ? (
+        <span aria-hidden className="absolute inset-0 animate-pulse bg-gradient-to-r from-neutral-700 via-neutral-600 to-neutral-700" />
+      ) : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`absolute inset-0 size-full object-contain transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
+      />
+    </span>
   )
 }
 

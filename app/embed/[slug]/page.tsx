@@ -9,7 +9,7 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
   const shop = await getShop(slug)
   if (!shop) notFound()
   return (
-    <main id="content">
+    <main id="content" className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <StudioApp
         embed
         shop={{

@@ -7,7 +7,8 @@ import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
 import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
-import { renderOutput, STANDARD_EDGE } from "@/lib/plans"
+import { renderOutput } from "@/lib/plans"
+import { noteMemory } from "@/lib/render-memory"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
 import { editWithGemini } from "@/lib/ai/gemini"
@@ -36,6 +37,15 @@ export type PipelineResult = {
   qa: { inside: number; outside: number; retried: boolean; passed: boolean }
 }
 
+export class RenderQualityError extends Error {
+  constructor(public readonly reason: "too_little_change" | "identity_leak") {
+    super(reason === "identity_leak"
+      ? "The generated image changed parts of the vehicle that were not requested."
+      : "The generated image did not visibly apply the requested modification.")
+    this.name = "RenderQualityError"
+  }
+}
+
 export async function runEditPipeline(input: {
   image: Buffer
   product: Product
@@ -49,9 +59,11 @@ export async function runEditPipeline(input: {
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
+  onStage?: (stage: "generating" | "checking" | "applying") => void | Promise<void>
 }): Promise<PipelineResult> {
   const output = renderOutput(Boolean(input.hd))
   const normalized = await normalizePhoto(input.image, input.maxEdge ?? output.longEdge)
+  noteMemory("masking")
   const gate = await editGate(normalized.jpeg, normalized.width, normalized.height, input.product, input.options)
   const mask = gate.mask
   const referenceImage =
@@ -75,6 +87,8 @@ export async function runEditPipeline(input: {
   let model = choice.model
   let demo = choice.demo
   let leak = false
+  let passed = false
+  let failureReason: "too_little_change" | "identity_leak" = "too_little_change"
 
   while (attempt < maxAttempts) {
     attempt += 1
@@ -99,6 +113,8 @@ export async function runEditPipeline(input: {
       longEdge: output.longEdge,
       imageSize: output.geminiSize,
     }
+    await input.onStage?.("generating")
+    noteMemory("generating")
     const edited =
       choice.id === "openai"
         ? await editWithOpenAI({ ...request, maskPng })
@@ -118,12 +134,20 @@ export async function runEditPipeline(input: {
     calls.push({ attempt, costUsd: edited.estimatedCostUsd, usage: edited.usage })
     input.onCall?.({ costUsd: edited.estimatedCostUsd, usage: edited.usage, attempt })
     lastImage = Buffer.from(edited.image)
+    await input.onStage?.("checking")
+    noteMemory("checking")
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
     const qa = acceptEditQa(lastDrift, input.product.category)
     leak = lastDrift.outside > LEAK_OUTSIDE
-    if (qa.ok || demo) break
+    passed = qa.ok || demo
+    if (!qa.ok && !demo) failureReason = qa.reason === "identity_leak" ? "identity_leak" : "too_little_change"
+    if (passed) break
   }
 
+  if (!passed) throw new RenderQualityError(failureReason)
+
+  await input.onStage?.("applying")
+  noteMemory("applying")
   const changedMode = process.env.COMPOSITE_MODE
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
@@ -141,7 +165,6 @@ export async function runEditPipeline(input: {
     throw new NoVisibleChangeError()
   }
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
-  const passed = acceptEditQa(lastDrift, input.product.category).ok || demo
   return {
     mask: mask.edit,
     raw: lastImage,
@@ -156,7 +179,7 @@ export async function runEditPipeline(input: {
     costUsd: Number(costUsd.toFixed(4)),
     attempts: attempt,
     calls,
-    qa: { ...lastDrift, retried: attempt > 1, passed },
+    qa: { ...lastDrift, retried: attempt > 1, passed: true },
   }
 }
 

@@ -1,4 +1,5 @@
 import fs from "fs"
+import filePath from "node:path"
 import { NextResponse } from "next/server"
 import sharp from "sharp"
 import { getActor } from "@/lib/actor"
@@ -47,8 +48,16 @@ export async function POST(request: Request) {
       },
     })
     const path = logoPath(row.id)
-    fs.writeFileSync(path, png)
-    const saved = await prisma.logoAsset.update({ where: { id: row.id }, data: { path } })
+    try {
+      fs.mkdirSync(filePath.dirname(path), { recursive: true })
+      fs.writeFileSync(path, png)
+    } catch {
+      // The database copy is the durable logo.
+    }
+    const saved = await prisma.logoAsset.update({
+      where: { id: row.id },
+      data: { path, bytes: new Uint8Array(png) },
+    })
     return withDevice(
       NextResponse.json({ id: saved.id, width: saved.width, height: saved.height }),
       actor.deviceId,

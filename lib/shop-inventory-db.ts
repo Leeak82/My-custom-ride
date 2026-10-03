@@ -1,4 +1,5 @@
 import fs from "fs"
+import nodePath from "node:path"
 import sharp from "sharp"
 import { prisma } from "@/lib/db"
 import { ensureReady } from "@/lib/bootstrap"
@@ -168,10 +169,15 @@ export async function attachInventoryPhoto(userId: string, id: string, bytes: Bu
     throw new JobError(400, "bad_photo", error instanceof Error ? error.message : "Could not read that photo.")
   }
   const path = inventoryPhotoPath(current.id)
-  fs.writeFileSync(path, jpeg)
+  try {
+    fs.mkdirSync(nodePath.dirname(path), { recursive: true })
+    fs.writeFileSync(path, jpeg)
+  } catch {
+    // The database copy is the durable photo.
+  }
   const row = await prisma.shopInventoryItem.update({
     where: { id: current.id },
-    data: { photoPath: path, attestedAt: new Date() },
+    data: { photoPath: path, photoBytes: new Uint8Array(jpeg), attestedAt: new Date() },
   })
   const dto = toInventoryDto(row)
   if (!dto) throw new JobError(400, "bad_item", "That part could not be saved.")
@@ -232,8 +238,13 @@ async function publicShop(shop: { slug: string; name: string; city: string; zip:
 
 export async function inventoryPhoto(id: string) {
   await ensureReady()
-  const row = await prisma.shopInventoryItem.findUnique({ where: { id } })
-  if (!row?.photoPath || !row.attestedAt || !fs.existsSync(row.photoPath)) return null
+  const row = await prisma.shopInventoryItem.findUnique({
+    where: { id },
+    select: { photoPath: true, photoBytes: true, attestedAt: true },
+  })
+  if (!row?.attestedAt) return null
+  if (row.photoBytes?.byteLength) return Buffer.from(row.photoBytes)
+  if (!row.photoPath || !fs.existsSync(row.photoPath)) return null
   return fs.readFileSync(row.photoPath)
 }
 

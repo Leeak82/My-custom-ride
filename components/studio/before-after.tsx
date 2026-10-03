@@ -17,6 +17,8 @@ export function BeforeAfter({
   const [value, setValue] = useState(50)
   const [failedBefore, setFailedBefore] = useState<string | null>(null)
   const [failedAfter, setFailedAfter] = useState<string | null>(null)
+  const [beforeSettled, setBeforeSettled] = useState(false)
+  const [afterSettled, setAfterSettled] = useState(false)
   const beforeMissing = failedBefore === before
   const afterMissing = failedAfter === after
   const frame = useRef<HTMLDivElement>(null)
@@ -31,7 +33,7 @@ export function BeforeAfter({
   return (
     <div
       ref={frame}
-      className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-[1.4rem] bg-black select-none"
+      className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-[1.4rem] bg-neutral-700/60 select-none"
       onPointerDown={(event) => {
         frame.current?.setPointerCapture(event.pointerId)
         setFromClientX(event.clientX)
@@ -43,16 +45,25 @@ export function BeforeAfter({
     >
       {/* User renders are already sized with sharp. Skip the optimizer. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={before} alt="" onError={() => setFailedBefore(before)} onLoad={() => setFailedBefore(null)} className="absolute inset-0 h-full w-full object-contain" />
+      <img
+        src={before}
+        alt=""
+        onError={() => { setFailedBefore(before); setBeforeSettled(true) }}
+        onLoad={() => { setFailedBefore(null); setBeforeSettled(true) }}
+        className="absolute inset-0 h-full w-full object-contain"
+      />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={after}
         alt="Edited photo"
-        onError={() => setFailedAfter(after)}
-        onLoad={() => setFailedAfter(null)}
+        onError={() => { setFailedAfter(after); setAfterSettled(true) }}
+        onLoad={() => { setFailedAfter(null); setAfterSettled(true) }}
         className="absolute inset-0 h-full w-full object-contain"
-        style={{ clipPath: beforeMissing ? "none" : `inset(0 ${100 - value}% 0 0)`, visibility: afterMissing ? "hidden" : "visible" }}
+        style={{ clipPath: beforeMissing ? "none" : `inset(0 0 0 ${value}%)`, visibility: afterMissing ? "hidden" : "visible" }}
       />
+      {!beforeSettled || !afterSettled ? (
+        <div aria-hidden className="absolute inset-0 z-30 animate-pulse bg-gradient-to-r from-neutral-700 via-neutral-600 to-neutral-700" />
+      ) : null}
       {beforeMissing || afterMissing ? (
         <div role="status" className="absolute inset-x-3 top-3 z-20 rounded-xl bg-black/80 px-3 py-2 text-sm text-white">
           {beforeMissing && afterMissing
@@ -69,7 +80,7 @@ export function BeforeAfter({
           aria-valuemin={2}
           aria-valuemax={98}
           aria-valuenow={Math.round(value)}
-          aria-valuetext={`${afterLabel} ${Math.round(value)} percent`}
+          aria-valuetext={`${beforeLabel} ${Math.round(value)} percent, ${afterLabel} ${Math.round(100 - value)} percent`}
           className="absolute top-1/2 z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#111] bg-[#C6FF00] text-[#111] shadow-[0_0_0_4px_rgb(34_230_255_/_40%),0_0_22px_#C6FF00] focus-visible:ring-3 focus-visible:ring-[#22E6FF] focus-visible:outline-none"
           style={{ left: `${value}%` }}
           onKeyDown={(event) => {

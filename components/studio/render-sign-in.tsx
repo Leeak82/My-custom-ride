@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { GUEST_SIGN_IN } from "@/lib/guest-copy"
+import { GUEST_SIGN_IN, GUEST_SIGN_IN_DETAIL } from "@/lib/guest-copy"
 import { googleSignInHref } from "@/lib/return-path"
 
 export function RenderSignIn({
@@ -60,7 +60,7 @@ export function RenderSignIn({
         <DialogHeader>
           <DialogTitle>{purpose === "save" ? GUEST_SIGN_IN : "Sign in to keep rendering"}</DialogTitle>
           <DialogDescription>
-            Your first render is free. Sign in to save it and get three more free renders on this account.
+            {GUEST_SIGN_IN_DETAIL}
           </DialogDescription>
         </DialogHeader>
         {google && !sent ? (

@@ -6,7 +6,7 @@ import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
-import { fitmentBadge, fitSortRank } from "@/lib/fitment/badge"
+import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
@@ -118,7 +118,7 @@ export function ProductBrowser({
     const stock = stockRank(a) - stockRank(b)
     if (stock) return stock
     if (category !== "wheels") return 0
-    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: item.sizes?.[0], spec: spec ?? null })?.status)
+    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: probeSize(item, spec), spec: spec ?? null })?.status)
     return rank(a) - rank(b)
   })
   const [feedOffers, setFeedOffers] = useState<FeedOffer[]>([])
@@ -136,6 +136,16 @@ export function ProductBrowser({
   const listed = applyOffers(products, feedOffers)
   const presets = applyOffers(sectioned.slice(0, 14), feedOffers)
   const chosen = product ? applyOffer(product, matchOffer(product, feedOffers)) : null
+  useEffect(() => {
+    if (!product || product.category !== "wheels" || !product.sizes?.length) return
+    if (unlisted || audience !== "car") return
+    const offered = offeredWheelSizes(product.id, product.sizes, spec ?? null)
+    if (!offered.length || (options.size && offered.includes(options.size))) return
+    const size = preferredFitSize(product.id, product.sizes, spec ?? null)
+    if (size) onOptions({ ...options, size })
+    // Snap a non-fitting size once the vehicle fitment record is known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product, spec, options.size, unlisted, audience])
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -194,7 +204,7 @@ export function ProductBrowser({
               key={item.id}
               item={item}
               selected={product?.id === item.id}
-              badge={shortFit(wheelOrTireBadge(item, item.sizes?.[0], spec, unlisted, audience))}
+              badge={fitChip(item, probeSize(item, spec), spec, unlisted, audience, vehicle)}
               onSelect={() => {
                 onProduct(item)
                 onOptions(normalizeOptions(item))
@@ -216,15 +226,18 @@ export function ProductBrowser({
         ) : null}
         {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
-          const badge = wheelOrTireBadge(item, selected ? options.size : item.sizes?.[0], spec, unlisted, audience)
+          const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
+          const blocked = item.category === "wheels" && !unlisted && audience === "car" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
+          const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
           const extras = [
             selected ? "Selected" : "",
+            fitted && !blocked ? fitted : "",
             item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
             item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
             shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
-            badge ? shortFit(badge) : "",
+            badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge),
           ].filter(Boolean)
           const infoExtra = [
             flag,
@@ -241,8 +254,11 @@ export function ProductBrowser({
                 extras={extras}
                 infoExtra={infoExtra}
                 onSelect={() => {
+                  if (blocked) return
+                  const next = normalizeOptions(item)
+                  const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
                   onProduct(item)
-                  onOptions(normalizeOptions(item))
+                  onOptions(size ? { ...next, size } : next)
                 }}
               />
             </div>
@@ -272,19 +288,26 @@ export function ProductBrowser({
             />
           ) : null}
           {product.sizes?.length ? (
-            <label className="grid min-w-0 gap-1 text-sm">
-              Size
-              <select
-                className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
-                value={options.size || product.sizes[0]}
-                onChange={(event) => onOptions({ ...options, size: event.target.value })}
-              >
-                {product.sizes.map((size) => {
-                  const sizeBadge = wheelOrTireBadge(product, size, spec, unlisted, audience)
-                  return <option key={size} value={size}>{sizeBadge ? `${size} · ${sizeBadge.label}` : size}</option>
-                })}
-              </select>
-            </label>
+            product.category === "wheels" && !unlisted && audience === "car" && offeredWheelSizes(product.id, product.sizes, spec ?? null).length === 0 ? (
+              <p className="text-sm text-destructive">{wontFitYour(vehicle?.make, vehicle?.model)}</p>
+            ) : (
+              <label className="grid min-w-0 gap-1 text-sm">
+                Size
+                <select
+                  className="h-11 w-full min-w-0 rounded-lg border bg-background px-3"
+                  value={options.size || product.sizes[0]}
+                  onChange={(event) => onOptions({ ...options, size: event.target.value })}
+                >
+                  {(product.category === "wheels" && !unlisted && audience === "car"
+                    ? offeredWheelSizes(product.id, product.sizes, spec ?? null)
+                    : product.sizes
+                  ).map((size) => {
+                    const sizeBadge = wheelOrTireBadge(product, size, spec, unlisted, audience)
+                    return <option key={size} value={size}>{sizeBadge ? `${size} · ${sizeBadge.label}` : size}</option>
+                  })}
+                </select>
+              </label>
+            )
           ) : null}
           {product.films?.length ? (
             <label className="grid min-w-0 gap-1 text-sm">
@@ -539,10 +562,14 @@ export function PresetStrip({
           key={item.id}
           item={item}
           selected={product?.id === item.id}
-          badge={shortFit(wheelOrTireBadge(item, item.sizes?.[0], spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car"))}
+          badge={fitChip(item, probeSize(item, spec), spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car", vehicle)}
           onSelect={() => {
+            const blocked = item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
+            if (blocked) return
+            const next = normalizeOptions(item)
+            const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
             onProduct(item)
-            onOptions(normalizeOptions(item))
+            onOptions(size ? { ...next, size } : next)
           }}
         />
       ))}
@@ -629,6 +656,24 @@ function PresetThumb({
       {badge ? <span className="block truncate text-[10px] text-primary">{badge}</span> : null}
     </button>
   )
+}
+
+function probeSize(item: Product, spec: FitmentSpec | null | undefined) {
+  if (item.category !== "wheels") return item.sizes?.[0]
+  return preferredFitSize(item.id, item.sizes ?? [], spec ?? null) ?? item.sizes?.[0]
+}
+
+function fitChip(
+  item: Product,
+  size: string | null | undefined,
+  spec: FitmentSpec | null | undefined,
+  unlisted: boolean,
+  audience: string,
+  vehicle: VehicleQuery | null | undefined,
+) {
+  const badge = wheelOrTireBadge(item, size, spec, unlisted, audience)
+  if (badge?.status === "wont") return wontFitYour(vehicle?.make, vehicle?.model)
+  return shortFit(badge)
 }
 
 function shortFit(badge: { status: "fits" | "mods" | "wont" } | null) {

@@ -1,21 +1,45 @@
+"use client"
+
+import { useState } from "react"
 import Link from "next/link"
 
-export function ConsentNotice() {
+export function ConsentNotice({ remembered }: { remembered: boolean }) {
+  const [open, setOpen] = useState(!remembered)
+  if (!open) return null
   return (
-    <div data-consent-banner className="border-b border-[var(--line)] bg-card px-4 py-4 text-[var(--ink)]">
-      <form method="post" action="/api/consent" className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <p className="max-w-3xl text-sm">
-          Analytics stay off until you allow them. Photos and exact locations stay out. <Link href="/privacy" className="underline">Privacy</Link>
+    <div
+      data-consent-banner
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-[#16181c] px-3 py-2 text-[var(--ink)] shadow-[0_-8px_24px_rgb(0_0_0/0.35)]"
+    >
+      <div className="mx-auto flex max-w-3xl items-center gap-2">
+        <p className="min-w-0 flex-1 text-xs leading-snug">
+          Analytics stay off until you allow them. Photos stay out.{" "}
+          <Link href="/privacy" className="underline">
+            Privacy
+          </Link>
         </p>
-        <div className="flex shrink-0 gap-2">
-          <button type="submit" name="choice" value="denied" className="h-11 min-h-11 rounded-lg border px-4 text-sm">
-            Do not sell or share
-          </button>
-          <button type="submit" name="choice" value="granted" className="h-11 min-h-11 rounded-lg bg-primary px-4 text-sm text-primary-foreground">
-            Allow analytics
-          </button>
-        </div>
-      </form>
+        <button type="button" className="h-9 shrink-0 rounded-full border px-3 text-xs" onClick={() => void choose("denied", setOpen)}>
+          Decline
+        </button>
+        <button
+          type="button"
+          className="h-9 shrink-0 rounded-full bg-primary px-3 text-xs text-primary-foreground"
+          onClick={() => void choose("granted", setOpen)}
+        >
+          Allow
+        </button>
+      </div>
     </div>
   )
+}
+
+async function choose(choice: "granted" | "denied", setOpen: (open: boolean) => void) {
+  const response = await fetch("/api/consent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ choice }),
+  })
+  if (!response.ok) return
+  document.documentElement.dataset.consent = "set"
+  setOpen(false)
 }

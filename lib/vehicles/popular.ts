@@ -21,16 +21,16 @@ export type RidePick = {
 }
 
 const POPULAR_RIDES: RidePick[] = [
-  ride("ram-1500", 2024, "Ram", "1500", "White", "car", "truck", true),
-  ride("f-150", 2024, "Ford", "F-150", "Blue", "car", "truck", true),
-  ride("silverado", 2024, "Chevrolet", "Silverado", "Black", "car", "truck", true),
-  ride("tacoma", 2024, "Toyota", "Tacoma", "Silver", "car", "truck", true),
-  ride("civic", 2024, "Honda", "Civic", "Red", "car", "sedan", true),
-  ride("mustang", 2024, "Ford", "Mustang", "Orange", "car", "coupe", true),
-  ride("camaro", 2024, "Chevrolet", "Camaro", "Yellow", "car", "coupe", true),
-  ride("wrangler", 2024, "Jeep", "Wrangler", "Green", "car", "suv", true),
-  ride("model-3", 2024, "Tesla", "Model 3", "White", "car", "sedan", true),
-  ride("mt-07", 2024, "Yamaha", "MT-07", "Yellow", "motorcycle", "motorcycle", true),
+  ride("ram-1500", 2024, "Ram", "1500", "White", "car", "truck", true, "/rides/ram-1500-2024-white.webp"),
+  ride("f-150", 2024, "Ford", "F-150", "Blue", "car", "truck", true, "/rides/f-150-2024-blue.webp"),
+  ride("silverado", 2024, "Chevrolet", "Silverado", "Black", "car", "truck", true, "/rides/chevrolet-silverado-2024-black.webp"),
+  ride("tacoma", 2024, "Toyota", "Tacoma", "Silver", "car", "truck", true, "/rides/toyota-tacoma-2024-silver.webp"),
+  ride("civic", 2024, "Honda", "Civic", "Red", "car", "sedan", true, "/rides/honda-civic-2024-red.webp"),
+  ride("mustang", 2024, "Ford", "Mustang", "Orange", "car", "coupe", true, "/rides/ford-mustang-2024-orange.webp"),
+  ride("camaro", 2024, "Chevrolet", "Camaro", "Yellow", "car", "coupe", true, "/rides/chevrolet-camaro-2024-yellow.webp"),
+  ride("wrangler", 2024, "Jeep", "Wrangler", "Green", "car", "suv", true, "/rides/jeep-wrangler-2024-green.webp"),
+  ride("model-3", 2024, "Tesla", "Model 3", "White", "car", "sedan", true, "/rides/tesla-model-3-2024-white.webp"),
+  ride("mt-07", 2024, "Yamaha", "MT-07", "Yellow", "motorcycle", "motorcycle", true, "/samples/motorcycle-mt07.jpg"),
 ]
 
 const MORE_RIDES: RidePick[] = [
@@ -182,8 +182,9 @@ function ride(
   vehicleClass: VehicleClass,
   body: RideBody,
   popular = false,
+  photo?: string,
 ): RidePick {
-  return { id, year, make, model, color, vehicleClass, body, popular }
+  return { id, year, make, model, color, vehicleClass, body, popular, photo }
 }
 
 function fold(value: string) {

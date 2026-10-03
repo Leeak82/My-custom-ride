@@ -1,4 +1,5 @@
 import fs from "fs"
+import path from "node:path"
 import { copyMedia, mediaExists, removeMedia } from "@/lib/media"
 import { mediaKey } from "@/lib/media-storage"
 import type { RenderOptions, VehicleQuery } from "@/lib/catalog"
@@ -356,7 +357,7 @@ function vehicleDto(row: {
     make: row.make,
     model: row.model,
     trim: row.trim,
-    photoUrl: row.photoPath && fs.existsSync(row.photoPath) ? `/api/garage/vehicles/${row.id}/photo` : null,
+    photoUrl: row.photoPath ? `/api/garage/vehicles/${row.id}/photo` : null,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -397,8 +398,16 @@ export async function saveVehiclePhoto(userId: string, id: string, jpeg: Buffer)
   const row = await prisma.vehicle.findFirst({ where: { id, userId } })
   if (!row) throw new JobError(404, "missing_vehicle", "That vehicle is not on this account.")
   const file = vehiclePhotoPath(row.id)
-  fs.writeFileSync(file, jpeg)
-  const saved = await prisma.vehicle.update({ where: { id: row.id }, data: { photoPath: file } })
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, jpeg)
+  } catch {
+    // The database copy is the durable photo.
+  }
+  const saved = await prisma.vehicle.update({
+    where: { id: row.id },
+    data: { photoPath: file, photoBytes: new Uint8Array(jpeg) },
+  })
   return vehicleDto(saved)
 }
 

@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
 import { BRAND_LOCKUP, BRAND_NAME } from "@/lib/brand"
+import { FREE_THEN_SIGN_IN } from "@/lib/guest-copy"
 
 export const alt = `${BRAND_NAME} — real parts on your car`
 export const size = { width: 1200, height: 630 }
@@ -36,7 +37,7 @@ export default function OpenGraphImage() {
         <div style={{ display: "flex", fontSize: 64, lineHeight: 0.95, maxWidth: 980 }}>
           Your car. Your build.
         </div>
-        <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>One free render, then sign in for three more.</div>
+        <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>{FREE_THEN_SIGN_IN}.</div>
       </div>
     ),
     size,

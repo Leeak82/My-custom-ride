@@ -1,18 +1,26 @@
-export const RENDER_DEADLINE_MS = 120_000
+/** Two sequential edits. Each provider call can run for minutes, so 120s cancelled a live 2-variant render. */
+export const RENDER_DEADLINE_MS = 360_000
 export const RENDER_JOB_KEY = "mcr-render-job"
 export const UNFINISHED_RENDER = "That render didn't finish. Try again"
 
-export function renderStageLabel(elapsedMs: number) {
-  if (elapsedMs < 3_000) return "Uploading"
-  if (elapsedMs < 20_000) return "Building your look"
-  if (elapsedMs < 40_000) return "Adding details"
-  return "Almost done"
+const STAGE_COPY: Record<string, { label: string; percent: number }> = {
+  preparing: { label: "Preparing", percent: 12 },
+  uploading: { label: "Preparing", percent: 12 },
+  generating: { label: "Generating", percent: 42 },
+  checking: { label: "Checking", percent: 62 },
+  applying: { label: "Applying", percent: 76 },
+  saving: { label: "Saving", percent: 90 },
+  retrying: { label: "Reconnecting", percent: 42 },
+  done: { label: "Done", percent: 100 },
 }
 
-/** Moves toward 92% over the usual minute, then holds so a slow render does not look finished. */
-export function renderProgressPercent(elapsedMs: number) {
-  const ratio = Math.min(1, Math.max(0, elapsedMs / 60_000))
-  return Math.round(8 + ratio * 84)
+/** Label for a stage the render job wrote. Elapsed time does not choose the label. */
+export function renderStageLabel(stage: string) {
+  return STAGE_COPY[stage]?.label ?? "Preparing"
+}
+
+export function renderStagePercent(stage: string) {
+  return STAGE_COPY[stage]?.percent ?? 12
 }
 
 export function clockNow() {

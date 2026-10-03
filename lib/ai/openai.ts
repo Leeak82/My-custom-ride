@@ -1,4 +1,5 @@
 import { estimateCostUsd } from "@/lib/ai/cost"
+import { readOpenAIEditBody, type OpenAIUsage } from "@/lib/ai/openai-body"
 import { readEnv } from "@/lib/ai/providers"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
@@ -62,31 +63,20 @@ async function request(input: EditRequest, key: string, quality: string, withMas
     body: form,
     signal: AbortSignal.timeout(240_000),
   })
-  const payload = (await response.json()) as {
-    error?: { message?: string; code?: string; type?: string }
-    data?: Array<{ b64_json?: string }>
-    usage?: OpenAIUsage
-  }
-  if (!response.ok || !payload.data?.[0]?.b64_json) {
+  const payload = await readOpenAIEditBody(response.body)
+  if (!response.ok || !payload.image?.byteLength) {
     const code = payload.error?.code || payload.error?.type
     throw new Error(`${payload.error?.message || `OpenAI edit failed (${response.status})`}${code ? ` [${code}]` : ""}`)
   }
   const actual = openaiUsageCostUsd(payload.usage)
   return {
-    image: Buffer.from(payload.data[0].b64_json, "base64"),
+    image: payload.image,
     provider: "openai",
     model,
     estimatedCostUsd: actual ?? estimateCostUsd("openai", input.width, input.height).usd,
     demo: false,
     usage: payload.usage,
   }
-}
-
-type OpenAIUsage = {
-  input_tokens?: number
-  output_tokens?: number
-  input_tokens_details?: { text_tokens?: number; image_tokens?: number; cached_tokens?: number }
-  output_tokens_details?: { text_tokens?: number; image_tokens?: number }
 }
 
 /** Token counts from an images response, for logs. Dollars stay in openaiUsageCostUsd. */

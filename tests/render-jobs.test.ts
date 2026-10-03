@@ -4,6 +4,7 @@ import sharp from "sharp"
 import { afterEach, describe, expect, it } from "vitest"
 import { creditSnapshot } from "@/lib/billing"
 import { prisma } from "@/lib/db"
+import { RENDER_DEADLINE_MS } from "@/lib/render-progress"
 import { enqueueRender, expireStaleRenderJobs, readRenderJob, saveUpload, waitForRenderJob } from "@/lib/render-job"
 import { getProduct, normalizeOptions } from "@/lib/catalog"
 import { photoHash, renderCacheKey, saveRenderCache } from "@/lib/render-cache"
@@ -122,7 +123,7 @@ describe("render jobs", () => {
         uploadId: upload.id,
         productId: "enkei-rpf1",
         chargeSource: "intro",
-        startedAt: new Date(Date.now() - 3 * 60 * 1000),
+        startedAt: new Date(Date.now() - RENDER_DEADLINE_MS - 1000),
       },
     })
     expect(await expireStaleRenderJobs()).toBe(1)

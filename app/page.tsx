@@ -4,6 +4,7 @@ import { Reveal } from "@/components/marketing/reveal"
 import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 import { BeforeAfter } from "@/components/studio/before-after"
 import { BRAND_TAGLINE } from "@/lib/brand"
+import { FREE_THEN_SIGN_IN } from "@/lib/guest-copy"
 
 export default function HomePage() {
   return (
@@ -13,7 +14,7 @@ export default function HomePage() {
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <Reveal>
             <Wordmark size="lg" />
-            <p className="sticker mt-6">One free render, then sign in for three more</p>
+            <p className="sticker mt-6">{FREE_THEN_SIGN_IN}</p>
             <h1 className="mt-5 max-w-xl text-5xl leading-[0.9] text-[var(--ink)] sm:text-7xl">{BRAND_TAGLINE}</h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Add a photo, confirm the vehicle, pick every mod you want, then render and get the parts.

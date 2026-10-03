@@ -1,3 +1,4 @@
+import fs from "fs"
 import path from "path"
 import sharp from "sharp"
 import { dataDir } from "@/lib/paths"
@@ -15,15 +16,60 @@ export type PhotoSegments = {
 
 let loader: Promise<((image: Buffer) => Promise<PhotoSegments | null>) | null> | null = null
 
-export function segmentationModelEnabled() {
-  if (process.env.SEGMENT_MODEL === "0") return false
-  if (process.env.VITEST && process.env.SEGMENT_MODEL !== "1") return false
+/** onnxruntime on top of Next and sharp does not fit in a 512Mi Render instance. */
+export const SEGMENT_MEMORY_LIMIT = 768 * 1024 * 1024
+
+export function segmentationAllowed(input: { flag?: string; vitest?: boolean; memoryLimit?: number; rss?: number }) {
+  if (input.flag === "0") return false
+  if (input.flag === "1") return true
+  if (input.vitest) return false
+  const limit = input.memoryLimit ?? 0
+  if (limit > 0 && limit <= SEGMENT_MEMORY_LIMIT) return false
+  if ((input.rss ?? 0) >= 192 * 1024 * 1024 && limit > 0 && limit <= 1024 * 1024 * 1024) return false
   return true
 }
 
+export function cgroupMemoryLimit() {
+  const reported = typeof process.constrainedMemory === "function" ? process.constrainedMemory() : 0
+  if (reported > 0) return reported
+  for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const raw = fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8").trim()
+      if (!raw || raw === "max") continue
+      const value = Number(raw)
+      if (Number.isFinite(value) && value > 0 && value < 1e15) return value
+    } catch {
+      // This host has no cgroup memory file.
+    }
+  }
+  return 0
+}
+
+export function segmentationModelEnabled() {
+  return segmentationAllowed({
+    flag: process.env.SEGMENT_MODEL,
+    vitest: Boolean(process.env.VITEST),
+    memoryLimit: cgroupMemoryLimit(),
+    rss: process.memoryUsage().rss,
+  })
+}
+
+let skippedLogged = false
+
 /** ADE20K SegFormer. Wheels are not a class; the caller still locates tires inside the vehicle. */
+
 export async function segmentPhoto(image: Buffer): Promise<PhotoSegments | null> {
-  if (!segmentationModelEnabled()) return null
+  if (!segmentationModelEnabled()) {
+    if (!skippedLogged && process.env.SEGMENT_MODEL !== "0" && !process.env.VITEST) {
+      skippedLogged = true
+      console.log(JSON.stringify({
+        event: "segment_model_skipped",
+        rss: process.memoryUsage().rss,
+        limit: cgroupMemoryLimit(),
+      }))
+    }
+    return null
+  }
   try {
     const run = await getRunner()
     if (!run) return null

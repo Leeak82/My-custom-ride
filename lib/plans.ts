@@ -2,6 +2,7 @@
  * Consumer prices and allowances live here. Annual is 10× monthly (2 months free).
  * Shop mode is a separate B2B plan and has no price in this file.
  */
+/** Intro renders after sign-in. The one guest render is separate, so a new account gets four more. */
 export const INTRO_RENDERS = 4
 
 export const FINISHES = ["gloss", "metallic", "pearl", "matte", "chameleon", "candy"] as const
@@ -81,6 +82,8 @@ export const SHOP_PLAN = {
 } as const
 
 export const HD_EDGE = 2560
+/** Uploads are stored no larger than this so a render does not start from a multi-megapixel original. */
+export const UPLOAD_EDGE = 1536
 export const STANDARD_EDGE = 1600
 /** Long edge for a free or guest render. About 1024 covers a 390px phone at 2x. */
 export const PHONE_EDGE = 1024

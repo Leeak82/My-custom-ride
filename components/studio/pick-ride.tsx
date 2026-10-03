@@ -44,7 +44,13 @@ export function PickRide({
       </button>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {popular.map((ride) => (
-          <RideCard key={ride.id} ride={ride} thumbnail={thumbnails[vehicleBaseKey(ride)]} disabled={busy} onClick={() => onPick(ride)} />
+          <RideCard
+            key={ride.id}
+            ride={ride}
+            thumbnail={thumbnails[vehicleBaseKey(ride)]}
+            disabled={busy}
+            onClick={() => onPick(ride)}
+          />
         ))}
       </div>
       <RideSheet open={open} onOpenChange={setOpen} busy={busy} onPick={onPick} thumbnails={thumbnails} />
@@ -221,7 +227,7 @@ function RideCard({
   const name = `${ride.make} ${ride.model}`
   const photo = ride.photo || thumbnail
   const [failedPhoto, setFailedPhoto] = useState("")
-  const showPhoto = photo && failedPhoto !== photo
+  const showPhoto = Boolean(photo && failedPhoto !== photo)
   return (
     <button
       type="button"
@@ -231,12 +237,14 @@ function RideCard({
       onClick={onClick}
       className="overflow-hidden rounded-2xl border bg-[#0c0d0f] text-left disabled:opacity-60 aria-pressed:border-[#C6FF00]"
     >
-      {showPhoto ? (
-        <span className="block aspect-[4/3]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt={`${name} ${ride.photo ? "sample photo" : "studio image"}`} loading="lazy" onError={() => setFailedPhoto(photo)} className="size-full object-cover" />
-        </span>
-      ) : null}
+      <span className={`block aspect-[4/3] overflow-hidden ${showPhoto ? "bg-neutral-800" : "animate-pulse bg-neutral-700/60"}`}>
+        {showPhoto ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo} alt={`${name} ${ride.credit ? "sample photo" : "studio image"}`} loading="lazy" onError={() => { if (photo) setFailedPhoto(photo) }} className="size-full object-cover" />
+          </>
+        ) : null}
+      </span>
       <span className="block px-2 pt-1.5 text-sm leading-tight font-medium">{name}</span>
       <span className="block truncate px-2 pb-2 text-[11px] text-muted-foreground">
         {ride.year}

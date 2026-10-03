@@ -15,11 +15,18 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const actor = await getActor()
   const { id } = await context.params
   if (!actor.user) return NextResponse.json({ error: { code: "auth_required", message: "Sign in first." } }, { status: 401 })
-  const row = await prisma.vehicle.findFirst({ where: { id, userId: actor.user.id } })
-  if (!row?.photoPath || !fs.existsSync(row.photoPath)) {
+  const row = await prisma.vehicle.findFirst({
+    where: { id, userId: actor.user.id },
+    select: { photoPath: true, photoBytes: true },
+  })
+  const file = row?.photoBytes?.byteLength
+    ? Buffer.from(row.photoBytes)
+    : row?.photoPath && fs.existsSync(row.photoPath)
+      ? fs.readFileSync(row.photoPath)
+      : null
+  if (!file) {
     return NextResponse.json({ error: { code: "missing", message: "That vehicle has no photo." } }, { status: 404 })
   }
-  const file = fs.readFileSync(row.photoPath)
   return new NextResponse(new Uint8Array(file), {
     headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" },
   })
