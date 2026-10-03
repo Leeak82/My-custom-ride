@@ -90,6 +90,23 @@ describe("render jobs", () => {
     await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "payment_required", status: 402 })
   })
 
+  it("counts a cached guest result and requires login for the next request", async () => {
+    const { deviceId, upload } = await fixture("cached-guest")
+    const guestId = crypto.randomUUID()
+    const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
+    const bytes = await readMedia(upload.path)
+    await saveRenderCache({
+      cacheKey: renderCacheKey({ photoHash: photoHash(bytes), productId: "enkei-rpf1", options, tier: "phone", photoKind: "exterior" }),
+      bytes, width: 640, height: 480, provider: "demo", model: "cached-guest", demo: true,
+    })
+    const request = { deviceId, userId: null, guestId, uploadId: upload.id, productId: "enkei-rpf1", options, ip: `guest-${deviceId}` }
+    const job = await enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(job.id)
+    expect((await readRenderJob(job.id, { deviceId, userId: null })).status).toBe("done")
+    expect((await prisma.guestClaim.findUnique({ where: { id: guestId } }))?.status).toBe("saved")
+    await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "guest_used" })
+  })
+
   it("refunds a render that was still running when the process stopped", async () => {
     const { deviceId, user, upload } = await fixture("stale")
     await prisma.user.update({ where: { id: user.id }, data: { introUsed: 1 } })

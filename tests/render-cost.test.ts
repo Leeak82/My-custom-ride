@@ -37,7 +37,7 @@ describe("render cost", () => {
     expect(payload.generationConfig.imageConfig.imageSize).toBe("2K")
   })
 
-  it("returns a saved image for the same photo and mods without another credit", async () => {
+  it("returns a saved image for the same photo and mods without another provider call while spending a render credit", async () => {
     const deviceId = crypto.randomUUID()
     await prisma.device.create({ data: { id: deviceId } })
     const user = await prisma.user.create({ data: { email: `cache-${deviceId}@example.com` } })
@@ -69,10 +69,10 @@ describe("render cost", () => {
     expect(first.variants.length).toBe(2)
     expect(again.variants).toHaveLength(1)
     expect(again.render.id).not.toBe(first.render.id)
-    expect(credits.introRemaining).toBe(4)
+    expect(credits.introRemaining).toBe(2)
     const stored = await prisma.render.findUnique({ where: { id: again.render.id } })
     expect(stored?.costUsd).toBe(0)
-    expect(stored?.entitlement).toBe("cache")
+    expect(stored?.entitlement).toBe("intro")
     expect(stored?.outputTier).toBe("phone")
     const options = normalizeOptions(getProduct(input.productId)!, input.options)
     const key = renderCacheKey({
@@ -95,3 +95,4 @@ describe("render cost", () => {
     expect(await prisma.renderCache.findUnique({ where: { cacheKey: key } })).toBeTruthy()
   })
 })
+
