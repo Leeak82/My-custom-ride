@@ -257,16 +257,33 @@ export function StudioApp({
         })
         setCredits(body.credits)
         setSessionReady(true)
-        if (!signed) return
         const savedId = window.sessionStorage.getItem(GUEST_RESULT_KEY)
         if (!savedId) return
         const listed = await fetch(`/api/renders?ids=${encodeURIComponent(savedId)}`).then((response) => response.json()).catch(() => null)
-        const render = listed?.renders?.find((item: RenderDTO) => item.id === savedId) ?? listed?.renders?.[0]
+        const renders = Array.isArray(listed?.renders) ? (listed.renders as RenderDTO[]) : []
+        const render = renders.find((item) => item.id === savedId) ?? renders[0]
         if (!render) return
-        window.sessionStorage.removeItem(GUEST_RESULT_KEY)
+        if (signed) window.sessionStorage.removeItem(GUEST_RESULT_KEY)
         setActive(render)
-        setStack([render])
-        setVariants(Array.isArray(listed.renders) ? listed.renders : [render])
+        setStack(renders)
+        setVariants(renders)
+        setUpload((current) =>
+          current ?? {
+            id: render.uploadId,
+            url: render.originalUrl,
+            kind: "exterior",
+            width: 1024,
+            height: 768,
+          },
+        )
+        setVehicleConfirmed(true)
+        if (render.carLabel) setCarLabel((current) => current || render.carLabel || "")
+        setBuild((current) => {
+          if (current.length) return current
+          const product = getProduct(render.productId)
+          if (!product) return current
+          return [{ product, options: normalizeOptions(product, {}) }]
+        })
         setStep(4)
       })
       .catch(() => {
@@ -597,9 +614,6 @@ export function StudioApp({
     setStack(next)
     if (!signedInRef.current && typeof window !== "undefined") {
       window.sessionStorage.setItem(GUEST_RESULT_KEY, primaryRender.id)
-      window.setTimeout(() => {
-        if (!signedInRef.current) setPaywall("save")
-      }, 800)
     } else if (result.credits && result.credits.rendersRemaining <= 0) {
       setPaywall("pay")
     }
@@ -972,6 +986,11 @@ export function StudioApp({
                 <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
+            {active && !signedIn ? (
+              <Button type="button" variant="outline" className="h-9 w-fit rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
+                Save to garage
+              </Button>
+            ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
               {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
             </ul>
@@ -1026,6 +1045,11 @@ export function StudioApp({
             <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail} />
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {active && !signedIn ? (
+                <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
+                  Save to garage
+                </Button>
+              ) : null}
               {credits?.signedIn && active ? <Link href="/dashboard" className="inline-flex min-h-11 items-center underline">Saved to My Garage</Link> : null}
               {shareUrl ? <p className="break-all">Link copied. {shareUrl}</p> : null}
             </div>
