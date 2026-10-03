@@ -563,7 +563,8 @@ export function StudioApp({
       try {
         const response = await fetch(`/api/render-jobs/${id}`, { cache: "no-store" })
         const body = await response.json().catch(() => null)
-        if (response.status === 503 && body?.error?.code === "db_retry") {
+        const dropped = response.status === 502 || response.status === 504 || (response.status === 503 && (body?.error?.code === "db_retry" || !body?.job))
+        if (dropped) {
           setRenderStage("retrying")
           await new Promise((resolve) => setTimeout(resolve, 1500))
           continue

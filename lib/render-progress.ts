@@ -1,4 +1,5 @@
-export const RENDER_DEADLINE_MS = 120_000
+/** Two sequential edits. Each provider call can run for minutes, so 120s cancelled a live 2-variant render. */
+export const RENDER_DEADLINE_MS = 360_000
 export const RENDER_JOB_KEY = "mcr-render-job"
 export const UNFINISHED_RENDER = "That render didn't finish. Try again"
 

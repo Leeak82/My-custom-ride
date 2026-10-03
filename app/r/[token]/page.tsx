@@ -14,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { token } = await params
   const render = await prisma.render.findUnique({ where: { shareToken: token } })
-  if (!render) notFound()
+  if (!render) return { title: "Page not found", robots: { index: false } }
   return {
     title: render.label,
     description: render.optionLabel,

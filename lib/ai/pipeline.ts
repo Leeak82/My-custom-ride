@@ -63,6 +63,7 @@ export async function runEditPipeline(input: {
 }): Promise<PipelineResult> {
   const output = renderOutput(Boolean(input.hd))
   const normalized = await normalizePhoto(input.image, input.maxEdge ?? output.longEdge)
+  noteMemory("masking")
   const gate = await editGate(normalized.jpeg, normalized.width, normalized.height, input.product, input.options)
   const mask = gate.mask
   const referenceImage =
