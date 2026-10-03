@@ -15,6 +15,7 @@ export async function GET() {
   const provider = chooseProvider()
   return NextResponse.json({
     ok: true,
+    commit: process.env.RENDER_GIT_COMMIT || null,
     shops,
     provider: provider.id,
     model: provider.model,
@@ -22,3 +23,4 @@ export async function GET() {
     reason: provider.reason,
   })
 }
+

@@ -16,7 +16,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
-import { CategoryArt, PartThumb } from "@/components/studio/part-illustration"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
@@ -33,7 +33,7 @@ import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
 import type { FitmentSpec } from "@/lib/fitment/types"
-import { modGroups, type ModGroup } from "@/lib/mod-offers"
+import { modGroupDescription, modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
   addedLine,
   confidenceLabel,
@@ -907,7 +907,8 @@ export function StudioApp({
                 <p className="mt-2 text-sm">No mods yet.</p>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <h2 className="font-heading text-2xl">Choose a mod</h2>
+            <div data-mod-picker className="grid grid-cols-2 gap-2">
               {groups.map((item) => {
                 const chosen = build.filter((row) => row.product.category === item.category && (!item.section || row.product.section === item.section || row.product.region === item.section))
                 const selected = chosen.length > 0
@@ -917,11 +918,11 @@ export function StudioApp({
                     type="button"
                     aria-pressed={selected}
                     aria-label={chosen.length ? `${item.label}, ${chosen.length} added` : item.label}
-                    className={`relative overflow-hidden rounded-2xl border text-left ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : ""}`}
+                    className={`relative flex min-h-28 flex-col justify-center gap-2 rounded-2xl border p-4 text-left transition hover:border-[#C6FF00]/60 ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : "bg-card"}`}
                     onClick={() => { setGroup(item); setCategory(item.category) }}
                   >
-                    <CategoryArt category={item.category} section={item.section} label={item.label} className="aspect-square w-full" />
-                    <span className="block px-2 py-2 text-sm">{item.label}</span>
+                    <span className="pr-5 font-heading text-xl">{item.label}</span>
+                    <span className="text-xs leading-relaxed text-muted-foreground">{modGroupDescription(item)}</span>
                     {chosen.length ? (
                       <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-[#C6FF00] text-xs font-medium text-black" aria-hidden>
                         {chosen.length}
