@@ -134,7 +134,7 @@ type PreparedRender = {
   photoKind: string
   cacheKey: string | null
   cacheTier: OutputTier
-  cached: { bytes: Buffer; provider: string; model: string; demo: boolean } | null
+  cached: { bytes: Buffer; width: number; height: number; provider: string; model: string; demo: boolean } | null
   outputTier: OutputTier
 }
 
