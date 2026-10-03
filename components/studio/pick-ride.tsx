@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { RideArt } from "@/components/studio/ride-art"
-import { RIDE_COLORS, searchRides, type RideColor, type RidePick } from "@/lib/vehicles/popular"
+import { RIDE_COLORS, searchRides, vehicleBaseKey, type RideColor, type RidePick } from "@/lib/vehicles/popular"
 
 const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border border-white/10 bg-[#0c0d0f]! text-foreground shadow-2xl"
 
@@ -16,6 +15,22 @@ export function PickRide({
   onPick: (ride: RidePick) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let cancelled = false
+    void fetch("/api/vehicle-base/thumbnail")
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => {
+        if (cancelled || !Array.isArray(body?.thumbnails)) return
+        const images: Record<string, string> = {}
+        for (const item of body.thumbnails) {
+          if (typeof item.key === "string" && typeof item.url === "string" && item.url.startsWith("/api/vehicle-base/thumbnail?key=")) images[item.key] = item.url
+        }
+        setThumbnails(images)
+      })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [])
   const popular = searchRides("")
   return (
     <div data-pick-ride>
@@ -29,20 +44,22 @@ export function PickRide({
       </button>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {popular.map((ride) => (
-          <RideCard key={ride.id} ride={ride} disabled={busy} onClick={() => onPick(ride)} />
+          <RideCard key={ride.id} ride={ride} thumbnail={thumbnails[vehicleBaseKey(ride)]} disabled={busy} onClick={() => onPick(ride)} />
         ))}
       </div>
-      <RideSheet open={open} onOpenChange={setOpen} busy={busy} onPick={onPick} />
+      <RideSheet open={open} onOpenChange={setOpen} busy={busy} onPick={onPick} thumbnails={thumbnails} />
     </div>
   )
 }
 
 function RideSheet({
+  thumbnails,
   open,
   onOpenChange,
   busy,
   onPick,
 }: {
+  thumbnails: Record<string, string>
   open: boolean
   onOpenChange: (open: boolean) => void
   busy: boolean
@@ -127,6 +144,7 @@ function RideSheet({
                 <RideCard
                   key={`${ride.id}-${ride.year}`}
                   ride={ride}
+                  thumbnail={thumbnails[vehicleBaseKey(ride)]}
                   pressed={selected?.id === ride.id}
                   disabled={busy}
                   onClick={() => setSelectedId(ride.id)}
@@ -188,17 +206,22 @@ function RideSheet({
 }
 
 function RideCard({
+  thumbnail,
   ride,
   onClick,
   disabled,
   pressed = false,
 }: {
   ride: RidePick
+  thumbnail?: string
   onClick: () => void
   disabled: boolean
   pressed?: boolean
 }) {
   const name = `${ride.make} ${ride.model}`
+  const photo = ride.photo || thumbnail
+  const [failedPhoto, setFailedPhoto] = useState("")
+  const showPhoto = photo && failedPhoto !== photo
   return (
     <button
       type="button"
@@ -208,20 +231,19 @@ function RideCard({
       onClick={onClick}
       className="overflow-hidden rounded-2xl border bg-[#0c0d0f] text-left disabled:opacity-60 aria-pressed:border-[#C6FF00]"
     >
-      <span className="block aspect-[4/3]">
-        {ride.photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={ride.photo} alt="" className="size-full object-cover" />
-        ) : (
-          <RideArt body={ride.body} color={ride.color} />
-        )}
-      </span>
+      {showPhoto ? (
+        <span className="block aspect-[4/3]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt={`${name} ${ride.photo ? "sample photo" : "studio image"}`} loading="lazy" onError={() => setFailedPhoto(photo)} className="size-full object-cover" />
+        </span>
+      ) : null}
       <span className="block px-2 pt-1.5 text-sm leading-tight font-medium">{name}</span>
       <span className="block truncate px-2 pb-2 text-[11px] text-muted-foreground">
         {ride.year}
         {ride.color ? ` · ${ride.color}` : ""}
-        {ride.credit ? " · Photo" : ""}
+        {showPhoto ? ride.credit ? " · Photo" : " · Studio image" : ""}
       </span>
     </button>
   )
 }
+

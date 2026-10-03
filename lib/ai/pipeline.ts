@@ -7,7 +7,7 @@ import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
 import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
-import { renderOutput } from "@/lib/plans"
+import { renderOutput, STANDARD_EDGE } from "@/lib/plans"
 import { chooseProvider } from "@/lib/ai/providers"
 import { editWithOpenAI } from "@/lib/ai/openai"
 import { editWithGemini } from "@/lib/ai/gemini"
@@ -17,7 +17,9 @@ import type { Product, RenderOptions } from "@/lib/catalog"
 import type { ProviderId } from "@/lib/ai/types"
 
 export type PipelineResult = {
+  /** Edit mask used for QA, not sent to the model unless OPENAI_SEND_MASK=1. */
   mask: Uint8Array
+  /** Model output before compositing. */
   raw: Buffer
   clean: Buffer
   display: Buffer
@@ -29,17 +31,9 @@ export type PipelineResult = {
   demo: boolean
   costUsd: number
   attempts: number
+  /** One entry per provider response, including its usage object when the model sent one. */
   calls: Array<{ attempt: number; costUsd: number; usage?: unknown }>
   qa: { inside: number; outside: number; retried: boolean; passed: boolean }
-}
-
-export class RenderQualityError extends Error {
-  constructor(public readonly reason: "too_little_change" | "identity_leak") {
-    super(reason === "identity_leak"
-      ? "The generated image changed parts of the vehicle or scene that were not requested."
-      : "The generated image did not visibly apply the requested modification.")
-    this.name = "RenderQualityError"
-  }
 }
 
 export async function runEditPipeline(input: {
@@ -48,20 +42,26 @@ export async function runEditPipeline(input: {
   options: RenderOptions
   priorLabels?: string[]
   watermark: boolean
+  /** Paid HD. Free and guest renders stay phone-size medium on the same model. */
   hd?: boolean
   maxEdge?: number
   logo?: { png: Buffer; placement: string; lines: string[] }
   provider?: string
+  /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
 }): Promise<PipelineResult> {
   const output = renderOutput(Boolean(input.hd))
   const normalized = await normalizePhoto(input.image, input.maxEdge ?? output.longEdge)
   const gate = await editGate(normalized.jpeg, normalized.width, normalized.height, input.product, input.options)
   const mask = gate.mask
-  const referenceImage = input.product.category === "wheels" ? await wheelReferenceJpeg(input.product, input.options) : undefined
+  const referenceImage =
+    input.product.category === "wheels" ? await wheelReferenceJpeg(input.product, input.options) : undefined
   const choice = chooseProvider(input.provider)
-  if (!choice.ready) throw new Error(`Image provider ${choice.id} is not ready: ${choice.reason}`)
-
+  if (!choice.ready) {
+    throw new Error(`Image provider ${choice.id} is not ready: ${choice.reason}`)
+  }
+  // SegFormer masks were wrong on real cars (wheels missed, glass on walls, people inside wraps).
+  // They stay off the model request unless OPENAI_SEND_MASK=1.
   const sendMask = process.env.OPENAI_SEND_MASK === "1"
   const maskPng = choice.id === "openai" && sendMask ? await openaiMaskPng(mask) : undefined
   const maxAttempts = pipelineAttemptLimit(input.product.category)
@@ -70,13 +70,11 @@ export async function runEditPipeline(input: {
   const calls: PipelineResult["calls"] = []
   let lastPrompt = ""
   let lastImage: Buffer = Buffer.from(normalized.jpeg)
-  let lastDrift: Drift = { inside: 0, outside: 0 }
+  let lastDrift = { inside: 0, outside: 0 }
   let provider: ProviderId = choice.id
   let model = choice.model
   let demo = choice.demo
   let leak = false
-  let passed = false
-  let failureReason: "too_little_change" | "identity_leak" = "too_little_change"
 
   while (attempt < maxAttempts) {
     attempt += 1
@@ -101,14 +99,18 @@ export async function runEditPipeline(input: {
       longEdge: output.longEdge,
       imageSize: output.geminiSize,
     }
-    const edited = choice.id === "openai"
-      ? await editWithOpenAI({ ...request, maskPng })
-      : choice.id === "gemini"
-        ? await editWithGemini(request)
-        : choice.id === "flux"
-          ? await editWithFlux(request)
-          : await editWithDemo({ ...request, product: input.product, options: input.options })
-
+    const edited =
+      choice.id === "openai"
+        ? await editWithOpenAI({ ...request, maskPng })
+        : choice.id === "gemini"
+          ? await editWithGemini(request)
+          : choice.id === "flux"
+            ? await editWithFlux(request)
+            : await editWithDemo({
+                ...request,
+                product: input.product,
+                options: input.options,
+              })
     provider = edited.provider
     model = edited.model
     demo = edited.demo
@@ -119,26 +121,27 @@ export async function runEditPipeline(input: {
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
     const qa = acceptEditQa(lastDrift, input.product.category)
     leak = lastDrift.outside > LEAK_OUTSIDE
-    passed = qa.ok || demo
-    if (!qa.ok) failureReason = qa.reason
-    if (passed) break
+    if (qa.ok || demo) break
   }
 
-  // Never publish a known-bad model response. Previously the pipeline exhausted
-  // its retries and still returned the last failed image with qa.passed=false,
-  // which is how partial-door recolors and missing mods reached Before/After.
-  if (!passed) throw new RenderQualityError(failureReason)
-
-  const changedMode = process.env.COMPOSITE_MODE ? process.env.COMPOSITE_MODE === "changed" : !demo && !maskPng
+  const changedMode = process.env.COMPOSITE_MODE
+    ? process.env.COMPOSITE_MODE === "changed"
+    : !demo && !maskPng
   let clean = changedMode
     ? (await compositeChanged(normalized.jpeg, lastImage, gate.limit ? { limit: gate.limit } : {})).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
   if (input.logo) {
-    clean = await stampLogo(clean, { logo: input.logo.png, placement: input.logo.placement, lines: input.logo.lines })
+    clean = await stampLogo(clean, {
+      logo: input.logo.png,
+      placement: input.logo.placement,
+      lines: input.logo.lines,
+    })
   }
-  if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) throw new NoVisibleChangeError()
-
+  if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
+    throw new NoVisibleChangeError()
+  }
   const display = await decorateDisplay(clean, { watermark: input.watermark, demo })
+  const passed = acceptEditQa(lastDrift, input.product.category).ok || demo
   return {
     mask: mask.edit,
     raw: lastImage,
@@ -153,15 +156,20 @@ export async function runEditPipeline(input: {
     costUsd: Number(costUsd.toFixed(4)),
     attempts: attempt,
     calls,
-    qa: { ...lastDrift, retried: attempt > 1, passed: true },
+    qa: { ...lastDrift, retried: attempt > 1, passed },
   }
 }
 
+/** Interior edits are small. A second attempt doubles the cost when the cabin barely moves. */
 export function pipelineAttemptLimit(category: string) {
   if (category === "interior" || category === "upholstery" || category === "audio") return 1
   return Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
 }
 
+/**
+ * Steering and ambient edits often move fewer than 4 gray levels.
+ * That is still a real edit. Identity leak stays a failure, and it does not buy another attempt.
+ */
 export function acceptEditQa(drift: Drift, category: string) {
   const qa = assessQa(drift)
   if (qa.ok) return qa

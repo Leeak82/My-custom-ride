@@ -3,7 +3,7 @@ import { getActor, clientIp } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { getProduct, type RenderOptions } from "@/lib/catalog"
 import { beginGuest, withGuest } from "@/lib/guest-render"
-import { enqueueRender, JobError, readRenderJob, waitForRenderJob } from "@/lib/render-job"
+import { enqueueRender, JobError } from "@/lib/render-job"
 import { renderRequestSchema } from "@/lib/render-request"
 import { fail, withDevice } from "@/lib/respond"
 
@@ -49,15 +49,7 @@ export async function POST(request: Request) {
       ip: clientIp(request),
       clientRequestId: body.clientRequestId,
     })
-
-    // Keep the AI edit attached to an active HTTP request. The old implementation
-    // returned immediately and left a detached Promise running in the web process;
-    // on hosted web instances that work can be interrupted after the response.
-    // Existing/idempotent jobs are safe here: waitForRenderJob resolves immediately
-    // when this process is not the worker, and the client continues polling them.
-    await waitForRenderJob(job.id)
-    const latest = await readRenderJob(job.id, { deviceId: actor.deviceId, userId: actor.user?.id ?? null })
-    return respond(NextResponse.json({ job: latest }))
+    return respond(NextResponse.json({ job }))
   } catch (error) {
     const reason = error instanceof JobError ? error.code : "render_failed"
     await trackRequest(request, "render_failed", { category, part, reason }, actor.deviceId)
