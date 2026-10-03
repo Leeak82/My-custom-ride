@@ -501,6 +501,7 @@ export function StudioApp({
     setVehicleConfirmed(true)
     setChangeOpen(false)
     setLockNote("")
+    setStep(3)
   }
 
   function removeMod(productId: string) {
@@ -868,7 +869,7 @@ export function StudioApp({
                 <Field label="Trim" value={draft.trim} onChange={(trim) => { setDraft((current) => ({ ...current, trim })); setVehicleConfirmed(false) }} />
               </div>
               <div className="mt-4 flex gap-2">
-                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm</Button>
+                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm & choose mods</Button>
                 <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setChangeOpen(true)}>Change</Button>
               </div>
               {vehicleConfirmed ? <p className="mt-3 text-sm" role="status">Vehicle confirmed. Continue to mods.</p> : null}
