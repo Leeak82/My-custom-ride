@@ -63,6 +63,8 @@ model Upload {
   device    Device   @relation(fields: [deviceId], references: [id])
   userId    String?
   path      String
+  /// Durable original photo; local path is a cache for legacy compatibility.
+  bytes     Bytes?
   width     Int
   height    Int
   mime      String
@@ -129,6 +131,9 @@ model Render {
   watermarked    Boolean
   imagePath      String
   displayPath    String
+  /// Durable saved images survive free-service restarts and can be read by previews.
+  imageBytes     Bytes?
+  displayBytes   Bytes?
   shareToken     String?  @unique
   shopSlug       String?
   carLabel       String?

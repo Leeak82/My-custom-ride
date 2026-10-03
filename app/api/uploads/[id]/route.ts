@@ -1,4 +1,4 @@
-import fs from "fs"
+import { readMedia, mediaExists } from "@/lib/media"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { prisma } from "@/lib/db"
@@ -24,10 +24,10 @@ export async function GET(
     ? await prisma.render.findFirst({ where: { shareToken: token, uploadId: id } })
     : null
   const row = owned || (shared ? await prisma.upload.findUnique({ where: { id } }) : null)
-  if (!row || !fs.existsSync(row.path)) {
+  if (!row || !(await mediaExists(row.path))) {
     return NextResponse.json({ error: { code: "missing", message: "Photo not found." } }, { status: 404 })
   }
-  const file = fs.readFileSync(row.path)
+  const file = await readMedia(row.path)
   return new NextResponse(new Uint8Array(file), {
     headers: {
       "Content-Type": "image/jpeg",
@@ -35,3 +35,4 @@ export async function GET(
     },
   })
 }
+

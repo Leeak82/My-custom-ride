@@ -56,7 +56,7 @@ describe("referral rewards", () => {
     expect(paidFriend?.bonusRemaining).toBe(5)
     expect(paidFriend?.introUsed).toBe(0)
     const snap = await creditSnapshot(deviceId, friend.id)
-    expect(snap.rendersRemaining).toBe(10)
+    expect(snap.rendersRemaining).toBe(9)
     const summary = await referralSummary(referrer.id)
     expect(summary.invited).toBe(1)
     expect(summary.joined).toBe(1)
@@ -301,3 +301,4 @@ async function rewardFriend(referrerId: string, code: string) {
   expect(settled).toMatchObject({ status: "rewarded" })
   return row
 }
+

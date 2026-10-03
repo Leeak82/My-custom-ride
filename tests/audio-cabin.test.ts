@@ -138,7 +138,7 @@ describe("headliner, floor, and cargo recognition", () => {
   })
 
   it("keeps the same credit prices", () => {
-    expect(INTRO_RENDERS).toBe(5)
+    expect(INTRO_RENDERS).toBe(4)
     expect(PLANS.driver.monthlyCents).toBe(999)
     expect(PLANS.driver.annualCents).toBe(9990)
     expect(PLANS.pro.monthlyCents).toBe(1999)
@@ -149,3 +149,4 @@ describe("headliner, floor, and cargo recognition", () => {
     expect(validateCatalog()).toEqual([])
   })
 })
+

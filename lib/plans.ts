@@ -2,7 +2,7 @@
  * Consumer prices and allowances live here. Annual is 10× monthly (2 months free).
  * Shop mode is a separate B2B plan and has no price in this file.
  */
-export const INTRO_RENDERS = 5
+export const INTRO_RENDERS = 4
 
 export const FINISHES = ["gloss", "metallic", "pearl", "matte", "chameleon", "candy"] as const
 export type PaintFinish = (typeof FINISHES)[number]
@@ -117,3 +117,4 @@ export function planAmount(plan: Plan, interval: "month" | "year") {
 export function money(cents: number) {
   return `$${(cents / 100).toFixed(2)}`
 }
+

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     template: `%s · ${BRAND_NAME}`,
   },
   description:
-    `${BRAND_TAGLINE} Add a photo, confirm the vehicle, and preview the mods you pick. Five renders after sign-in.`,
+    `${BRAND_TAGLINE} Add a photo, confirm the vehicle, and preview the mods you pick. One free render, then sign in for three more.`,
   applicationName: BRAND_NAME,
   openGraph: {
     title: `${BRAND_NAME} — real parts on your car`,
@@ -61,3 +61,4 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     </html>
   )
 }
+

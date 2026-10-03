@@ -76,7 +76,7 @@ export function StudioApp({
   const [step, setStep] = useState<StudioStep>(1)
   const [lockNote, setLockNote] = useState("")
   const [kind, setKind] = useState<PhotoKind>("exterior")
-  const [category, setCategory] = useState<CategoryId>(initialCategory || "wheels")
+  const [, setCategory] = useState<CategoryId>(initialCategory || "wheels")
   const [build, setBuild] = useState<BuildMod[]>([])
   const [editing, setEditing] = useState<Product | null>(null)
   const [options, setOptions] = useState<RenderOptions>({})
@@ -195,6 +195,8 @@ export function StudioApp({
     if (remixId) return
     const saved = parseStudioDraft(window.localStorage.getItem(STUDIO_DRAFT_KEY))
     if (!saved) return
+    // Restore browser-persisted state after hydration; localStorage is unavailable on the server.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUpload(saved.upload)
     setKind(saved.kind)
     setCarLabel(saved.carLabel)
@@ -261,6 +263,7 @@ export function StudioApp({
         if (!render) return
         window.sessionStorage.removeItem(GUEST_RESULT_KEY)
         setActive(render)
+        setStack([render])
         setVariants(Array.isArray(listed.renders) ? listed.renders : [render])
         setStep(4)
       })
@@ -295,6 +298,8 @@ export function StudioApp({
 
   useEffect(() => {
     if (!pickedShop) {
+      // Clear external inventory when the selected shop is removed.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setShopMenu(null)
       return
     }
@@ -496,6 +501,7 @@ export function StudioApp({
     setVehicleConfirmed(true)
     setChangeOpen(false)
     setLockNote("")
+    setStep(3)
   }
 
   function removeMod(productId: string) {
@@ -582,12 +588,19 @@ export function StudioApp({
       window.setTimeout(() => {
         if (!signedInRef.current) setPaywall("save")
       }, 800)
+    } else if (result.credits && result.credits.rendersRemaining <= 0) {
+      setPaywall("pay")
     }
     return primaryRender.id
   }
 
   async function renderBuild() {
     if (!upload || !build.length) return
+    if (!sessionReady) return
+    if (signedIn && credits && credits.rendersRemaining <= 0) {
+      setPaywall("pay")
+      return
+    }
     const preview = build.filter((mod) => !mod.product.shopItemId)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
@@ -678,7 +691,6 @@ export function StudioApp({
     }, 0)
     return () => window.clearTimeout(timer)
     // The saved job id is read once on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function share() {
@@ -857,7 +869,7 @@ export function StudioApp({
                 <Field label="Trim" value={draft.trim} onChange={(trim) => { setDraft((current) => ({ ...current, trim })); setVehicleConfirmed(false) }} />
               </div>
               <div className="mt-4 flex gap-2">
-                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm</Button>
+                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm & choose mods</Button>
                 <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setChangeOpen(true)}>Change</Button>
               </div>
               {vehicleConfirmed ? <p className="mt-3 text-sm" role="status">Vehicle confirmed. Continue to mods.</p> : null}
@@ -936,7 +948,7 @@ export function StudioApp({
             ) : null}
             {renderFailed ? (
               <div data-render-state="retry" className="rounded-2xl border px-3 py-3">
-                <p role="alert">That render didn't finish. Try again</p>
+                <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
@@ -1092,7 +1104,7 @@ export function StudioApp({
           <DialogHeader>
             <DialogTitle>Choose a plan</DialogTitle>
             <DialogDescription>
-              Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use.
+              Your free renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
@@ -1169,3 +1181,4 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
+

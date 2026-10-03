@@ -1,4 +1,5 @@
 import { trackOptedInUser } from "@/lib/analytics"
+import { demoBillingAllowed } from "@/lib/billing-mode"
 import { prisma } from "@/lib/db"
 import { releaseGuestHold } from "@/lib/guest-render"
 import {
@@ -72,7 +73,7 @@ export async function creditSnapshot(deviceId: string, userId: string | null) {
     logo: features.logo || introRemaining > 0,
     commercial: features.commercial || introRemaining > 0,
     periodEnd: sub?.status === "active" ? sub.currentPeriodEnd.toISOString() : null,
-    demoBilling: Boolean(sub?.demo) || !process.env.STRIPE_SECRET_KEY,
+    demoBilling: Boolean(sub?.demo) || (!process.env.STRIPE_SECRET_KEY && demoBillingAllowed()),
     cancelAtPeriodEnd: Boolean(sub?.cancelAtPeriodEnd),
     deviceId,
   }
@@ -98,7 +99,7 @@ function emptySnapshot(signedIn: boolean, deviceId = "") {
     logo: false,
     commercial: false,
     periodEnd: null,
-    demoBilling: !process.env.STRIPE_SECRET_KEY,
+    demoBilling: !process.env.STRIPE_SECRET_KEY && demoBillingAllowed(),
     cancelAtPeriodEnd: false,
     deviceId,
   }
@@ -496,3 +497,4 @@ export function planFromMetadata(metadata: Record<string, string> | null | undef
   const interval = metadata?.interval === "year" ? "year" : "month"
   return { planId: plan.id, interval }
 }
+

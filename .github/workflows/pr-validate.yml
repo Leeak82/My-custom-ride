@@ -1,0 +1,55 @@
+name: PR Validate
+
+on:
+  pull_request:
+    branches: [main, feature/share-remix-loop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: ci
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U user -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://user:pass@localhost:5432/ci
+      DIRECT_URL: postgresql://user:pass@localhost:5432/ci
+      NEXTAUTH_SECRET: ci-only-not-a-real-secret-ci-only
+      AUTH_SECRET: ci-only-not-a-real-secret-ci-only
+      SESSION_SECRET: ci-only-not-a-real-secret-ci-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --include=dev
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Storage unit tests
+        run: npm run test:media
+      - name: Tests against disposable Postgres
+        run: npm test
+      - name: Lint changed files
+        run: npx eslint components/studio/pick-ride.tsx app/api/vehicle-base/thumbnail/ tests/vehicle-thumbnail.test.ts tests/render-cost.test.ts tests/referrals.test.ts app/page.tsx app/layout.tsx app/opengraph-image.tsx components/marketing/pricing-plans.tsx lib/billing-mode.ts lib/billing.ts app/api/checkout/ tests/billing-mode.test.ts lib/plans.ts lib/guest-copy.ts lib/guest-render.ts components/studio/render-sign-in.tsx components/studio/studio-app.tsx app/pricing/page.tsx app/privacy/page.tsx tests/guest-render.test.ts tests/core.test.ts tests/render-jobs.test.ts tests/audio-cabin.test.ts lib/media.ts lib/media-storage.ts lib/db.ts lib/render-job.ts lib/garage.ts lib/account-delete.ts components/studio/before-after.tsx app/api/media/ app/api/uploads/ app/api/detect/ app/api/renders/ tests/media-persistence.test.ts tests/media-storage.node.mjs scripts/verify-media-restart.ts
+      - name: Build
+        run: npm run build
+      - name: Verify built app after restart and image file loss
+        run: npx tsx --tsconfig tsconfig.json scripts/verify-media-restart.ts

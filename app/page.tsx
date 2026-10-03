@@ -13,7 +13,7 @@ export default function HomePage() {
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <Reveal>
             <Wordmark size="lg" />
-            <p className="sticker mt-6">Five renders after sign-in</p>
+            <p className="sticker mt-6">One free render, then sign in for three more</p>
             <h1 className="mt-5 max-w-xl text-5xl leading-[0.9] text-[var(--ink)] sm:text-7xl">{BRAND_TAGLINE}</h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-[var(--muted-ink)]">
               Add a photo, confirm the vehicle, pick every mod you want, then render and get the parts.
@@ -69,3 +69,4 @@ export default function HomePage() {
     </>
   )
 }
+

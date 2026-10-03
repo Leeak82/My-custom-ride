@@ -3,6 +3,7 @@ import { getActor } from "@/lib/actor"
 import { cancelDemoPlan, grantDemoPlan, grantDemoTopup } from "@/lib/billing"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
+import { demoBillingAllowed } from "@/lib/billing-mode"
 import { TOPUP } from "@/lib/plans"
 
 export const runtime = "nodejs"
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic"
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
+    if (!demoBillingAllowed()) throw new JobError(503, "demo_disabled", "Demo billing is unavailable. Choose a paid plan.")
     if (!actor.user) throw new JobError(401, "auth_required", "Sign in first. Demo billing does not charge a card.")
     const body = (await request.json()) as { planId?: string; interval?: string; packId?: string; cancel?: boolean }
     if (body.cancel) {
@@ -39,3 +41,4 @@ export async function POST(request: Request) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }
 }
+

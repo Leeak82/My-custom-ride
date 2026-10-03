@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from "vitest"
 import { creditSnapshot } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { enqueueRender, expireStaleRenderJobs, readRenderJob, saveUpload, waitForRenderJob } from "@/lib/render-job"
+import { getProduct, normalizeOptions } from "@/lib/catalog"
+import { photoHash, renderCacheKey, saveRenderCache } from "@/lib/render-cache"
+import { readMedia } from "@/lib/media"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 
 async function fixture(label: string) {
@@ -29,8 +32,10 @@ async function fixture(label: string) {
 
 describe("render jobs", () => {
   const files: string[] = []
+  const guestClaims: string[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const id of guestClaims.splice(0)) await prisma.guestClaim.deleteMany({ where: { id } })
     for (const file of files.splice(0)) fs.rmSync(file, { force: true })
   })
 
@@ -66,7 +71,43 @@ describe("render jobs", () => {
     expect(stored?.userId).toBe(user.id)
     if (stored) files.push(stored.imagePath, stored.displayPath)
     const credits = await creditSnapshot(deviceId, user.id)
-    expect(credits.introRemaining).toBe(4)
+    expect(credits.introRemaining).toBe(3)
+  })
+
+  it("charges cached renders and requires payment when the free allowance is used", async () => {
+    const { deviceId, user, upload } = await fixture("cached-gates")
+    const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
+    const bytes = await readMedia(upload.path)
+    await saveRenderCache({
+      cacheKey: renderCacheKey({ photoHash: photoHash(bytes), productId: "enkei-rpf1", options, tier: "phone", photoKind: "exterior" }),
+      bytes, width: 640, height: 480, provider: "demo", model: "cached-test", demo: true,
+    })
+    await prisma.user.update({ where: { id: user.id }, data: { introUsed: 3 } })
+    const request = { deviceId, userId: user.id, uploadId: upload.id, productId: "enkei-rpf1", options, ip: `cached-${deviceId}` }
+    const job = await enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(job.id)
+    const done = await readRenderJob(job.id, { deviceId, userId: user.id })
+    expect(done.status).toBe("done")
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
+    await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "payment_required", status: 402 })
+  })
+
+  it("counts a cached guest result and requires login for the next request", async () => {
+    const { deviceId, upload } = await fixture("cached-guest")
+    const guestId = crypto.randomUUID()
+    guestClaims.push(guestId)
+    const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
+    const bytes = await readMedia(upload.path)
+    await saveRenderCache({
+      cacheKey: renderCacheKey({ photoHash: photoHash(bytes), productId: "enkei-rpf1", options, tier: "phone", photoKind: "exterior" }),
+      bytes, width: 640, height: 480, provider: "demo", model: "cached-guest", demo: true,
+    })
+    const request = { deviceId, userId: null, guestId, uploadId: upload.id, productId: "enkei-rpf1", options, ip: `guest-${deviceId}` }
+    const job = await enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(job.id)
+    expect((await readRenderJob(job.id, { deviceId, userId: null })).status).toBe("done")
+    expect((await prisma.guestClaim.findUnique({ where: { id: guestId } }))?.status).toBe("saved")
+    await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "guest_used" })
   })
 
   it("refunds a render that was still running when the process stopped", async () => {
@@ -90,7 +131,7 @@ describe("render jobs", () => {
     expect(failed?.refunded).toBe(true)
     expect(failed?.error).toBe("That render didn't finish. Try again")
     const credits = await creditSnapshot(deviceId, user.id)
-    expect(credits.introRemaining).toBe(5)
+    expect(credits.introRemaining).toBe(4)
     expect(await expireStaleRenderJobs()).toBe(0)
   })
 

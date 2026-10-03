@@ -358,13 +358,13 @@ async function carFixture() {
 }
 
 describe("credits ledger", () => {
-  it("gives five intro renders, then a plan and a one-time top-up", async () => {
+  it("gives four total intro renders, then a plan and a one-time top-up", async () => {
     const deviceId = crypto.randomUUID()
     await prisma.device.create({ data: { id: deviceId } })
     const user = await prisma.user.create({ data: { email: `ada-${deviceId}@example.com` } })
     const unsigned = await chargeForRender({ deviceId, userId: null, demo: true })
     expect(unsigned).toEqual({ source: "none", code: "auth_required" })
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       const charge = await chargeForRender({ deviceId, userId: user.id, demo: true })
       expect(charge.source).toBe("intro")
       if (charge.source === "intro") {
@@ -468,7 +468,7 @@ describe("credits ledger", () => {
     expect(storedVariants.find((row) => row.id === result.variants[1].id)?.variantOfId).toBe(result.variants[0].id)
     expect(fs.existsSync(result.render.imageUrl)).toBe(false)
     const credits = await creditSnapshot(deviceId, user.id)
-    expect(credits.introRemaining).toBe(4)
+    expect(credits.introRemaining).toBe(3)
     const lead = validateLead({
       name: "North",
       phone: "512-555-0199",
@@ -493,3 +493,4 @@ describe("credits ledger", () => {
     expect(await prisma.lead.count({ where: { renderId: result.render.id } })).toBe(1)
   })
 })
+
