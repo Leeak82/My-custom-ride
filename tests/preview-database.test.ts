@@ -7,6 +7,7 @@ import { applyPreviewDatabaseEnv, PREVIEW_DB_NAME, retargetPreviewUrl } from "@/
 const ORIGINAL_FLAG = process.env.IS_PULL_REQUEST
 const ORIGINAL_URL = process.env.DATABASE_URL
 const ORIGINAL_DIRECT = process.env.DIRECT_URL
+const ORIGINAL_PHASE = process.env.NEXT_PHASE
 
 afterEach(() => {
   if (ORIGINAL_FLAG === undefined) delete process.env.IS_PULL_REQUEST
@@ -15,6 +16,8 @@ afterEach(() => {
   else process.env.DATABASE_URL = ORIGINAL_URL
   if (ORIGINAL_DIRECT === undefined) delete process.env.DIRECT_URL
   else process.env.DIRECT_URL = ORIGINAL_DIRECT
+  if (ORIGINAL_PHASE === undefined) delete process.env.NEXT_PHASE
+  else process.env.NEXT_PHASE = ORIGINAL_PHASE
 })
 
 describe("preview database isolation", () => {
@@ -33,6 +36,17 @@ describe("preview database isolation", () => {
     expect(parsed.pathname).toBe("/postgres")
     expect(parsed.searchParams.get("schema")).toBe(PREVIEW_DB_NAME)
     expect(parsed.hostname).toContain("supabase.com")
+  })
+
+  it("does not touch a database while Next is still building the preview", () => {
+    process.env.IS_PULL_REQUEST = "true"
+    process.env.NEXT_PHASE = "phase-production-build"
+    process.env.DATABASE_URL = "postgresql://user:secret@db.example:5432/postgres"
+    process.env.DIRECT_URL = "postgresql://user:secret@db.example:5432/postgres"
+    expect(applyPreviewDatabaseEnv()).toEqual({ active: false, mode: null })
+    expect(process.env.DATABASE_URL).toContain("preview_build_blocked")
+    expect(process.env.DIRECT_URL).toContain("preview_build_blocked")
+    delete process.env.NEXT_PHASE
   })
 
   it("refuses to boot a preview that has not isolated its database", () => {
