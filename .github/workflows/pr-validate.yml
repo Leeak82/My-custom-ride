@@ -21,7 +21,7 @@ jobs:
           POSTGRES_DB: ci
         ports: [5432:5432]
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U user -d ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -48,6 +48,8 @@ jobs:
       - name: Tests against disposable Postgres
         run: npm test
       - name: Lint changed image files
-        run: npx eslint lib/media.ts lib/media-storage.ts lib/db.ts lib/render-job.ts lib/garage.ts lib/account-delete.ts components/studio/before-after.tsx app/api/media/ app/api/uploads/ app/api/detect/ app/api/renders/ tests/media-persistence.test.ts tests/media-storage.node.mjs
+        run: npx eslint lib/media.ts lib/media-storage.ts lib/db.ts lib/render-job.ts lib/garage.ts lib/account-delete.ts components/studio/before-after.tsx app/api/media/ app/api/uploads/ app/api/detect/ app/api/renders/ tests/media-persistence.test.ts tests/media-storage.node.mjs scripts/verify-media-restart.ts
       - name: Build
         run: npm run build
+      - name: Verify built app after restart and image file loss
+        run: npx tsx --tsconfig tsconfig.json scripts/verify-media-restart.ts

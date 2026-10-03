@@ -14,12 +14,13 @@ const storage = createMediaStorage({
     return (key.kind === "display" ? row?.displayBytes : row?.imageBytes) ?? null
   },
   async write(key, bytes) {
+    const data = new Uint8Array(bytes)
     if (key.kind === "upload") {
-      await prisma.upload.update({ where: { id: key.id }, data: { bytes } })
+      await prisma.upload.update({ where: { id: key.id }, data: { bytes: data } })
     } else {
       await prisma.render.update({
         where: { id: key.id },
-        data: key.kind === "display" ? { displayBytes: bytes } : { imageBytes: bytes },
+        data: key.kind === "display" ? { displayBytes: data } : { imageBytes: data },
       })
     }
   },
