@@ -32,8 +32,10 @@ async function fixture(label: string) {
 
 describe("render jobs", () => {
   const files: string[] = []
+  const guestClaims: string[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const id of guestClaims.splice(0)) await prisma.guestClaim.deleteMany({ where: { id } })
     for (const file of files.splice(0)) fs.rmSync(file, { force: true })
   })
 
@@ -93,6 +95,7 @@ describe("render jobs", () => {
   it("counts a cached guest result and requires login for the next request", async () => {
     const { deviceId, upload } = await fixture("cached-guest")
     const guestId = crypto.randomUUID()
+    guestClaims.push(guestId)
     const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
     const bytes = await readMedia(upload.path)
     await saveRenderCache({
