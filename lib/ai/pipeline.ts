@@ -137,7 +137,11 @@ export async function runEditPipeline(input: {
     await input.onStage?.("checking")
     noteMemory("checking")
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
-    const qa = acceptEditQa(lastDrift, input.product.category)
+    let qa = acceptEditQa(lastDrift, input.product.category)
+    if (!qa.ok && (input.product.category === "tint" || input.product.category === "wrap") && qa.reason === "too_little_change") {
+      const moved = await changedFraction(normalized.jpeg, edited.image)
+      qa = acceptEditQa(lastDrift, input.product.category, moved)
+    }
     leak = lastDrift.outside > LEAK_OUTSIDE
     passed = qa.ok || demo
     if (!qa.ok && !demo) failureReason = qa.reason === "identity_leak" ? "identity_leak" : "too_little_change"
@@ -151,9 +155,17 @@ export async function runEditPipeline(input: {
   const changedMode = process.env.COMPOSITE_MODE
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
+  const glassOrPaint = input.product.category === "tint" || input.product.category === "wrap"
   let clean = changedMode
-    ? (await compositeChanged(normalized.jpeg, lastImage, gate.limit ? { limit: gate.limit } : {})).image
+    ? (await compositeChanged(normalized.jpeg, lastImage, {
+        ...(gate.limit ? { limit: gate.limit } : {}),
+        ...(input.product.category === "tint" ? { threshold: 8 } : {}),
+      })).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
+  if (glassOrPaint && changedMode && (await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
+    const open = await compositeChanged(normalized.jpeg, lastImage, input.product.category === "tint" ? { threshold: 8 } : {})
+    if (open.changedFraction >= VISIBLE_CHANGE_MIN) clean = open.image
+  }
   if (input.logo) {
     clean = await stampLogo(clean, {
       logo: input.logo.png,
@@ -193,10 +205,14 @@ export function pipelineAttemptLimit(category: string) {
  * Steering and ambient edits often move fewer than 4 gray levels.
  * That is still a real edit. Identity leak stays a failure, and it does not buy another attempt.
  */
-export function acceptEditQa(drift: Drift, category: string) {
+export function acceptEditQa(drift: Drift, category: string, visibleFraction?: number) {
   const qa = assessQa(drift)
   if (qa.ok) return qa
   if ((category === "interior" || category === "upholstery" || category === "audio") && qa.reason === "too_little_change") {
+    return { ok: true as const, reason: null }
+  }
+  // A tint or wrap mask can miss an SUV's glass or panels. Keep the edit when the photo itself changed.
+  if ((category === "tint" || category === "wrap") && qa.reason === "too_little_change" && (visibleFraction ?? 0) >= 0.008) {
     return { ok: true as const, reason: null }
   }
   return qa

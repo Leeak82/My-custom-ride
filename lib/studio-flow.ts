@@ -8,6 +8,9 @@ export const STUDIO_STEPS = [
 
 export type StudioStep = 1 | 2 | 3 | 4 | 5
 
+/** One render applies at most this many selected mods. */
+export const MAX_RENDER_MODS = 4
+
 export type FlowState = {
   hasPhoto: boolean
   vehicleConfirmed: boolean

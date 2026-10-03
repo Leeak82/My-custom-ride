@@ -145,6 +145,7 @@ model Render {
   outputTier     String   @default("phone")
   createdAt      DateTime @default(now())
   leads          Lead[]
+  rateMyRides    RateMyRideSubmission[]
 
   @@index([deviceId, createdAt])
   @@index([userId])
@@ -409,6 +410,22 @@ model VehicleBase {
   updatedAt DateTime @updatedAt
 
   @@index([status, updatedAt])
+}
+
+/// A result the rider asked to post on the Rate My Ride Facebook page. Admin copies the caption and marks it posted.
+model RateMyRideSubmission {
+  id         String    @id @default(cuid())
+  renderId   String
+  render     Render    @relation(fields: [renderId], references: [id], onDelete: Cascade)
+  shareToken String
+  caption    String
+  ogBytes    Bytes
+  status     String    @default("queued")
+  postedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([renderId])
 }
 
 /// Wheel-Size make, model, year, and trim lists only. Fitment search responses are not stored.

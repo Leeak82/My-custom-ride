@@ -370,6 +370,20 @@ export async function tintMask(image: Buffer, width: number, height: number, vis
       if (visor && y <= visorBottom) edit[index] = 255
     }
   }
+  if (coverage(edit) >= 0.008) return { width, height, edit }
+  // Tall cabins (a RAV4 in a front three-quarter photo) get marked as one windshield and the tint disappears.
+  // When side glass is that small, tint the glass that is actually in the frame.
+  const rescued = new Uint8Array(width * height)
+  const band = glassTop + Math.max(2, Math.round(Math.max(1, glassBottom - glassTop) * 0.12))
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      if (glass.edit[index] < 128) continue
+      if (!visor && y <= band) continue
+      rescued[index] = 255
+    }
+  }
+  if (coverage(rescued) >= 0.003) return { width, height, edit: rescued }
   if (coverage(edit) >= 0.003) return { width, height, edit }
   const top = Math.min(...spots.map((spot) => spot.y - spot.r * 1.7))
   const bottom = Math.min(...spots.map((spot) => spot.y - spot.r * 0.25))

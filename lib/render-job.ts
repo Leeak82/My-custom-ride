@@ -34,7 +34,8 @@ import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
-import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds } from "@/lib/guest-render"
+import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds, reuseGuestStack } from "@/lib/guest-render"
+import { OPENAI_INVALID_SIZE, openAIInvalidValue } from "@/lib/ai/openai"
 import { photoHash, readRenderCache, renderCacheKey, saveRenderCache } from "@/lib/render-cache"
 
 export class JobError extends Error {
@@ -157,6 +158,9 @@ export async function createRender(input: RenderInput) {
     }
     if (error instanceof NoVisibleChangeError) {
       throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
+    }
+    if (openAIInvalidValue(error)) {
+      throw new JobError(422, "invalid_value", OPENAI_INVALID_SIZE)
     }
     console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
@@ -370,14 +374,19 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
       },
     }))
   } catch (error) {
-    const code = error instanceof RenderOutputError
+    const invalid = openAIInvalidValue(error)
+    const code = invalid
+      ? "invalid_value"
+      : error instanceof RenderOutputError
       ? "bad_render_output"
       : error instanceof RenderQualityError
         ? "visual_qa"
         : error instanceof JobError
         ? error.code
         : "render_failed"
-    const message = error instanceof RenderOutputError
+    const message = invalid
+      ? OPENAI_INVALID_SIZE
+      : error instanceof RenderOutputError
       ? error.message
       : error instanceof RenderQualityError
         ? "That edit didn't pass a visual check, so it wasn't saved and wasn't charged."
@@ -388,12 +397,30 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
           : UNFINISHED_RENDER
     const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
     await failRenderJob(id, { code: reported, message })
-    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError)) {
+    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError) && !invalid) {
       console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     }
   } finally {
     clearTimeout(timeout)
   }
+}
+
+async function guestChargeForRender(input: RenderInput) {
+  if (input.parentRenderId && input.guestId) {
+    const stack = await reuseGuestStack({ guestId: input.guestId, parentRenderId: input.parentRenderId })
+    if (stack.ok) return guestRenderCharge()
+    if (stack.reason === "full") {
+      throw new JobError(400, "too_many_mods", "A render includes up to 4 mods.")
+    }
+  }
+  const held = await holdGuestRender({
+    guestId: input.guestId!,
+    deviceId: input.deviceId,
+    ip: input.ip,
+    userAgent: input.userAgent || "",
+  })
+  if (!held.ok) throw new JobError(held.status, held.code, held.message)
+  return guestRenderCharge()
 }
 
 async function prepareRender(input: RenderInput): Promise<PreparedRender> {
@@ -494,15 +521,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
         demo: choice.demo,
       })
     : input.guestId
-      ? await holdGuestRender({
-          guestId: input.guestId,
-          deviceId: input.deviceId,
-          ip: input.ip,
-          userAgent: input.userAgent || "",
-        }).then((held) => {
-          if (!held.ok) throw new JobError(held.status, held.code, held.message)
-          return guestRenderCharge()
-        })
+      ? await guestChargeForRender(input)
       : ({ source: "none", code: "auth_required" } as const)
   if (charge.source === "none") {
     const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null

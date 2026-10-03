@@ -21,4 +21,4 @@ export const SUPPORT_EMAIL = "mycustomrideapp@gmail.com"
 
 
 /** Official community page. */
-export const FACEBOOK_PAGE_URL = "https://www.facebook.com/share/14qMPPNUDfw/"
+export const FACEBOOK_PAGE_URL = "https://www.facebook.com/share/1FG8CUVF8D/"

@@ -80,7 +80,7 @@ export function ProductBrowser({
   product: Product | null
   onProduct: (product: Product) => void
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
   kind: "exterior" | "interior"
   allowed?: string[]
   showCarousel?: boolean
@@ -142,7 +142,7 @@ export function ProductBrowser({
     const offered = offeredWheelSizes(product.id, product.sizes, spec ?? null)
     if (!offered.length || (options.size && offered.includes(options.size))) return
     const size = preferredFitSize(product.id, product.sizes, spec ?? null)
-    if (size) onOptions({ ...options, size })
+    if (size) onOptions(normalizeOptions(product, { ...options, size }), product)
     // Snap a non-fitting size once the vehicle fitment record is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, spec, options.size, unlisted, audience])
@@ -207,7 +207,7 @@ export function ProductBrowser({
               badge={fitChip(item, probeSize(item, spec), spec, unlisted, audience, vehicle)}
               onSelect={() => {
                 onProduct(item)
-                onOptions(normalizeOptions(item))
+                onOptions(normalizeOptions(item), item)
               }}
             />
           ))}
@@ -220,7 +220,7 @@ export function ProductBrowser({
             product={product}
             onProduct={(item) => {
               onProduct(item)
-              onOptions(normalizeOptions(item))
+              onOptions(normalizeOptions(item), item)
             }}
           />
         ) : null}
@@ -258,7 +258,7 @@ export function ProductBrowser({
                   const next = normalizeOptions(item)
                   const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
                   onProduct(item)
-                  onOptions(size ? { ...next, size } : next)
+                  onOptions(size ? { ...next, size } : next, item)
                 }}
               />
             </div>
@@ -549,7 +549,7 @@ export function PresetStrip({
   category: CategoryId
   product: Product | null
   onProduct: (product: Product) => void
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
 }) {
@@ -569,7 +569,7 @@ export function PresetStrip({
             const next = normalizeOptions(item)
             const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
             onProduct(item)
-            onOptions(size ? { ...next, size } : next)
+            onOptions(size ? { ...next, size } : next, item)
           }}
         />
       ))}
@@ -582,7 +582,7 @@ function FleetFields({
   onOptions,
 }: {
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
 }) {
   const [note, setNote] = useState("")
   async function upload(file: File) {
