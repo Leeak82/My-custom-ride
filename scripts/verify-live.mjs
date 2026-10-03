@@ -22,7 +22,13 @@ async function verify() {
     assert.ok(bytes.length > 500 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217, `Invalid JPEG: ${key}`)
     console.log(`Verified live vehicle JPEG: ${key} (${bytes.length} bytes)`)
   }
-  await get("/studio")
+  const home = await (await get("/")).text()
+  const studio = await (await get("/studio")).text()
+  for (const html of [home, studio]) {
+    assert.ok(html.includes("https://www.facebook.com/share/14qMPPNUDfw/"), "Waiting for Facebook link release")
+    assert.ok(html.includes("Follow My Custom Ride on Facebook"))
+  }
+  console.log("Verified live Facebook promotion on home and Studio")
   const pricing = await (await get("/pricing")).text()
   assert.ok(pricing.includes("Three more after login"))
   assert.ok(!pricing.includes("Start demo plan"))

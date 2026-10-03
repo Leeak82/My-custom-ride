@@ -18,3 +18,7 @@ export const PLANNED_ORIGIN = "https://mycustomride.app"
 
 /** Public support inbox and the default insights admin. */
 export const SUPPORT_EMAIL = "mycustomrideapp@gmail.com"
+
+
+/** Official community page. */
+export const FACEBOOK_PAGE_URL = "https://www.facebook.com/share/14qMPPNUDfw/"
