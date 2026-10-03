@@ -9,6 +9,7 @@ import { audienceOf, getProduct, kindOf, normalizeOptions, optionLabel, productT
 import type { CreditSnapshot, RenderDTO } from "@/lib/dto"
 import { BRAND_TAGLINE, FACEBOOK_PAGE_URL } from "@/lib/brand"
 import { Wordmark } from "@/components/brand/wordmark"
+import { AccountMenu } from "@/components/shell/account-menu"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -93,6 +94,7 @@ export function StudioApp({
   const [paywall, setPaywall] = useState<null | "auth" | "pay" | "save">(null)
   const [signedIn, setSignedIn] = useState(false)
   const [accountEmail, setAccountEmail] = useState("")
+  const [accountName, setAccountName] = useState("")
   const [sessionReady, setSessionReady] = useState(false)
   const [authMethods, setAuthMethods] = useState({ email: false, google: false })
   const signedInRef = useRef(false)
@@ -252,6 +254,7 @@ export function StudioApp({
         signedInRef.current = signed
         setSignedIn(signed)
         setAccountEmail(typeof body.user?.email === "string" ? body.user.email : "")
+        setAccountName(typeof body.user?.name === "string" ? body.user.name : "")
         setAuthMethods({
           email: Boolean(body.auth?.email),
           google: Boolean(body.auth?.google),
@@ -573,7 +576,7 @@ export function StudioApp({
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -604,7 +607,7 @@ export function StudioApp({
       if (job?.stage) setRenderStage(job.stage)
       if (job?.status === "done" && job.result?.render) return job.result
       if (job?.status === "failed") {
-        const keep = job.errorCode === "no_visible_change" || job.errorCode === "visual_qa"
+        const keep = job.errorCode === "no_visible_change" || job.errorCode === "visual_qa" || job.errorCode === "bad_render_output"
         throw Object.assign(new Error(keep && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
       }
       await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -784,19 +787,6 @@ export function StudioApp({
         compareOriginal,
       })
     : null
-  const creditLabel = credits
-    ? !credits.signedIn
-      ? "Sign in"
-      : credits.introRemaining > 0
-        ? `${credits.introRemaining} of ${credits.introAllowance} intro`
-        : credits.planName
-          ? `${credits.planName} · ${credits.planRemaining + credits.bonusRemaining + credits.topupRemaining} left`
-          : credits.bonusRemaining > 0
-            ? `${credits.bonusRemaining} bonus`
-            : credits.topupRemaining > 0
-              ? `${credits.topupRemaining} top-up`
-              : "Subscribe"
-    : "…"
   const groups = modGroups(vehicle?.class)
 
   return (
@@ -814,8 +804,10 @@ export function StudioApp({
           )}
           <p className="text-xs text-muted-foreground">{shop ? shop.tagline : BRAND_TAGLINE}</p>
         </div>
-        {embed ? null : (
-          <Link href={credits?.signedIn ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">{creditLabel}</Link>
+        {embed ? null : sessionReady && signedIn ? (
+          <AccountMenu initialUser={{ email: accountEmail, name: accountName || null }} />
+        ) : (
+          <Link href="/login" className="inline-flex min-h-11 items-center rounded-full border px-3 text-sm">Sign in</Link>
         )}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1012,8 +1004,7 @@ export function StudioApp({
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
                 {variants.map((item, index) => (
                   <button key={item.id} type="button" aria-pressed={active?.id === item.id} className="overflow-hidden rounded-xl border text-left aria-pressed:border-primary" onClick={() => setActive(item)}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.imageUrl} alt="" className="aspect-[4/3] w-full bg-black object-contain" />
+                    <RenderVariantThumbnail src={item.imageUrl} />
                     <span className="block px-2 py-1.5 text-sm">Version {index + 1}</span>
                   </button>
                 ))}
@@ -1175,6 +1166,25 @@ export function StudioApp({
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+function RenderVariantThumbnail({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <span className="relative block aspect-[4/3] overflow-hidden bg-neutral-700/60">
+      {!loaded ? (
+        <span aria-hidden className="absolute inset-0 animate-pulse bg-gradient-to-r from-neutral-700 via-neutral-600 to-neutral-700" />
+      ) : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`absolute inset-0 size-full object-contain transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
+      />
+    </span>
   )
 }
 

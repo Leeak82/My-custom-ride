@@ -5,11 +5,12 @@ import Link from "next/link"
 
 type User = { email: string; name: string | null }
 
-export function AccountMenu() {
-  const [user, setUser] = useState<User | null | undefined>(undefined)
+export function AccountMenu({ initialUser }: { initialUser?: User | null } = {}) {
+  const [user, setUser] = useState<User | null | undefined>(initialUser)
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
+    if (initialUser !== undefined) return
     let cancel = false
     void fetch("/api/session")
       .then((response) => response.json())
@@ -22,7 +23,7 @@ export function AccountMenu() {
     return () => {
       cancel = true
     }
-  }, [])
+  }, [initialUser])
 
   if (user === undefined) {
     return <span className="inline-flex min-h-11 w-16" aria-hidden />

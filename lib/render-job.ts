@@ -24,7 +24,7 @@ import { prisma } from "@/lib/db"
 import { equalsFold } from "@/lib/database-url"
 import { renderPath, uploadPath } from "@/lib/paths"
 import { hitRateLimit } from "@/lib/rate-limit"
-import { normalizePhoto } from "@/lib/images"
+import { assertRenderOutput, normalizePhoto, RenderOutputError } from "@/lib/images"
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
@@ -151,6 +151,9 @@ export async function createRender(input: RenderInput) {
   } catch (error) {
     await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
     if (error instanceof JobError) throw error
+    if (error instanceof RenderOutputError) {
+      throw new JobError(502, "bad_render_output", error.message)
+    }
     if (error instanceof NoVisibleChangeError) {
       throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
     }
@@ -352,14 +355,18 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
       },
     }))
   } catch (error) {
-    const code = error instanceof RenderQualityError
-      ? "visual_qa"
-      : error instanceof JobError
+    const code = error instanceof RenderOutputError
+      ? "bad_render_output"
+      : error instanceof RenderQualityError
+        ? "visual_qa"
+        : error instanceof JobError
         ? error.code
         : "render_failed"
-    const message = error instanceof RenderQualityError
-      ? "That edit didn't pass a visual check, so it wasn't saved and wasn't charged."
-      : error instanceof NoVisibleChangeError
+    const message = error instanceof RenderOutputError
+      ? error.message
+      : error instanceof RenderQualityError
+        ? "That edit didn't pass a visual check, so it wasn't saved and wasn't charged."
+        : error instanceof NoVisibleChangeError
         ? "That edit did not change the photo, so the render was not charged."
         : error instanceof JobError && error.code === "no_visible_change"
           ? error.message
@@ -598,6 +605,14 @@ async function executePrepared(
   onStage?: (stage: "generating" | "checking" | "applying" | "saving") => void | Promise<void>,
 ) {
   if (prepared.cached) {
+    try {
+      await assertRenderOutput(prepared.cached.bytes, prepared.cached.width, prepared.cached.height)
+    } catch (error) {
+      if (!(error instanceof RenderOutputError)) throw error
+      prepared.cached = null
+    }
+  }
+  if (prepared.cached) {
     const saved = await writeCachedRender(prepared)
     if (prepared.charge.source === "guest" && prepared.input.guestId) {
       await finishGuestRender(prepared.input.guestId, saved.id)
@@ -614,16 +629,29 @@ async function executePrepared(
 
   async function persistOne() {
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
-    const result = await runEditPipeline({
-      image: source,
-      product: part,
-      options,
-      priorLabels: prior,
-      watermark,
-      hd: entitled.hd,
-      logo,
-      onStage,
-    })
+    let result: Awaited<ReturnType<typeof runEditPipeline>>
+    let outputAttempt = 0
+    while (true) {
+      outputAttempt += 1
+      try {
+        result = await runEditPipeline({
+          image: source,
+          product: part,
+          options,
+          priorLabels: prior,
+          watermark,
+          hd: entitled.hd,
+          logo,
+          onStage,
+        })
+        await assertRenderOutput(result.raw, result.width, result.height)
+        await assertRenderOutput(result.clean, result.width, result.height)
+        await assertRenderOutput(result.display, result.width, result.height)
+        break
+      } catch (error) {
+        if (!(error instanceof RenderOutputError) || outputAttempt >= 2) throw error
+      }
+    }
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
     const clean = result.clean
     const display = result.display

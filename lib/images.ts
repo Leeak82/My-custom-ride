@@ -33,6 +33,62 @@ export async function normalizePhoto(bytes: Buffer, maxEdge = 1600) {
   }
 }
 
+export const BAD_RENDER_OUTPUT = "This version didn't come out right, try again."
+
+export class RenderOutputError extends Error {
+  constructor(message = BAD_RENDER_OUTPUT) {
+    super(message)
+    this.name = "RenderOutputError"
+  }
+}
+
+/**
+ * Fully decode a generated image before it can be persisted.
+ * Reject dimension mismatches and the known truncated-response signature:
+ * an almost-uniform black lower quarter.
+ */
+export async function assertRenderOutput(bytes: Buffer, expectedWidth: number, expectedHeight: number) {
+  let decoded: { data: Buffer; info: { width: number; height: number; channels: number } }
+  try {
+    decoded = await sharp(bytes, { failOn: "error" })
+      .toColourspace("srgb")
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true }) as typeof decoded
+  } catch {
+    throw new RenderOutputError()
+  }
+
+  const { width, height, channels } = decoded.info
+  if (width !== expectedWidth || height !== expectedHeight || channels < 3) {
+    throw new RenderOutputError()
+  }
+
+  const startY = Math.floor(height * 0.75)
+  let count = 0
+  let dark = 0
+  let sum = 0
+  let sumSquares = 0
+  for (let y = startY; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * channels
+      const brightness =
+        decoded.data[offset] * 0.2126 +
+        decoded.data[offset + 1] * 0.7152 +
+        decoded.data[offset + 2] * 0.0722
+      count += 1
+      if (brightness < 16) dark += 1
+      sum += brightness
+      sumSquares += brightness * brightness
+    }
+  }
+  const mean = count ? sum / count : 0
+  const variance = count ? Math.max(0, sumSquares / count - mean * mean) : 0
+  if (count && dark / count >= 0.98 && mean < 8 && variance < 16) {
+    throw new RenderOutputError()
+  }
+}
+
 export async function compositeMasked(original: Buffer, edited: Buffer, mask: EditMask) {
   const { width, height } = mask
   const [base, next] = await Promise.all([
