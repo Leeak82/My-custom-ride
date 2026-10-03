@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { appUrl } from "@/lib/config"
 import { getActor } from "@/lib/actor"
+import { demoBillingAllowed } from "@/lib/billing-mode"
 import { getStripe } from "@/lib/stripe"
 import { fail, withDevice } from "@/lib/respond"
 import { JobError } from "@/lib/render-job"
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
     if (!actor.user) throw new JobError(401, "auth_required", "Sign in before checkout.")
     const body = (await request.json()) as { planId?: string; interval?: string; packId?: string }
     const stripe = getStripe()
+    if (!stripe && !demoBillingAllowed()) {
+      throw new JobError(503, "stripe_off", "Payments are temporarily unavailable. Please try again later.")
+    }
     const bucket = Math.floor(Date.now() / (5 * 60 * 1000))
     if (body.packId) {
       if (body.packId !== TOPUP.id) throw new JobError(400, "bad_pack", "That top-up is not sold.")
@@ -138,3 +142,4 @@ export async function POST(request: Request) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }
 }
+
