@@ -126,6 +126,7 @@ describe("body styles and the cabin sample", () => {
     expect(bodyStyleFor({ vehicleType: "mpv", model: "Sienna" })).toBe("van")
     expect(bodyStyleFor({ model: "1500", trim: "Quad Cab", body: bodyFromSpec("QUAD CAB") })).toBe("truck")
     expect(bodyStyleFor({ body: "convertible" })).toBe("convertible")
+    expect(bodyStyleFor({ model: "RAV4" })).toBe("suv")
   })
 
   it("uses a credited Golf GTI interior instead of an exterior stand-in", () => {

@@ -27,7 +27,7 @@ import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { PickRide } from "@/components/studio/pick-ride"
-import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
+import { bodyStyleFor, STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
@@ -519,13 +519,14 @@ export function StudioApp({
     const year = next ? next.year : parseVehicleYear(draft.year)
     const trim = next?.trim || draft.trim.trim()
     const vehicleClass = next?.class || detection?.vehicleClass || vehicle?.class || "car"
+    const body = next?.body || detection?.body || vehicle?.body || bodyStyleFor({ model, trim, body: vehicle?.body })
     setDraft({ year: year ? String(year) : "", make, model, trim })
     setVehicle({
       year,
       make,
       model,
       trim,
-      body: next?.body || detection?.body || vehicle?.body,
+      body: body === "unknown" ? undefined : body,
       class: vehicleClass,
       listed: next ? next.listed : true,
     })
