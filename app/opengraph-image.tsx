@@ -36,9 +36,10 @@ export default function OpenGraphImage() {
         <div style={{ display: "flex", fontSize: 64, lineHeight: 0.95, maxWidth: 980 }}>
           Your car. Your build.
         </div>
-        <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>Five renders after sign-in.</div>
+        <div style={{ display: "flex", fontSize: 28, color: "#C6FF00" }}>One free render, then sign in for three more.</div>
       </div>
     ),
     size,
   )
 }
+

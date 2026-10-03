@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { PLANS, SHOP_PLAN, TOPUP, money, type ConsumerPlanId } from "@/lib/plans"
 
-export function PricingPlans({ stripe, shopCheckout }: { stripe: boolean; shopCheckout: boolean }) {
+export function PricingPlans({ stripe, shopCheckout, demo = false }: { stripe: boolean; shopCheckout: boolean; demo?: boolean }) {
   const [interval, setInterval] = useState<"month" | "year">("month")
   return (
     <div>
@@ -28,7 +28,8 @@ export function PricingPlans({ stripe, shopCheckout }: { stripe: boolean; shopCh
               <p className="mt-3 text-[var(--muted-ink)]">{plan.detail}</p>
               <CheckoutButton
                 stripe={stripe}
-                label={stripe ? "Subscribe in Stripe test mode" : "Start demo plan"}
+                demo={demo}
+                label={stripe ? "Subscribe" : demo ? "Start demo plan" : "Payments unavailable"}
                 body={{ planId: plan.id, interval }}
               />
             </article>
@@ -40,7 +41,7 @@ export function PricingPlans({ stripe, shopCheckout }: { stripe: boolean; shopCh
           <h2 className="text-3xl">{TOPUP.name}</h2>
           <p className="mt-2 text-4xl">{money(TOPUP.amountCents)}</p>
           <p className="mt-3 text-[var(--muted-ink)]">{TOPUP.detail} Features follow the active plan, or Driver if there is no plan.</p>
-          <CheckoutButton stripe={stripe} label={stripe ? "Buy top-up in test mode" : "Add demo top-up"} body={{ packId: TOPUP.id }} />
+          <CheckoutButton stripe={stripe} demo={demo} label={stripe ? "Buy top-up" : demo ? "Add demo top-up" : "Payments unavailable"} body={{ packId: TOPUP.id }} />
         </article>
         <article className="rounded-3xl border border-[var(--line)] bg-card p-6">
           <h2 className="text-3xl">{SHOP_PLAN.name}</h2>
@@ -57,10 +58,12 @@ export function PricingPlans({ stripe, shopCheckout }: { stripe: boolean; shopCh
 
 function CheckoutButton({
   stripe,
+  demo = false,
   label,
   body,
 }: {
   stripe: boolean
+  demo?: boolean
   label: string
   body: { planId?: string; interval?: string; packId?: string }
 }) {
@@ -106,11 +109,12 @@ function CheckoutButton({
 
   return (
     <div className="mt-6">
-      <button type="button" onClick={() => void buy()} className="min-h-11 rounded-full bg-primary px-5 text-primary-foreground">
+      <button type="button" disabled={!stripe && !demo} onClick={() => void buy()} className="min-h-11 rounded-full bg-primary px-5 text-primary-foreground">
         {label}
       </button>
-      {!stripe && body.planId !== "shop" ? <p className="mt-2 text-xs text-[var(--muted-ink)]">Labeled demo. Nothing is charged.</p> : null}
+      {demo && !stripe && body.planId !== "shop" ? <p className="mt-2 text-xs text-[var(--muted-ink)]">Labeled demo. Nothing is charged.</p> : null}
       {message ? <p className="mt-3 text-sm" role="status">{message}</p> : null}
     </div>
   )
 }
+

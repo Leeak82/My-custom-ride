@@ -468,7 +468,7 @@ describe("credits ledger", () => {
     expect(storedVariants.find((row) => row.id === result.variants[1].id)?.variantOfId).toBe(result.variants[0].id)
     expect(fs.existsSync(result.render.imageUrl)).toBe(false)
     const credits = await creditSnapshot(deviceId, user.id)
-    expect(credits.introRemaining).toBe(4)
+    expect(credits.introRemaining).toBe(3)
     const lead = validateLead({
       name: "North",
       phone: "512-555-0199",
