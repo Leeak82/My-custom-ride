@@ -34,7 +34,7 @@ export function cgroupMemoryLimit() {
   if (reported > 0) return reported
   for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
     try {
-      const raw = fs.readFileSync(file, "utf8").trim()
+      const raw = fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8").trim()
       if (!raw || raw === "max") continue
       const value = Number(raw)
       if (Number.isFinite(value) && value > 0 && value < 1e15) return value
