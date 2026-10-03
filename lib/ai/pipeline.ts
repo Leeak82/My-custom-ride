@@ -138,7 +138,12 @@ export async function runEditPipeline(input: {
     noteMemory("checking")
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
     let qa = acceptEditQa(lastDrift, input.product.category)
-    if (!qa.ok && (input.product.category === "tint" || input.product.category === "wrap") && qa.reason === "too_little_change") {
+    const needsVisible =
+      input.product.category === "tint" ||
+      input.product.category === "wrap" ||
+      input.product.category === "interior" ||
+      input.product.category === "upholstery"
+    if (!qa.ok && needsVisible && qa.reason === "too_little_change") {
       const moved = await changedFraction(normalized.jpeg, edited.image)
       qa = acceptEditQa(lastDrift, input.product.category, moved)
     }
@@ -156,13 +161,14 @@ export async function runEditPipeline(input: {
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
   const glassOrPaint = input.product.category === "tint" || input.product.category === "wrap"
+  const cabin = input.product.category === "interior" || input.product.category === "upholstery"
   let clean = changedMode
     ? (await compositeChanged(normalized.jpeg, lastImage, {
         ...(gate.limit ? { limit: gate.limit } : {}),
         ...(input.product.category === "tint" ? { threshold: 8 } : {}),
       })).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
-  if (glassOrPaint && changedMode && (await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
+  if ((glassOrPaint || cabin) && changedMode && (await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
     const open = await compositeChanged(normalized.jpeg, lastImage, input.product.category === "tint" ? { threshold: 8 } : {})
     if (open.changedFraction >= VISIBLE_CHANGE_MIN) clean = open.image
   }
@@ -195,9 +201,10 @@ export async function runEditPipeline(input: {
   }
 }
 
-/** Interior edits are small. A second attempt doubles the cost when the cabin barely moves. */
+/** Audio stays one attempt. Seats, wheels, dash, and trim get a second pass when the first is too faint. */
 export function pipelineAttemptLimit(category: string) {
-  if (category === "interior" || category === "upholstery" || category === "audio") return 1
+  if (category === "audio") return 1
+  if (category === "interior" || category === "upholstery") return 2
   return Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
 }
 
@@ -208,7 +215,11 @@ export function pipelineAttemptLimit(category: string) {
 export function acceptEditQa(drift: Drift, category: string, visibleFraction?: number) {
   const qa = assessQa(drift)
   if (qa.ok) return qa
-  if ((category === "interior" || category === "upholstery" || category === "audio") && qa.reason === "too_little_change") {
+  if (category === "audio" && qa.reason === "too_little_change") {
+    return { ok: true as const, reason: null }
+  }
+  // A cabin edit has to move the photo. A mask that barely overlaps still counts when the image changed.
+  if ((category === "interior" || category === "upholstery") && qa.reason === "too_little_change" && (visibleFraction ?? 0) >= 0.012) {
     return { ok: true as const, reason: null }
   }
   // A tint or wrap mask can miss an SUV's glass or panels. Keep the edit when the photo itself changed.

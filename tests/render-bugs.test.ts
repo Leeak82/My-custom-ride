@@ -7,6 +7,9 @@ import { getProduct, normalizeOptions } from "@/lib/catalog"
 import { normalizePhoto } from "@/lib/images"
 import { productPhotoUrl } from "@/lib/catalog-photo"
 import { facebookSharer, RATE_MY_RIDE_CAPTION, renderRateCard } from "@/lib/rate-my-ride"
+import { selectionBlock } from "@/lib/fitment/selection"
+import { detectEditMask, coverage } from "@/lib/segment"
+import { buildEditPrompt } from "@/lib/prompt"
 
 function assertFrame(size: string, sourceRatio?: number) {
   const [width, height] = size.split("x").map(Number)
@@ -92,5 +95,63 @@ describe("rate my ride card", () => {
     expect(share.searchParams.get("u")).toBe("https://example.com/r/token")
     expect(share.searchParams.get("quote")).toBe(RATE_MY_RIDE_CAPTION)
     expect(fs.existsSync(`public${productPhotoUrl("custom-wheels")}`)).toBe(true)
+  })
+})
+
+describe("parts that do not fit the confirmed vehicle", () => {
+  const rav4 = { year: 2024, make: "Toyota", model: "RAV4", body: "suv", class: "car" as const, listed: true }
+
+  it("blocks a sedan spring and a Civic sill, and keeps a truck lift", () => {
+    expect(selectionBlock(getProduct("eibach-pro-kit")!, rav4, null)).toBe("Won't fit your Toyota RAV4")
+    expect(selectionBlock(getProduct("seibon-civic-sills")!, rav4, null)).toBe("Won't fit your Toyota RAV4")
+    expect(selectionBlock(getProduct("fox-2-lift")!, rav4, null)).toBeNull()
+    expect(selectionBlock(getProduct("seibon-civic-sills")!, { year: 2018, make: "Honda", model: "Civic", body: "sedan", listed: true }, null)).toBeNull()
+  })
+})
+
+describe("interior edits", () => {
+  it("asks for an obvious wheel, seat, dash, and trim change", () => {
+    expect(buildEditPrompt({ product: getProduct("momo-prototipo")!, options: {} })).toContain("steering wheel itself")
+    expect(buildEditPrompt({ product: getProduct("coverking-black")!, options: {} })).toContain("obvious on both front seats")
+    expect(buildEditPrompt({ product: getProduct("uph-dash-2080-m12")!, options: {} })).toContain("obvious across the dashboard top")
+    expect(buildEditPrompt({ product: getProduct("seibon-civic-sills")!, options: {} })).toContain("door-sill trim")
+  })
+
+  it("masks the steering wheel instead of the windshield", async () => {
+    const width = 320
+    const height = 240
+    const raw = Buffer.alloc(width * height * 3, 40)
+    for (let y = 0; y < 70; y++) {
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 3
+        raw[offset] = 180
+        raw[offset + 1] = 200
+        raw[offset + 2] = 220
+      }
+    }
+    const cx = 120
+    const cy = 140
+    const radius = 36
+    for (let y = cy - radius - 8; y <= cy + radius + 8; y++) {
+      for (let x = cx - radius - 8; x <= cx + radius + 8; x++) {
+        const dx = x - cx
+        const dy = y - cy
+        const dist = Math.hypot(dx, dy)
+        if (dist > radius + 6) continue
+        const offset = (y * width + x) * 3
+        const rim = dist > radius - 8
+        raw[offset] = rim ? 12 : 210
+        raw[offset + 1] = rim ? 12 : 210
+        raw[offset + 2] = rim ? 12 : 210
+      }
+    }
+    const jpeg = await sharp(raw, { raw: { width, height, channels: 3 } }).jpeg().toBuffer()
+    const mask = await detectEditMask(jpeg, width, height, "steering")
+    expect(coverage(mask.edit)).toBeGreaterThan(0.01)
+    expect(coverage(mask.edit)).toBeLessThan(0.35)
+    let top = 0
+    const topCount = width * 40
+    for (let i = 0; i < topCount; i++) if (mask.edit[i] >= 128) top += 1
+    expect(top / topCount).toBeLessThan(0.05)
   })
 })

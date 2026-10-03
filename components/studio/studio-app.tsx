@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -34,7 +34,9 @@ import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
-import { fitmentBadge, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { preferredFitSize } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
+import { hidePhotoGuide, PhotoGuide, photoGuideHidden } from "@/components/studio/photo-guide"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroupDescription, modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -120,6 +122,10 @@ export function StudioApp({
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
   const [failedMods, setFailedMods] = useState<{ id: string; label: string; message: string }[]>([])
   const [posting, setPosting] = useState(false)
+  const [rateNote, setRateNote] = useState("")
+  const [rateSharer, setRateSharer] = useState("")
+  const [guideClosed, setGuideClosed] = useState(false)
+  const guideStored = useSyncExternalStore(emptySubscribe, photoGuideHidden, () => true)
   const [photoNote, setPhotoNote] = useState("")
   const [rideWait, setRideWait] = useState("")
   const resumeOnce = useRef(false)
@@ -432,7 +438,7 @@ export function StudioApp({
       })
       setCarLabel([body.vehicle.color, nextYear, body.vehicle.make, body.vehicle.model, trim].filter(Boolean).join(" "))
       setVehicleConfirmed(true)
-      setStep(3)
+      setStep(2)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not get that ride.")
     } finally {
@@ -527,7 +533,6 @@ export function StudioApp({
     setVehicleConfirmed(true)
     setChangeOpen(false)
     setLockNote("")
-    setStep(3)
   }
 
   function removeMod(productId: string) {
@@ -541,14 +546,12 @@ export function StudioApp({
       removeMod(item.id)
       return
     }
-    if (item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && item.sizes?.length) {
-      const offered = offeredWheelSizes(item.id, item.sizes, spec)
-      if (!offered.length) {
-        toast.error(wontFitYour(vehicle?.make, vehicle?.model), { position: "bottom-center", duration: 2800 })
-        return
-      }
-    }
     const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec) : undefined
+    const block = selectionBlock(item, vehicle, spec, fitted)
+    if (block) {
+      toast.error(block, { position: "bottom-center", duration: 2800 })
+      return
+    }
     const nextOptions = fitted ? { ...normalizeOptions(item), size: fitted } : normalizeOptions(item)
     setBuild((current) => [...current, { product: item, options: nextOptions }])
     setEditing(item)
@@ -651,9 +654,9 @@ export function StudioApp({
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
     }
-    const blocked = preview.find((mod) => mod.product.category === "wheels" && fitmentBadge({ productId: mod.product.id, size: mod.options.size, spec })?.status === "wont")
-    if (blocked && vehicle?.listed !== false && vehicle?.class !== "motorcycle") {
-      setError(`${wontFitYour(vehicle?.make, vehicle?.model)}. Pick a wheel and size this vehicle can use.`)
+    const blocked = preview.find((mod) => selectionBlock(mod.product, vehicle, spec, mod.options.size))
+    if (blocked) {
+      setError(`${selectionBlock(blocked.product, vehicle, spec, blocked.options.size)}. Pick a part this vehicle can use.`)
       return
     }
     setBusy("render")
@@ -699,7 +702,15 @@ export function StudioApp({
             stack: Boolean(parent),
             carLabel,
             vehicle: vehicle
-              ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
+              ? {
+                  year: vehicle.year,
+                  make: vehicle.make,
+                  model: vehicle.model,
+                  trim: vehicle.trim || null,
+                  body: vehicle.body || null,
+                  class: vehicle.class || null,
+                  listed: vehicle.listed !== false,
+                }
               : undefined,
             shopSlug: shop?.slug,
             photoKind: kindOf(mod.product.category),
@@ -775,11 +786,12 @@ export function StudioApp({
     try {
       const response = await fetch(`/api/renders/${active.id}/rate`, { method: "POST" })
       const body = await response.json().catch(() => null)
-      if (!response.ok || !body?.sharer) {
-        setError(body?.error?.message || "Could not open Rate My Ride")
+      if (!response.ok || !body?.url) {
+        setError(body?.error?.message || "Could not submit this build")
         return
       }
-      window.open(body.sharer, "_blank", "noopener,noreferrer")
+      setRateNote("Sent! We'll post the best builds on our Facebook page.")
+      setRateSharer(typeof body.sharer === "string" ? body.sharer : "")
     } finally {
       setPosting(false)
     }
@@ -917,7 +929,7 @@ export function StudioApp({
             ) : null}
             {STUDIO_SAMPLES.filter((sample) => sample.src.includes("interior")).map((sample) => (
               <div key={sample.src}>
-                <h2 className="text-sm font-medium">Or start from a cabin</h2>
+                <h2 className="text-sm font-medium">Start with the interior</h2>
                 <div className="mt-2 max-w-[11rem]">
                   <SampleButton label={sample.label} credit={sample.credit} src={sample.src} onClick={() => void applySample(sample.src)} />
                 </div>
@@ -953,10 +965,15 @@ export function StudioApp({
                 <Field label="Trim" value={draft.trim} onChange={(trim) => { setDraft((current) => ({ ...current, trim })); setVehicleConfirmed(false) }} />
               </div>
               <div className="mt-4 flex gap-2">
-                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm & choose mods</Button>
+                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm vehicle</Button>
                 <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setChangeOpen(true)}>Change</Button>
               </div>
-              {vehicleConfirmed ? <p className="mt-3 text-sm" role="status">Vehicle confirmed. Continue to mods.</p> : null}
+              {vehicleConfirmed ? (
+                <div className="mt-3 grid gap-2">
+                  <p className="text-sm" role="status">Vehicle confirmed.</p>
+                  <Button type="button" className="h-12 w-full" onClick={() => goTo(3)}>Next</Button>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -1061,9 +1078,15 @@ export function StudioApp({
               </ul>
             ) : null}
             {active ? (
-              <Button type="button" variant="outline" className="h-11" disabled={posting} onClick={() => void postRateMyRide()}>
-                {posting ? "Opening Facebook…" : "Post to Rate My Ride"}
-              </Button>
+              <div className="grid gap-2">
+                <Button type="button" variant="outline" className="h-11" disabled={posting} onClick={() => void postRateMyRide()}>
+                  {posting ? "Sending…" : "Submit build to Rate My Ride"}
+                </Button>
+                {rateNote ? <p className="text-sm" role="status">{rateNote}</p> : null}
+                {rateSharer ? (
+                  <a className="text-sm text-muted-foreground underline" href={rateSharer} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
+                ) : null}
+              </div>
             ) : null}
             {variants.length > 1 ? (
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
@@ -1119,8 +1142,12 @@ export function StudioApp({
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
               {active ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" disabled={posting} onClick={() => void postRateMyRide()}>
-                  {posting ? "Opening Facebook…" : "Post to Rate My Ride"}
+                  {posting ? "Sending…" : "Submit build to Rate My Ride"}
                 </Button>
+              ) : null}
+              {rateNote ? <p className="w-full text-sm" role="status">{rateNote}</p> : null}
+              {rateSharer ? (
+                <a className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline" href={rateSharer} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
               ) : null}
               {active && !signedIn ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
@@ -1214,6 +1241,15 @@ export function StudioApp({
         </SheetContent>
       </Sheet>
 
+      {step === 1 && !guideStored && !guideClosed ? (
+        <PhotoGuide
+          onSkip={() => setGuideClosed(true)}
+          onDontShow={() => {
+            hidePhotoGuide()
+            setGuideClosed(true)
+          }}
+        />
+      ) : null}
       <RenderSignIn
         open={paywall === "auth" || paywall === "save"}
         purpose={paywall === "save" ? "save" : "start"}
@@ -1287,6 +1323,10 @@ function SampleButton({ label, credit, src, onClick }: { label: string; credit: 
       <span className="block px-1.5 pb-1.5 text-[10px] leading-tight text-muted-foreground">{credit}</span>
     </button>
   )
+}
+
+function emptySubscribe() {
+  return () => {}
 }
 
 function stopsTheBuild(code?: string) {

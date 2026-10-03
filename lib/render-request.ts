@@ -12,6 +12,9 @@ export const renderRequestSchema = z.object({
       make: z.string().trim().max(80).nullable().optional(),
       model: z.string().trim().max(80).nullable().optional(),
       trim: z.string().trim().max(120).nullable().optional(),
+      body: z.string().trim().max(40).nullable().optional(),
+      class: z.enum(["car", "motorcycle"]).nullable().optional(),
+      listed: z.boolean().nullable().optional(),
     })
     .optional(),
   shopSlug: z.string().trim().max(80).nullable().optional(),

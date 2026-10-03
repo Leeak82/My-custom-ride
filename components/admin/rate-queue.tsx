@@ -65,6 +65,7 @@ export function RateQueue({ rows }: { rows: RateQueueRow[] }) {
           <img src={`/api/share/${row.shareToken}/og`} alt="" className="aspect-[1200/630] w-full rounded-xl bg-black object-cover" />
           <div className="grid content-start gap-2">
             <p className="text-sm text-[var(--muted-ink)]">{row.createdAt} · {row.status}</p>
+            <p className="text-xs tracking-wide text-[var(--muted-ink)] uppercase">Vehicle</p>
             <p className="font-heading text-2xl">{row.car || row.label}</p>
             <p>{row.caption}</p>
             <div className="flex flex-wrap gap-2">

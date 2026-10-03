@@ -86,7 +86,7 @@ export const STUDIO_SAMPLES: StudioSample[] = [
   },
   {
     src: "/samples/golf-gti-interior.jpg",
-    label: "Golf GTI cabin",
+    label: "Golf GTI interior",
     credit: "Berlin tommy, CC BY-SA 4.0",
   },
 ]

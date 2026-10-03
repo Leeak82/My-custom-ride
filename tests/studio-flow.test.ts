@@ -28,7 +28,7 @@ describe("guided studio", () => {
     const photo = { ...empty, hasPhoto: true, detecting: true }
     expect(primaryAction(2, photo).reason).toMatch(/checking/i)
     const confirmed = { ...photo, detecting: false, vehicleConfirmed: true }
-    expect(primaryAction(2, confirmed)).toMatchObject({ label: "Next: pick mods", disabled: false })
+    expect(primaryAction(2, confirmed)).toMatchObject({ label: "Next", disabled: false })
     expect(primaryAction(3, confirmed)).toMatchObject({ label: "Next: render & compare", disabled: true })
     const mods = { ...confirmed, modCount: 2 }
     expect(primaryAction(3, mods)).toMatchObject({ label: "Next: render 2 mods", disabled: false })

@@ -7,6 +7,7 @@ import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalize
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
@@ -227,7 +228,8 @@ export function ProductBrowser({
         {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
-          const blocked = item.category === "wheels" && !unlisted && audience === "car" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
+          const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
+          const blocked = Boolean(block)
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -237,7 +239,7 @@ export function ProductBrowser({
             item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
             item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
             shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
-            badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge),
+            block || (badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge)),
           ].filter(Boolean)
           const infoExtra = [
             flag,
@@ -253,6 +255,7 @@ export function ProductBrowser({
                 selected={selected}
                 extras={extras}
                 infoExtra={infoExtra}
+                disabled={blocked}
                 onSelect={() => {
                   if (blocked) return
                   const next = normalizeOptions(item)
@@ -564,8 +567,7 @@ export function PresetStrip({
           selected={product?.id === item.id}
           badge={fitChip(item, probeSize(item, spec), spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car", vehicle)}
           onSelect={() => {
-            const blocked = item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
-            if (blocked) return
+            if (selectionBlock(item, vehicle, spec ?? null, probeSize(item, spec))) return
             const next = normalizeOptions(item)
             const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
             onProduct(item)

@@ -47,23 +47,25 @@ const PART_HINT: Record<string, string> = {
   underglow: "the pavement under the car only. Exclude the body, wheels, and the sky.",
 }
 
-const GEOMETRIC_REGIONS = new Set([
-  "stripes",
-  "hood",
-  "doors",
-  "quarter",
-  "rear",
-  "stitch",
-  "diamond",
-  "inserts",
+const INTERIOR_REGIONS = new Set([
+  "seats",
+  "steering",
+  "ambient",
+  "shifter",
+  "trim",
+  "dash",
   "headliner",
   "floor",
   "carpet",
+  "doorcards",
+  "stitch",
+  "diamond",
+  "inserts",
   "cargo",
   "trunk",
-  "doorcards",
-  "dash",
 ])
+
+const GEOMETRIC_REGIONS = new Set(["stripes", "hood", "doors", "quarter", "rear"])
 
 const BIKE_REGIONS = new Set([
   "exhaust",
@@ -223,15 +225,16 @@ function visionEnabled() {
 
 async function localMask(image: Buffer, width: number, height: number, regionKey: string): Promise<EditMask | null> {
   if (regionKey === "mwheels" || regionKey === "wheels") return wheelMask(image, width, height)
-  if (BIKE_REGIONS.has(regionKey) || GEOMETRIC_REGIONS.has(regionKey)) return null
+  if (BIKE_REGIONS.has(regionKey)) return null
+  if (INTERIOR_REGIONS.has(regionKey)) {
+    return interiorMask(await readSample(image), width, height, regionKey)
+  }
+  if (GEOMETRIC_REGIONS.has(regionKey)) return null
   const sample = await readSample(image)
   const labels = labelSample(sample)
   if (!labels) return null
   if (regionKey === "glass") return upsample(labels.glass, sample.gw, sample.gh, width, height)
   if (regionKey === "stance") return upsample(labels.vehicle, sample.gw, sample.gh, width, height)
-  if (regionKey === "seats" || regionKey === "ambient" || regionKey === "steering") {
-    return interiorMask(labels, sample, width, height, regionKey)
-  }
   const body = await upsample(labels.body, sample.gw, sample.gh, width, height)
   return refineBody(body, image, width, height)
 }
@@ -604,35 +607,106 @@ function keepLarge(mask: Uint8Array, gw: number, gh: number) {
   return kept
 }
 
-async function interiorMask(
-  labels: NonNullable<ReturnType<typeof labelSample>>,
-  sample: Sample,
-  width: number,
-  height: number,
-  regionKey: string,
-) {
-  const { gw, gh } = sample
-  const seats = new Uint8Array(gw * gh)
+async function interiorMask(sample: Sample, width: number, height: number, regionKey: string) {
+  if (regionKey === "steering") {
+    const ellipse = steeringEllipse(sample) ?? { type: "ellipse" as const, cx: 0.4, cy: 0.58, rx: 0.2, ry: 0.28 }
+    return rasterRegions(width, height, [ellipse])
+  }
+  const { gw, gh, data } = sample
+  const paint = new Uint8Array(gw * gh)
   for (let y = 0; y < gh; y++) {
     for (let x = 0; x < gw; x++) {
-      const index = y * gw + x
+      const nx = (x + 0.5) / gw
       const ny = (y + 0.5) / gh
-      if (labels.glass[index]) continue
-      if (regionKey === "ambient") {
-        const edge = ny > 0.28 && (ny < 0.42 || ny > 0.78 || x < gw * 0.12 || x > gw * 0.88)
-        if (edge) seats[index] = 255
-      } else if (regionKey === "seats") {
-        const side = x < gw * 0.46 || x > gw * 0.54
-        if (side && ny > 0.18 && ny < 0.94) seats[index] = 255
-      } else if (ny > 0.38) {
-        seats[index] = 255
+      const offset = (y * gw + x) * 3
+      const tone = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2]
+      if (tone > 200 && ny < 0.42) continue
+      const consoleCol = nx > 0.44 && nx < 0.56 && ny > 0.62
+      let on = false
+      if (regionKey === "seats") on = ny > 0.34 && ny < 0.96 && !consoleCol
+      else if (regionKey === "stitch" || regionKey === "diamond" || regionKey === "inserts") {
+        on = ny > 0.4 && ny < 0.88 && nx > 0.18 && nx < 0.82 && !consoleCol
+      } else if (regionKey === "dash") on = ny > 0.16 && ny < 0.46 && nx > 0.12 && nx < 0.9 && tone < 190
+      else if (regionKey === "trim") {
+        const sill = ny > 0.72 && ny < 0.9 && (nx < 0.3 || nx > 0.7)
+        const dashTrim = ny > 0.34 && ny < 0.52 && nx > 0.12 && nx < 0.88
+        on = sill || dashTrim
+      } else if (regionKey === "shifter") {
+        const dx = (nx - 0.58) / 0.09
+        const dy = (ny - 0.7) / 0.11
+        on = dx * dx + dy * dy < 1
+      } else if (regionKey === "ambient") {
+        on = (ny > 0.32 && ny < 0.5) || (ny > 0.72 && (nx < 0.22 || nx > 0.78 || ny > 0.82))
+      } else if (regionKey === "headliner") on = ny < 0.22 && tone < 185
+      else if (regionKey === "floor" || regionKey === "carpet") on = ny > 0.78
+      else if (regionKey === "doorcards") on = (nx < 0.24 || nx > 0.76) && ny > 0.2 && ny < 0.86
+      else if (regionKey === "cargo" || regionKey === "trunk") on = ny > 0.55 && nx > 0.12 && nx < 0.88
+      if (on) paint[y * gw + x] = 255
+    }
+  }
+  const mask = await upsample(paint, gw, gh, width, height)
+  if (coverage(mask.edit) < 0.012) return null
+  return mask
+}
+
+/** A dark rim with a lighter center is a steering wheel. Otherwise the caller uses a cabin ellipse. */
+function steeringEllipse(sample: Sample): Region | null {
+  const { data, gw, gh } = sample
+  const toneAt = (x: number, y: number) => {
+    const offset = (y * gw + x) * 3
+    return 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2]
+  }
+  let best = 0
+  let bx = 0
+  let by = 0
+  let br = 0
+  const y0 = Math.round(gh * 0.28)
+  const y1 = Math.round(gh * 0.78)
+  const x0 = Math.round(gw * 0.16)
+  const x1 = Math.round(gw * 0.74)
+  const radii = [0.07, 0.1, 0.13].map((scale) => Math.max(6, Math.round(gw * scale)))
+  for (let y = y0; y < y1; y += 3) {
+    for (let x = x0; x < x1; x += 3) {
+      for (const radius of radii) {
+        if (x - radius < 1 || y - radius < 1 || x + radius >= gw - 1 || y + radius >= gh - 1) continue
+        let ring = 0
+        let hole = 0
+        let outside = 0
+        let outsideN = 0
+        for (let step = 0; step < 12; step++) {
+          const angle = (step / 12) * Math.PI * 2
+          const rimX = Math.round(x + Math.cos(angle) * radius)
+          const rimY = Math.round(y + Math.sin(angle) * radius)
+          ring += toneAt(rimX, rimY)
+          hole += toneAt(Math.round(x + Math.cos(angle) * radius * 0.35), Math.round(y + Math.sin(angle) * radius * 0.35))
+          const outX = Math.round(x + Math.cos(angle) * radius * 1.6)
+          const outY = Math.round(y + Math.sin(angle) * radius * 1.6)
+          if (outX > 0 && outY > 0 && outX < gw && outY < gh) {
+            outside += toneAt(outX, outY)
+            outsideN += 1
+          }
+        }
+        const ringMean = ring / 12
+        const holeMean = hole / 12
+        const outMean = outsideN ? outside / outsideN : ringMean
+        const score = holeMean - ringMean + (outMean - ringMean) * 0.65
+        if (score > best) {
+          best = score
+          bx = x
+          by = y
+          br = radius
+        }
       }
     }
   }
-  if (regionKey === "steering") return buildEditMask(width, height, "steering")
-  const mask = await upsample(seats, gw, gh, width, height)
-  if (coverage(mask.edit) < 0.04) return null
-  return mask
+  if (best < 14 || !br) return null
+  return {
+    type: "ellipse",
+    cx: bx / gw,
+    cy: by / gh,
+    rx: Math.min(0.3, (br * 1.4) / gw),
+    ry: Math.min(0.38, (br * 1.55) / gh),
+  }
 }
 
 function cornerColor(pix: (index: number) => Pix, gw: number, gh: number): Pix {

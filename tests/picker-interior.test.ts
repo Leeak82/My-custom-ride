@@ -158,16 +158,18 @@ describe("interior studio behavior", () => {
     expect(showWheelFitCopy("interior")).toBe(false)
   })
 
-  it("gives interior edits one attempt and accepts a small cabin change", () => {
+  it("retries a faint interior edit and keeps a visible cabin change", () => {
     const previous = process.env.PIPELINE_MAX_ATTEMPTS
     process.env.PIPELINE_MAX_ATTEMPTS = "2"
-    expect(pipelineAttemptLimit("interior")).toBe(1)
-    expect(pipelineAttemptLimit("upholstery")).toBe(1)
+    expect(pipelineAttemptLimit("interior")).toBe(2)
+    expect(pipelineAttemptLimit("upholstery")).toBe(2)
     expect(pipelineAttemptLimit("wheels")).toBe(2)
     expect(pipelineAttemptLimit("steering")).toBe(2)
     if (previous == null) delete process.env.PIPELINE_MAX_ATTEMPTS
     else process.env.PIPELINE_MAX_ATTEMPTS = previous
-    expect(acceptEditQa({ inside: 1, outside: 0 }, "interior").ok).toBe(true)
+    expect(acceptEditQa({ inside: 1, outside: 0 }, "interior").ok).toBe(false)
+    expect(acceptEditQa({ inside: 1, outside: 0 }, "interior", 0.02).ok).toBe(true)
+    expect(acceptEditQa({ inside: 1, outside: 0 }, "audio").ok).toBe(true)
     expect(acceptEditQa({ inside: 1, outside: 0 }, "wheels").ok).toBe(false)
     expect(acceptEditQa({ inside: 12, outside: 40 }, "interior").ok).toBe(false)
   })
