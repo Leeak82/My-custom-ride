@@ -29,7 +29,7 @@ import { PickRide } from "@/components/studio/pick-ride"
 import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
-import { GUEST_OFFER } from "@/lib/guest-copy"
+import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
@@ -826,7 +826,7 @@ export function StudioApp({
 
         {step === 1 ? (
           <div className="mt-3 grid gap-3">
-            {signedIn ? null : <p className="text-sm">{GUEST_OFFER}</p>}
+            {signedIn ? null : <p className="text-sm">{FREE_THEN_SIGN_IN}</p>}
             <p className="text-sm text-muted-foreground">A photo of your own vehicle gives the most realistic result.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid h-12 cursor-pointer place-items-center rounded-xl border border-dashed border-[#22E6FF]/40 px-2 text-center">

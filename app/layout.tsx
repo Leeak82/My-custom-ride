@@ -4,6 +4,7 @@ import Script from "next/script"
 import { ConsentNotice } from "@/components/consent-notice"
 import { Providers } from "@/components/providers"
 import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand"
+import { FREE_THEN_SIGN_IN } from "@/lib/guest-copy"
 import { appUrl } from "@/lib/config"
 import "./globals.css"
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
     template: `%s · ${BRAND_NAME}`,
   },
   description:
-    `${BRAND_TAGLINE} Add a photo, confirm the vehicle, and preview the mods you pick. One free render, then sign in for three more.`,
+    `${BRAND_TAGLINE} Add a photo, confirm the vehicle, and preview the mods you pick. ${FREE_THEN_SIGN_IN}.`,
   applicationName: BRAND_NAME,
   openGraph: {
     title: `${BRAND_NAME} — real parts on your car`,

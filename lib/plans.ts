@@ -2,6 +2,7 @@
  * Consumer prices and allowances live here. Annual is 10× monthly (2 months free).
  * Shop mode is a separate B2B plan and has no price in this file.
  */
+/** Intro renders after sign-in. The one guest render is separate, so a new account gets four more. */
 export const INTRO_RENDERS = 4
 
 export const FINISHES = ["gloss", "metallic", "pearl", "matte", "chameleon", "candy"] as const

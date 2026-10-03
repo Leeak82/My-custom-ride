@@ -2,7 +2,7 @@
 
 Your car. Your build. Upload a photo, confirm the vehicle, and preview wheels, tires, paint, wrap, tint, stance, body kits, lights, calipers, underglow, decals, a fleet logo, seats, upholstery, a steering wheel, headliner, carpet, and audio.
 
-Try one free guest render, then sign in for three more free renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
+Try one free guest render, then sign in for four more free renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
 Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. Shops do not earn renders, months, or other perks from referrals. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
 
