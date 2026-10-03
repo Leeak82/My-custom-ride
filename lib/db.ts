@@ -1,5 +1,8 @@
 import { PrismaClient } from "@prisma/client"
 import { withConnectionLimit } from "@/lib/database-url"
+import { applyPreviewDatabaseEnv } from "@/lib/preview-database.mjs"
+
+applyPreviewDatabaseEnv()
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 const databaseUrl = withConnectionLimit(process.env.DATABASE_URL || "")
