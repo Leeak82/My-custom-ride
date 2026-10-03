@@ -11,7 +11,7 @@ export default async function StudioPage({
 }) {
   const { category, remix } = await searchParams
   return (
-    <main id="content">
+    <main id="content" className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <StudioApp initialCategory={category as CategoryId | undefined} remixId={remix} />
     </main>
   )

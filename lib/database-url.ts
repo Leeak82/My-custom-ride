@@ -21,6 +21,7 @@ export function withConnectionLimit(url: string, limit = 5) {
   try {
     const parsed = new URL(url)
     if (!parsed.searchParams.has("connection_limit")) parsed.searchParams.set("connection_limit", String(limit))
+    if (!parsed.searchParams.has("pool_timeout")) parsed.searchParams.set("pool_timeout", "20")
     return parsed.toString()
   } catch {
     return url

@@ -1,6 +1,9 @@
 import sharp, { type OverlayOptions } from "sharp"
 import type { EditMask } from "@/lib/mask"
 
+sharp.concurrency(1)
+sharp.cache(false)
+
 export async function normalizePhoto(bytes: Buffer, maxEdge = 1600) {
   const pipeline = sharp(bytes, { failOn: "none" }).rotate()
   const meta = await pipeline.metadata()

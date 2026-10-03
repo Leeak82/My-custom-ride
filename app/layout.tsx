@@ -44,7 +44,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
-      <body className="min-h-full flex flex-col bg-[var(--paper)] text-[var(--ink)]">
+      <body className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)]">
         <link rel="preload" href="/fonts/anton-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <Script id="consent-flag" strategy="beforeInteractive">
           {`try{if(/(?:^|; )sf_analytics=(granted|denied)/.test(document.cookie))document.documentElement.dataset.consent="set"}catch(e){}`}
@@ -56,7 +56,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
-        <Providers>{children}</Providers>
+        <Providers>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+        </Providers>
       </body>
     </html>
   )

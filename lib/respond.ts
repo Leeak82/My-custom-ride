@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { cookieBase } from "@/lib/config"
 import { creditSnapshot } from "@/lib/billing"
+import { isDatabaseConnectionError } from "@/lib/db-retry"
 import { JobError } from "@/lib/render-job"
 
 export function withDevice(response: NextResponse, deviceId: string, needed: boolean) {
@@ -22,6 +23,12 @@ export async function fail(error: unknown, deviceId?: string, userId?: string | 
       payload.credits = await creditSnapshot(deviceId, userId ?? null)
     }
     return NextResponse.json(payload, { status: error.status })
+  }
+  if (isDatabaseConnectionError(error)) {
+    return NextResponse.json(
+      { error: { code: "db_retry", message: "The connection dropped. Retrying." } },
+      { status: 503 },
+    )
   }
   console.error(error)
   return NextResponse.json(

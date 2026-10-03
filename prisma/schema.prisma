@@ -208,6 +208,8 @@ model LogoAsset {
   userId    String?
   user      User?    @relation(fields: [userId], references: [id])
   path      String
+  /// Durable logo bytes. The local path is only a cache.
+  bytes     Bytes?
   mime      String
   width     Int
   height    Int
@@ -258,9 +260,11 @@ model Vehicle {
   make      String
   model     String
   trim      String   @default("")
-  photoPath String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  photoPath  String?
+  /// Durable vehicle photo. The local path is only a cache.
+  photoBytes Bytes?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([userId, createdAt])
 }
@@ -302,6 +306,8 @@ model ShopInventoryItem {
   installCents  Int?
   inStock       Boolean  @default(true)
   photoPath     String?
+  /// Durable shop photo. The local path is only a cache.
+  photoBytes    Bytes?
   attestedAt    DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -371,6 +377,14 @@ model RateBucket {
   key         String @id
   windowStart Int
   count       Int
+}
+
+/// One photoreal catalog reference, generated or licensed once. Served from the disk cache.
+model CatalogPhoto {
+  id     String @id
+  bytes  Bytes
+  credit String @default("")
+  mime   String @default("image/jpeg")
 }
 
 /// One studio base photo per year, make, model, and color. Not a customer render.

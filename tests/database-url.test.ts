@@ -14,6 +14,8 @@ describe("postgres url", () => {
 
   it("adds a connection limit without dropping an existing one", () => {
     expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz")).toContain("connection_limit=5")
+    expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz")).toContain("pool_timeout=20")
+    expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz?pool_timeout=5")).toContain("pool_timeout=5")
     expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz?sslmode=require")).toContain("sslmode=require")
     expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz?connection_limit=1")).toContain("connection_limit=1")
     expect(withConnectionLimit("postgresql://carmodz:carmodz@127.0.0.1:5432/carmodz?connection_limit=1")).not.toContain("connection_limit=5")

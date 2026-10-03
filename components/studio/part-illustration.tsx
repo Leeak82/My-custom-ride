@@ -1,21 +1,30 @@
 "use client"
 
 import { useState } from "react"
+import { categoryPhotoUrl } from "@/lib/catalog-photo"
 import { licensedImageUrl } from "@/lib/part-art"
 import type { Product } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
-/** Display actual catalog/shop photos only. Product names remain visible when no photo exists. */
+/** Product photograph when one is licensed, otherwise the category photograph. Never a drawing or an empty tile. */
 export function PartThumb({ item, className, label }: { item: Product; className?: string; label?: string }) {
   const name = label || `${item.brand} ${item.model}`
   const shopPhoto = item.shopOwned && item.imageUrl?.startsWith("/api/shops/inventory/") ? item.imageUrl : null
-  const photo = shopPhoto || licensedImageUrl(item)
-  const [failedPhoto, setFailedPhoto] = useState("")
-  if (!photo || failedPhoto === photo) return null
+  const category = categoryPhotoUrl(item.category, item.section || item.region)
+  const preferred = shopPhoto || licensedImageUrl(item) || category
+  const [src, setSrc] = useState(preferred)
   return (
     <span className={cn("relative block overflow-hidden bg-[#0c0d0f]", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo} alt={`${name} photo`} loading="lazy" onError={() => setFailedPhoto(photo)} className={cn("size-full", shopPhoto ? "object-cover" : "object-contain")} />
+      <img
+        src={src}
+        alt={`${name} photo`}
+        loading="lazy"
+        onError={() => {
+          if (src !== category) setSrc(category)
+        }}
+        className="size-full object-cover"
+      />
     </span>
   )
 }

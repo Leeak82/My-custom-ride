@@ -17,6 +17,7 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 import { PartThumb } from "@/components/studio/part-illustration"
+import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
@@ -110,6 +111,7 @@ export function StudioApp({
   const [quoteTarget, setQuoteTarget] = useState<{ slug: string; name: string } | null>(null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
+  const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
   const [photoNote, setPhotoNote] = useState("")
@@ -541,10 +543,11 @@ export function StudioApp({
   function applyRenderFailure(code: string | undefined, message: string | undefined) {
     setBusy(null)
     setRenderStartedAt(null)
+    setRenderStage("preparing")
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -556,18 +559,26 @@ export function StudioApp({
 
   async function pollRenderJob(id: string, startedAt: number) {
     while (clockNow() - startedAt < RENDER_DEADLINE_MS) {
-      let job: { status?: string; result?: { render?: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }; error?: string; errorCode?: string } | null = null
+      let job: { status?: string; stage?: string; result?: { render?: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }; error?: string; errorCode?: string } | null = null
       try {
         const response = await fetch(`/api/render-jobs/${id}`, { cache: "no-store" })
+        const body = await response.json().catch(() => null)
+        if (response.status === 503 && body?.error?.code === "db_retry") {
+          setRenderStage("retrying")
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          continue
+        }
         if (response.status === 404) break
-        const body = await response.json()
-        job = body.job ?? null
+        job = body?.job ?? null
       } catch {
+        setRenderStage("retrying")
         job = null
       }
+      if (job?.stage) setRenderStage(job.stage)
       if (job?.status === "done" && job.result?.render) return job.result
       if (job?.status === "failed") {
-        throw Object.assign(new Error(job.errorCode === "no_visible_change" && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
+        const keep = job.errorCode === "no_visible_change" || job.errorCode === "visual_qa"
+        throw Object.assign(new Error(keep && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
       }
       await new Promise((resolve) => setTimeout(resolve, 1500))
     }
@@ -617,6 +628,7 @@ export function StudioApp({
     for (const [offset, mod] of remaining.entries()) {
       const modStarted = clockNow()
       setRenderStartedAt(modStarted)
+      setRenderStage("preparing")
       setRenderMod({ index: done.length + offset + 1, count: preview.length })
       const pending = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
       const requestId = pending && !pending.jobId ? pending.requestId : crypto.randomUUID()
@@ -759,7 +771,7 @@ export function StudioApp({
   const groups = modGroups(vehicle?.class)
 
   return (
-    <div className="dark flex h-dvh flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
+    <div className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground" data-studio-step={step} style={shop ? ({ ["--shop" as string]: shop.accent } as CSSProperties) : undefined}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           {shop ? (
@@ -918,11 +930,14 @@ export function StudioApp({
                     type="button"
                     aria-pressed={selected}
                     aria-label={chosen.length ? `${item.label}, ${chosen.length} added` : item.label}
-                    className={`relative flex min-h-28 flex-col justify-center gap-2 rounded-2xl border p-4 text-left transition hover:border-[#C6FF00]/60 ${selected ? "border-[#C6FF00] bg-[#C6FF00]/10" : "bg-card"}`}
+                    className={`relative flex min-h-36 flex-col justify-end gap-1 overflow-hidden rounded-2xl border p-3 text-left text-white transition hover:border-[#C6FF00]/60 ${selected ? "border-[#C6FF00]" : "border-transparent"}`}
                     onClick={() => { setGroup(item); setCategory(item.category) }}
                   >
-                    <span className="pr-5 font-heading text-xl">{item.label}</span>
-                    <span className="text-xs leading-relaxed text-muted-foreground">{modGroupDescription(item)}</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={groupPhotoUrl(item.id)} alt="" className="absolute inset-0 size-full object-cover" />
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10" aria-hidden />
+                    <span className="relative pr-5 font-heading text-xl">{item.label}</span>
+                    <span className="relative text-xs leading-relaxed text-white/80">{modGroupDescription(item)}</span>
                     {chosen.length ? (
                       <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-[#C6FF00] text-xs font-medium text-black" aria-hidden>
                         {chosen.length}
@@ -941,6 +956,7 @@ export function StudioApp({
               <RenderProgress
                 photoUrl={active?.imageUrl || upload.url}
                 startedAt={renderStartedAt}
+                stage={renderStage}
                 modIndex={renderMod.index}
                 modCount={renderMod.count}
               />

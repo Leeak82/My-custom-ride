@@ -1,16 +1,18 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { formatElapsed, renderProgressPercent, renderStageLabel } from "@/lib/render-progress"
+import { formatElapsed, renderStageLabel, renderStagePercent } from "@/lib/render-progress"
 
 export function RenderProgress({
   photoUrl,
   startedAt,
+  stage = "preparing",
   modIndex = 1,
   modCount = 1,
 }: {
   photoUrl: string
   startedAt: number
+  stage?: string
   modIndex?: number
   modCount?: number
 }) {
@@ -20,8 +22,8 @@ export function RenderProgress({
     return () => window.clearInterval(timer)
   }, [])
   const elapsed = Math.max(0, now - startedAt)
-  const stage = renderStageLabel(elapsed)
-  const percent = renderProgressPercent(elapsed)
+  const label = renderStageLabel(stage)
+  const percent = renderStagePercent(stage)
   return (
     <div data-render-state="progress" className="grid gap-3">
       <div className="relative overflow-hidden rounded-2xl bg-black">
@@ -34,7 +36,7 @@ export function RenderProgress({
           />
         </div>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pt-10 pb-3 text-white" role="status" aria-live="polite">
-          <p className="font-medium">{stage}</p>
+          <p className="font-medium">{label}</p>
           <p className="text-sm text-white/80">
             {formatElapsed(elapsed)}
             {modCount > 1 ? ` · Mod ${modIndex} of ${modCount}` : ""}

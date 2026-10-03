@@ -81,6 +81,8 @@ export const SHOP_PLAN = {
 } as const
 
 export const HD_EDGE = 2560
+/** Uploads are stored no larger than this so a render does not start from a multi-megapixel original. */
+export const UPLOAD_EDGE = 1536
 export const STANDARD_EDGE = 1600
 /** Long edge for a free or guest render. About 1024 covers a 390px phone at 2x. */
 export const PHONE_EDGE = 1024

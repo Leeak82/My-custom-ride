@@ -72,8 +72,10 @@ async function request(input: EditRequest, key: string, quality: string, withMas
     throw new Error(`${payload.error?.message || `OpenAI edit failed (${response.status})`}${code ? ` [${code}]` : ""}`)
   }
   const actual = openaiUsageCostUsd(payload.usage)
+  const encoded = payload.data[0].b64_json
+  payload.data[0].b64_json = ""
   return {
-    image: Buffer.from(payload.data[0].b64_json, "base64"),
+    image: Buffer.from(encoded, "base64"),
     provider: "openai",
     model,
     estimatedCostUsd: actual ?? estimateCostUsd("openai", input.width, input.height).usd,
