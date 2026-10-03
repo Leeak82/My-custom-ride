@@ -76,7 +76,7 @@ export function StudioApp({
   const [step, setStep] = useState<StudioStep>(1)
   const [lockNote, setLockNote] = useState("")
   const [kind, setKind] = useState<PhotoKind>("exterior")
-  const [category, setCategory] = useState<CategoryId>(initialCategory || "wheels")
+  const [, setCategory] = useState<CategoryId>(initialCategory || "wheels")
   const [build, setBuild] = useState<BuildMod[]>([])
   const [editing, setEditing] = useState<Product | null>(null)
   const [options, setOptions] = useState<RenderOptions>({})
@@ -195,6 +195,8 @@ export function StudioApp({
     if (remixId) return
     const saved = parseStudioDraft(window.localStorage.getItem(STUDIO_DRAFT_KEY))
     if (!saved) return
+    // Restore browser-persisted state after hydration; localStorage is unavailable on the server.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUpload(saved.upload)
     setKind(saved.kind)
     setCarLabel(saved.carLabel)
@@ -296,6 +298,8 @@ export function StudioApp({
 
   useEffect(() => {
     if (!pickedShop) {
+      // Clear external inventory when the selected shop is removed.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setShopMenu(null)
       return
     }
@@ -686,7 +690,6 @@ export function StudioApp({
     }, 0)
     return () => window.clearTimeout(timer)
     // The saved job id is read once on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function share() {
@@ -944,7 +947,7 @@ export function StudioApp({
             ) : null}
             {renderFailed ? (
               <div data-render-state="retry" className="rounded-2xl border px-3 py-3">
-                <p role="alert">That render didn't finish. Try again</p>
+                <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
             <ul className="grid gap-1 text-sm text-muted-foreground">
