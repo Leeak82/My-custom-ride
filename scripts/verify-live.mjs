@@ -8,7 +8,9 @@ async function get(path) {
   return response
 }
 async function verify() {
-  assert.equal((await (await get("/api/health")).json()).ok, true)
+  const health = await (await get("/api/health")).json()
+  assert.equal(health.ok, true)
+  if (process.env.GITHUB_SHA) assert.equal(health.commit, process.env.GITHUB_SHA, "Waiting for this exact release commit")
   const session = await (await get("/api/session")).json()
   assert.equal(session.credits.introAllowance, 4, "Production has not switched to four total free renders")
   const catalog = await (await get("/api/vehicle-base/thumbnail")).json()

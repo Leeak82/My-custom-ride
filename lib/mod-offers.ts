@@ -48,6 +48,40 @@ const MOTO_GROUPS: ModGroup[] = [
   { id: "fleet", label: "Fleet", category: "fleet" },
 ]
 
+const GROUP_DESCRIPTIONS: Record<string, string> = {
+  wheels: "Finishes, spoke styles, and sizes",
+  mwheels: "Wheel styles and finishes",
+  tires: "Street and off-road tread",
+  paint: "Colors and paint finishes",
+  wrap: "Vinyl colors and textures",
+  tint: "Window shades",
+  stance: "Lowering and ride height",
+  bodykit: "Lips, skirts, and spoilers",
+  lights: "Headlights and lighting upgrades",
+  calipers: "Brake caliper colors",
+  underglow: "Lighting beneath your ride",
+  decal: "Stripes, lettering, and graphics",
+  fleet: "Business logos and branding",
+  seats: "Seat styles and finishes",
+  steering: "Steering wheel upgrades",
+  upholstery: "Cabin materials and stitching",
+  headliner: "Roof lining materials",
+  carpet: "Floor coverings and mats",
+  audio: "Speakers and cabin audio",
+  exhaust: "Exhaust styles and finishes",
+  graphics: "Motorcycle graphics and decals",
+  mlights: "Headlights and signals",
+  mseats: "Seat materials and styles",
+  bars: "Handlebars and controls",
+  levers: "Brake and clutch levers",
+  screen: "Windscreens and fairings",
+  tank: "Tank colors and finishes",
+}
+
+export function modGroupDescription(group: ModGroup) {
+  return GROUP_DESCRIPTIONS[group.id] || "Choose your options"
+}
+
 export function modGroups(vehicleClass?: "car" | "motorcycle" | null): ModGroup[] {
   return vehicleClass === "motorcycle" ? MOTO_GROUPS : MOD_GROUPS
 }
@@ -81,3 +115,4 @@ function withSection(product: Product, section?: InteriorSection | null): Produc
   if (!section) return product
   return { ...product, region: section, section }
 }
+
