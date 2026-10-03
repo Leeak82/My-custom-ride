@@ -212,13 +212,31 @@ export function buildEditPrompt(input: {
       "Keep the dashboard layout, the view through the glass, and every part that was not requested.",
       "Keep the part in its real position (for a steering wheel, exactly where the current wheel is, same size and angle, mounted on the same column).",
       "For seat covers or upholstery, re-cover the existing seats only: keep each seat's exact shape, bolsters, headrests, stitching layout and position, and do not change the center console, armrest, or door cards.",
+      "Match the cabin's real light, grain, and perspective. The requested part must look installed, not pasted on.",
     )
   }
 
   if (product.region === "seats") {
     lines.push(
       "Cover the entire seat surface on both front seats. Replace the center inserts, the plaid or patterned cloth, the bolsters, and both cushion tops so the original fabric does not show through on the driver cushion or the passenger cushion.",
+      "The new material must be obvious on both front seats, with highlights that follow the existing cabin light.",
       "Do not leave a band of the original seat cloth. Do not change the dashboard, the center console, or the glass.",
+    )
+  }
+  if (product.region === "steering") {
+    lines.push(
+      "Replace the steering wheel itself: the rim, the spokes, and the center. The new wheel must be obvious and photorealistic, on the same column, at the same size and angle.",
+      "Do not leave the original wheel showing. Do not move the dashboard, the stalks, or the seats.",
+    )
+  }
+  if (product.region === "trim") {
+    lines.push(
+      "Change the visible dash trim and door-sill trim to the requested finish so the difference is obvious. Leave the seats, the glass, and the steering wheel.",
+    )
+  }
+  if (product.region === "shifter") {
+    lines.push(
+      "Replace only the shift knob with the requested knob. It must read as a real part on the existing shifter. Leave the console and the seats.",
     )
   }
 
@@ -355,6 +373,7 @@ function upholsteryLines(product: Product, options: RenderOptions, title: string
       `Wrap only the dashboard top: ${title}${chosen ? ` (${chosen})` : ""}.`,
       product.visual,
       "Use a matte film so the windshield does not gain a mirror.",
+      "The new dash material must be obvious across the dashboard top, still matte in the existing light.",
       "Keep the vents, screen, steering wheel, and every reflection that is not on the dash skin.",
       light,
     ]

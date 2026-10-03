@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { X } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -27,14 +27,16 @@ import { ShopPanel } from "@/components/studio/shop-panel"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { PickRide } from "@/components/studio/pick-ride"
-import { STUDIO_SAMPLES } from "@/lib/vehicles/samples"
+import { bodyStyleFor, STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
-import { fitmentBadge, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { preferredFitSize } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
+import { hidePhotoGuide, PhotoGuide, photoGuideHidden } from "@/components/studio/photo-guide"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroupDescription, modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -44,6 +46,7 @@ import {
   partChip,
   prefillFromDetection,
   primaryAction,
+  MAX_RENDER_MODS,
   STUDIO_STEPS,
   suggestionLine,
   type StudioStep,
@@ -117,6 +120,12 @@ export function StudioApp({
   const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
+  const [failedMods, setFailedMods] = useState<{ id: string; label: string; message: string }[]>([])
+  const [posting, setPosting] = useState(false)
+  const [rateNote, setRateNote] = useState("")
+  const [rateSharer, setRateSharer] = useState("")
+  const [guideClosed, setGuideClosed] = useState(false)
+  const guideStored = useSyncExternalStore(emptySubscribe, photoGuideHidden, () => true)
   const [photoNote, setPhotoNote] = useState("")
   const [rideWait, setRideWait] = useState("")
   const resumeOnce = useRef(false)
@@ -429,7 +438,7 @@ export function StudioApp({
       })
       setCarLabel([body.vehicle.color, nextYear, body.vehicle.make, body.vehicle.model, trim].filter(Boolean).join(" "))
       setVehicleConfirmed(true)
-      setStep(3)
+      setStep(2)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not get that ride.")
     } finally {
@@ -510,13 +519,14 @@ export function StudioApp({
     const year = next ? next.year : parseVehicleYear(draft.year)
     const trim = next?.trim || draft.trim.trim()
     const vehicleClass = next?.class || detection?.vehicleClass || vehicle?.class || "car"
+    const body = next?.body || detection?.body || vehicle?.body || bodyStyleFor({ model, trim, body: vehicle?.body })
     setDraft({ year: year ? String(year) : "", make, model, trim })
     setVehicle({
       year,
       make,
       model,
       trim,
-      body: next?.body || detection?.body || vehicle?.body,
+      body: body === "unknown" ? undefined : body,
       class: vehicleClass,
       listed: next ? next.listed : true,
     })
@@ -524,7 +534,6 @@ export function StudioApp({
     setVehicleConfirmed(true)
     setChangeOpen(false)
     setLockNote("")
-    setStep(3)
   }
 
   function removeMod(productId: string) {
@@ -538,14 +547,12 @@ export function StudioApp({
       removeMod(item.id)
       return
     }
-    if (item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && item.sizes?.length) {
-      const offered = offeredWheelSizes(item.id, item.sizes, spec)
-      if (!offered.length) {
-        toast.error(wontFitYour(vehicle?.make, vehicle?.model), { position: "bottom-center", duration: 2800 })
-        return
-      }
-    }
     const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec) : undefined
+    const block = selectionBlock(item, vehicle, spec, fitted)
+    if (block) {
+      toast.error(block, { position: "bottom-center", duration: 2800 })
+      return
+    }
     const nextOptions = fitted ? { ...normalizeOptions(item), size: fitted } : normalizeOptions(item)
     setBuild((current) => [...current, { product: item, options: nextOptions }])
     setEditing(item)
@@ -558,10 +565,15 @@ export function StudioApp({
     if (!item.id.startsWith("custom-")) setGroup(null)
   }
 
-  function updateOptions(next: RenderOptions) {
-    setOptions(next)
-    if (!editing) return
-    setBuild((rows) => rows.map((row) => (row.product.id === editing.id ? { ...row, options: next } : row)))
+  function updateOptions(next: RenderOptions, product?: Product) {
+    const target = product ?? editing
+    if (!target) {
+      setOptions(next)
+      return
+    }
+    const clean = normalizeOptions(target, next)
+    setOptions(clean)
+    setBuild((rows) => rows.map((row) => (row.product.id === target.id ? { ...row, options: clean } : row)))
   }
 
   function rememberJob(job: StoredRenderJob | null) {
@@ -576,7 +588,7 @@ export function StudioApp({
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload" || code === "invalid_value" || code === "wont_fit" || code === "too_many_mods"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -607,8 +619,7 @@ export function StudioApp({
       if (job?.stage) setRenderStage(job.stage)
       if (job?.status === "done" && job.result?.render) return job.result
       if (job?.status === "failed") {
-        const keep = job.errorCode === "no_visible_change" || job.errorCode === "visual_qa" || job.errorCode === "bad_render_output"
-        throw Object.assign(new Error(keep && job.error ? job.error : UNFINISHED_RENDER), { code: job.errorCode })
+        throw Object.assign(new Error(job.error || UNFINISHED_RENDER), { code: job.errorCode })
       }
       await new Promise((resolve) => setTimeout(resolve, 1500))
     }
@@ -639,29 +650,44 @@ export function StudioApp({
       setPaywall("pay")
       return
     }
-    const preview = build.filter((mod) => !mod.product.shopItemId)
+    const preview = build.filter((mod) => !mod.product.shopItemId).slice(0, MAX_RENDER_MODS)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
     }
-    const blocked = preview.find((mod) => mod.product.category === "wheels" && fitmentBadge({ productId: mod.product.id, size: mod.options.size, spec })?.status === "wont")
-    if (blocked && vehicle?.listed !== false && vehicle?.class !== "motorcycle") {
-      setError(`${wontFitYour(vehicle?.make, vehicle?.model)}. Pick a wheel and size this vehicle can use.`)
+    const blocked = preview.find((mod) => selectionBlock(mod.product, vehicle, spec, mod.options.size))
+    if (blocked) {
+      setError(`${selectionBlock(blocked.product, vehicle, spec, blocked.options.size)}. Pick a part this vehicle can use.`)
       return
     }
     setBusy("render")
     setError("")
     setRenderFailed(false)
     setShareUrl("")
+    setFailedMods([])
     let parent: string | null = stack.at(-1)?.id ?? null
     const done: RenderDTO[] = [...stack]
     const remaining = preview.slice(Math.min(done.length, preview.length))
-    setRenderMod({ index: done.length + 1, count: preview.length })
-    for (const [offset, mod] of remaining.entries()) {
+    const batch = remaining.slice(0, MAX_RENDER_MODS)
+    if (!batch.length) {
+      setBusy(null)
+      return
+    }
+    const failures: { id: string; label: string; message: string }[] = []
+    const noteFailure = (mod: BuildMod, message?: string) => {
+      failures.push({
+        id: `${mod.product.id}-${failures.length}`,
+        label: productTitle(mod.product),
+        message: message || "This one wasn't charged.",
+      })
+      setFailedMods([...failures])
+    }
+    setRenderMod({ index: 1, count: batch.length })
+    for (const [offset, mod] of batch.entries()) {
       const modStarted = clockNow()
       setRenderStartedAt(modStarted)
       setRenderStage("preparing")
-      setRenderMod({ index: done.length + offset + 1, count: preview.length })
+      setRenderMod({ index: offset + 1, count: batch.length })
       const pending = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
       const requestId = pending && !pending.jobId ? pending.requestId : crypto.randomUUID()
       rememberJob({ requestId, startedAt: modStarted })
@@ -677,7 +703,15 @@ export function StudioApp({
             stack: Boolean(parent),
             carLabel,
             vehicle: vehicle
-              ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, trim: vehicle.trim || null }
+              ? {
+                  year: vehicle.year,
+                  make: vehicle.make,
+                  model: vehicle.model,
+                  trim: vehicle.trim || null,
+                  body: vehicle.body || null,
+                  class: vehicle.class || null,
+                  listed: vehicle.listed !== false,
+                }
               : undefined,
             shopSlug: shop?.slug,
             photoKind: kindOf(mod.product.category),
@@ -686,22 +720,31 @@ export function StudioApp({
         })
         const body = await response.json().catch(() => null)
         if (!response.ok || !body?.job?.id) {
-          applyRenderFailure(body?.error?.code, body?.error?.message)
+          const code = body?.error?.code as string | undefined
+          const message = body?.error?.message as string | undefined
+          if (stopsTheBuild(code)) {
+            applyRenderFailure(code, message)
+            rememberJob(null)
+            return
+          }
+          noteFailure(mod, message)
           rememberJob(null)
-          return
+          continue
         }
         rememberJob({ requestId, jobId: body.job.id, startedAt: modStarted })
         const result = await pollRenderJob(body.job.id, modStarted)
         if (!result.render) throw Object.assign(new Error(UNFINISHED_RENDER), { code: "render_timeout" })
         parent = showRenderResult({ render: result.render, variants: result.variants, credits: result.credits }, done)
         done.push(result.render)
-        if (!signedInRef.current) break
       } catch (error) {
         const coded = error as Error & { code?: string }
-        applyRenderFailure(coded.code, coded.message)
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
-        return
+        if (stopsTheBuild(coded.code)) {
+          applyRenderFailure(coded.code, coded.message)
+          return
+        }
+        noteFailure(mod, coded.message)
       }
     }
     rememberJob(null)
@@ -736,6 +779,24 @@ export function StudioApp({
     return () => window.clearTimeout(timer)
     // The saved job id is read once on mount.
   }, [])
+
+  async function postRateMyRide() {
+    if (!active || posting) return
+    setPosting(true)
+    setError("")
+    try {
+      const response = await fetch(`/api/renders/${active.id}/rate`, { method: "POST" })
+      const body = await response.json().catch(() => null)
+      if (!response.ok || !body?.url) {
+        setError(body?.error?.message || "Could not submit this build")
+        return
+      }
+      setRateNote("Sent! We'll post the best builds on our Facebook page.")
+      setRateSharer(typeof body.sharer === "string" ? body.sharer : "")
+    } finally {
+      setPosting(false)
+    }
+  }
 
   async function share() {
     if (!active) return
@@ -869,7 +930,7 @@ export function StudioApp({
             ) : null}
             {STUDIO_SAMPLES.filter((sample) => sample.src.includes("interior")).map((sample) => (
               <div key={sample.src}>
-                <h2 className="text-sm font-medium">Or start from a cabin</h2>
+                <h2 className="text-sm font-medium">Start with the interior</h2>
                 <div className="mt-2 max-w-[11rem]">
                   <SampleButton label={sample.label} credit={sample.credit} src={sample.src} onClick={() => void applySample(sample.src)} />
                 </div>
@@ -905,10 +966,15 @@ export function StudioApp({
                 <Field label="Trim" value={draft.trim} onChange={(trim) => { setDraft((current) => ({ ...current, trim })); setVehicleConfirmed(false) }} />
               </div>
               <div className="mt-4 flex gap-2">
-                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm & choose mods</Button>
+                <Button type="button" className="h-12 flex-1" onClick={() => confirmVehicle()}>Confirm vehicle</Button>
                 <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setChangeOpen(true)}>Change</Button>
               </div>
-              {vehicleConfirmed ? <p className="mt-3 text-sm" role="status">Vehicle confirmed. Continue to mods.</p> : null}
+              {vehicleConfirmed ? (
+                <div className="mt-3 grid gap-2">
+                  <p className="text-sm" role="status">Vehicle confirmed.</p>
+                  <Button type="button" className="h-12 w-full" onClick={() => goTo(3)}>Next</Button>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -997,9 +1063,32 @@ export function StudioApp({
                 Save to garage
               </Button>
             ) : null}
-            <ul className="grid gap-1 text-sm text-muted-foreground">
-              {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
+            <ul className="grid gap-1 text-sm text-muted-foreground" aria-label={stack.length ? "Mods applied" : "Mods in this build"}>
+              {(stack.length ? stack.map((item) => ({ id: item.id, label: item.optionLabel ? `${item.label} · ${item.optionLabel}` : item.label })) : build.slice(0, MAX_RENDER_MODS).map((item) => ({ id: item.product.id, label: productTitle(item.product) }))).map((item) => (
+                <li key={item.id}>{item.label}</li>
+              ))}
             </ul>
+            {build.filter((item) => !item.product.shopItemId).length > MAX_RENDER_MODS ? (
+              <p className="text-xs text-muted-foreground">A render includes the first 4 mods.</p>
+            ) : null}
+            {failedMods.length ? (
+              <ul className="grid gap-1 text-sm" aria-label="Mods that did not apply">
+                {failedMods.map((item) => (
+                  <li key={item.id} role="status">{item.label} didn&apos;t apply. {item.message}</li>
+                ))}
+              </ul>
+            ) : null}
+            {active ? (
+              <div className="grid gap-2">
+                <Button type="button" variant="outline" className="h-11" disabled={posting} onClick={() => void postRateMyRide()}>
+                  {posting ? "Sending…" : "Submit build to Rate My Ride"}
+                </Button>
+                {rateNote ? <p className="text-sm" role="status">{rateNote}</p> : null}
+                {rateSharer ? (
+                  <a className="text-sm text-muted-foreground underline" href={rateSharer} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
+                ) : null}
+              </div>
+            ) : null}
             {variants.length > 1 ? (
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
                 {variants.map((item, index) => (
@@ -1052,6 +1141,15 @@ export function StudioApp({
             </GetThisLook>
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {active ? (
+                <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" disabled={posting} onClick={() => void postRateMyRide()}>
+                  {posting ? "Sending…" : "Submit build to Rate My Ride"}
+                </Button>
+              ) : null}
+              {rateNote ? <p className="w-full text-sm" role="status">{rateNote}</p> : null}
+              {rateSharer ? (
+                <a className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline" href={rateSharer} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
+              ) : null}
               {active && !signedIn ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
                   Save to garage
@@ -1144,6 +1242,15 @@ export function StudioApp({
         </SheetContent>
       </Sheet>
 
+      {step === 1 && !guideStored && !guideClosed ? (
+        <PhotoGuide
+          onSkip={() => setGuideClosed(true)}
+          onDontShow={() => {
+            hidePhotoGuide()
+            setGuideClosed(true)
+          }}
+        />
+      ) : null}
       <RenderSignIn
         open={paywall === "auth" || paywall === "save"}
         purpose={paywall === "save" ? "save" : "start"}
@@ -1217,6 +1324,14 @@ function SampleButton({ label, credit, src, onClick }: { label: string; credit: 
       <span className="block px-1.5 pb-1.5 text-[10px] leading-tight text-muted-foreground">{credit}</span>
     </button>
   )
+}
+
+function emptySubscribe() {
+  return () => {}
+}
+
+function stopsTheBuild(code?: string) {
+  return code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "rate_limited" || code === "missing_upload" || code === "provider_unconfigured" || code === "too_many_mods"
 }
 
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {

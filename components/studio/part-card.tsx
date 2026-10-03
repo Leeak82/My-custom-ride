@@ -58,12 +58,14 @@ export function PartOptionRow({
   onSelect,
   extras = [],
   infoExtra = "",
+  disabled = false,
 }: {
   item: Product
   selected?: boolean
   onSelect?: () => void
   extras?: string[]
   infoExtra?: string
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const title = productTitle(item)
@@ -86,11 +88,12 @@ export function PartOptionRow({
       className={cn(
         "rounded-2xl border",
         selected ? "border-[#C6FF00] bg-[#C6FF00]/15 ring-2 ring-[#C6FF00]" : "border-border",
+        disabled ? "opacity-60" : "",
       )}
     >
       <div className="flex items-start gap-1 p-2">
         {onSelect ? (
-          <button type="button" aria-pressed={selected} onClick={onSelect} className="flex min-w-0 flex-1 gap-3 text-left">
+          <button type="button" aria-pressed={selected} aria-disabled={disabled} disabled={disabled} onClick={onSelect} className="flex min-w-0 flex-1 gap-3 text-left disabled:cursor-not-allowed">
             {body}
           </button>
         ) : (

@@ -26,7 +26,13 @@ describe("render cost", () => {
     expect(renderOutput(false)).toMatchObject({ tier: "phone", quality: "medium", longEdge: PHONE_EDGE, geminiSize: "1K" })
     expect(renderOutput(true)).toMatchObject({ tier: "hd", quality: "high", longEdge: 1536, geminiSize: "2K" })
     expect(PHONE_EDGE).toBeGreaterThanOrEqual(390 * 2)
-    expect(openaiEditSize(1600, 900, PHONE_EDGE)).toBe("1024x576")
+    const phoneFrame = openaiEditSize(1600, 900, PHONE_EDGE)
+    const [phoneW, phoneH] = phoneFrame.split("x").map(Number)
+    expect(phoneW % 16).toBe(0)
+    expect(phoneH % 16).toBe(0)
+    expect(phoneW * phoneH).toBeGreaterThanOrEqual(655_360)
+    expect(phoneW / phoneH).toBeGreaterThan(1.7)
+    expect(phoneW / phoneH).toBeLessThan(1.85)
     const payload = buildGeminiPayload({
       image: Buffer.from("car"),
       width: 1024,

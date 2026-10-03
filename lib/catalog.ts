@@ -285,6 +285,13 @@ export function photoKindFor(product: Product): PhotoKind {
 const PLACEMENTS = ["doors", "hood", "rear", "fleet"]
 
 export function normalizeOptions(product: Product, input: RenderOptions = {}): RenderOptions {
+  const base = normalizeOptionFields(product, input)
+  if (!product.id.startsWith("custom-")) return base
+  const text = clip(input.text, 180)
+  return text ? { ...base, text } : base
+}
+
+function normalizeOptionFields(product: Product, input: RenderOptions = {}): RenderOptions {
   if (product.category === "paint") {
     const finish =
       input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0] || "gloss"

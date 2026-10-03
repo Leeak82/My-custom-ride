@@ -7,6 +7,7 @@ import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalize
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
@@ -80,7 +81,7 @@ export function ProductBrowser({
   product: Product | null
   onProduct: (product: Product) => void
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
   kind: "exterior" | "interior"
   allowed?: string[]
   showCarousel?: boolean
@@ -142,7 +143,7 @@ export function ProductBrowser({
     const offered = offeredWheelSizes(product.id, product.sizes, spec ?? null)
     if (!offered.length || (options.size && offered.includes(options.size))) return
     const size = preferredFitSize(product.id, product.sizes, spec ?? null)
-    if (size) onOptions({ ...options, size })
+    if (size) onOptions(normalizeOptions(product, { ...options, size }), product)
     // Snap a non-fitting size once the vehicle fitment record is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, spec, options.size, unlisted, audience])
@@ -207,7 +208,7 @@ export function ProductBrowser({
               badge={fitChip(item, probeSize(item, spec), spec, unlisted, audience, vehicle)}
               onSelect={() => {
                 onProduct(item)
-                onOptions(normalizeOptions(item))
+                onOptions(normalizeOptions(item), item)
               }}
             />
           ))}
@@ -220,14 +221,15 @@ export function ProductBrowser({
             product={product}
             onProduct={(item) => {
               onProduct(item)
-              onOptions(normalizeOptions(item))
+              onOptions(normalizeOptions(item), item)
             }}
           />
         ) : null}
         {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
-          const blocked = item.category === "wheels" && !unlisted && audience === "car" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
+          const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
+          const blocked = Boolean(block)
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -237,7 +239,7 @@ export function ProductBrowser({
             item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
             item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
             shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
-            badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge),
+            block || (badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge)),
           ].filter(Boolean)
           const infoExtra = [
             flag,
@@ -253,12 +255,13 @@ export function ProductBrowser({
                 selected={selected}
                 extras={extras}
                 infoExtra={infoExtra}
+                disabled={blocked}
                 onSelect={() => {
                   if (blocked) return
                   const next = normalizeOptions(item)
                   const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
                   onProduct(item)
-                  onOptions(size ? { ...next, size } : next)
+                  onOptions(size ? { ...next, size } : next, item)
                 }}
               />
             </div>
@@ -549,7 +552,7 @@ export function PresetStrip({
   category: CategoryId
   product: Product | null
   onProduct: (product: Product) => void
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
 }) {
@@ -564,12 +567,11 @@ export function PresetStrip({
           selected={product?.id === item.id}
           badge={fitChip(item, probeSize(item, spec), spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car", vehicle)}
           onSelect={() => {
-            const blocked = item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
-            if (blocked) return
+            if (selectionBlock(item, vehicle, spec ?? null, probeSize(item, spec))) return
             const next = normalizeOptions(item)
             const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
             onProduct(item)
-            onOptions(size ? { ...next, size } : next)
+            onOptions(size ? { ...next, size } : next, item)
           }}
         />
       ))}
@@ -582,7 +584,7 @@ function FleetFields({
   onOptions,
 }: {
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
 }) {
   const [note, setNote] = useState("")
   async function upload(file: File) {

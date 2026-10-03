@@ -15,6 +15,9 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: { "@": path.resolve(__dirname, ".") },
+    alias: {
+      "@": path.resolve(__dirname, "."),
+      "next/font/local": path.resolve(__dirname, "tests/stubs/next-font-local.ts"),
+    },
   },
 })

@@ -1,9 +1,19 @@
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { Wordmark } from "@/components/brand/wordmark"
 import { BeforeAfter } from "@/components/studio/before-after"
 import { prisma } from "@/lib/db"
 import { ensureReady } from "@/lib/bootstrap"
+import { appUrl } from "@/lib/config"
+import { RATE_MY_RIDE_CAPTION } from "@/lib/rate-my-ride"
+
+async function pageOrigin() {
+  const headerList = await headers()
+  const host = headerList.get("x-forwarded-host") || headerList.get("host")
+  const proto = headerList.get("x-forwarded-proto") || "https"
+  return host ? `${proto}://${host.split(",")[0].trim()}` : appUrl()
+}
 
 export const dynamic = "force-dynamic"
 
@@ -15,11 +25,17 @@ export async function generateMetadata({
   const { token } = await params
   const render = await prisma.render.findUnique({ where: { shareToken: token } })
   if (!render) return { title: "Page not found", robots: { index: false } }
+  const origin = await pageOrigin()
+  const image = `${origin}/api/share/${token}/og`
   return {
-    title: render.label,
-    description: render.optionLabel,
+    title: render.carLabel || render.label,
+    description: RATE_MY_RIDE_CAPTION,
     robots: { index: false },
-    openGraph: { images: [`/api/media/${render.id}?t=${token}`] },
+    openGraph: {
+      title: render.carLabel || render.label,
+      description: RATE_MY_RIDE_CAPTION,
+      images: [{ url: image, width: 1200, height: 630 }],
+    },
   }
 }
 
