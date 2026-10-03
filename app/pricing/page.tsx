@@ -17,7 +17,7 @@ export default function PricingPage() {
       <main id="content" className="mx-auto max-w-6xl px-4 py-12">
         <h1 className="max-w-3xl text-5xl leading-none">Five renders, then a plan.</h1>
         <p className="mt-4 max-w-2xl text-lg text-[var(--muted-ink)]">
-          Sign in and the first five renders are phone-size. Pro and Business include an HD download. The saved file is not watermarked. A shared link still says Made with My Custom Ride. After that, Driver, Pro, and Business renew monthly or yearly.
+          Try one free render, then sign in for three more free renders at phone size. Pro and Business include an HD download. The saved file is not watermarked. A shared link still says Made with My Custom Ride. After that, Driver, Pro, and Business renew monthly or yearly.
         </p>
         {!stripe ? (
           <p className="mt-4 rounded-xl border border-[var(--line)] bg-card px-4 py-3 text-sm">
@@ -44,3 +44,4 @@ export default function PricingPage() {
     </>
   )
 }
+

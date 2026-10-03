@@ -261,6 +261,7 @@ export function StudioApp({
         if (!render) return
         window.sessionStorage.removeItem(GUEST_RESULT_KEY)
         setActive(render)
+        setStack([render])
         setVariants(Array.isArray(listed.renders) ? listed.renders : [render])
         setStep(4)
       })
@@ -582,12 +583,19 @@ export function StudioApp({
       window.setTimeout(() => {
         if (!signedInRef.current) setPaywall("save")
       }, 800)
+    } else if (result.credits && result.credits.rendersRemaining <= 0) {
+      setPaywall("pay")
     }
     return primaryRender.id
   }
 
   async function renderBuild() {
     if (!upload || !build.length) return
+    if (!sessionReady) return
+    if (signedIn && credits && credits.rendersRemaining <= 0) {
+      setPaywall("pay")
+      return
+    }
     const preview = build.filter((mod) => !mod.product.shopItemId)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
@@ -1092,7 +1100,7 @@ export function StudioApp({
           <DialogHeader>
             <DialogTitle>Choose a plan</DialogTitle>
             <DialogDescription>
-              Those five renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use.
+              Your free renders are used. Driver is $9.99 a month for 100 renders. Pro is $19.99 for 300, with HD, two versions, and priority. Business is $49 for 1,000, with logo and fleet wraps and commercial use.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
@@ -1169,3 +1177,4 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
+

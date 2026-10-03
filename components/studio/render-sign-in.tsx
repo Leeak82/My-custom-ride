@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { GUEST_SIGN_IN } from "@/lib/guest-copy"
 import { googleSignInHref } from "@/lib/return-path"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 export function RenderSignIn({
   open,
@@ -45,28 +44,6 @@ export function RenderSignIn({
     setNote("Check your email for the sign-in link. It expires in 20 minutes.")
   }
 
-  if (purpose === "save") {
-    return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="dark h-auto max-h-[70dvh] gap-0 border border-white/10 bg-[#0c0d0f]! pb-6 text-foreground">
-          <SheetHeader>
-            <SheetTitle className="text-left font-heading text-2xl leading-tight">{GUEST_SIGN_IN}</SheetTitle>
-            <SheetDescription className="text-left">This look stays on screen. Google saves it to My Garage.</SheetDescription>
-          </SheetHeader>
-          <div className="px-4">
-            {google ? (
-              <a href={googleSignInHref("/studio")} className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-primary-foreground">
-                Sign in with Google
-              </a>
-            ) : (
-              <p className="text-sm">Google sign-in is not available right now.</p>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
-    )
-  }
-
   return (
     <Dialog
       open={open}
@@ -81,9 +58,9 @@ export function RenderSignIn({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Sign in to get your 5 free renders</DialogTitle>
+          <DialogTitle>{purpose === "save" ? GUEST_SIGN_IN : "Sign in to keep rendering"}</DialogTitle>
           <DialogDescription>
-            Add the photo and the mods first. The five renders start after you sign in, on this same build.
+            Your first render is free. Sign in to save it and get three more free renders on this account.
           </DialogDescription>
         </DialogHeader>
         {google && !sent ? (
@@ -114,3 +91,4 @@ export function RenderSignIn({
     </Dialog>
   )
 }
+

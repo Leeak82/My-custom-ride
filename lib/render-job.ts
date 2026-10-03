@@ -417,7 +417,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       throw new JobError(
         403,
         "plan_required",
-        "Logo and fleet wraps are included with Business and with the five renders after sign-in.",
+        "Logo and fleet wraps are included with Business and with the free intro renders.",
       )
     }
   }
@@ -439,18 +439,8 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     cached = await readRenderCache(cacheKey)
   }
 
-  const charge = cached
-    ? {
-        source: "cache" as const,
-        watermark: false as const,
-        variants: 1 as const,
-        hd: lookupHd,
-        priority: false,
-        logo: false,
-        commercial: false,
-        planId: null,
-      }
-    : input.userId
+  // Cached results still require an allowance: storage reuse must not bypass the gates.
+  const charge = input.userId
     ? await chargeForRender({
         deviceId: input.deviceId,
         userId: input.userId,
@@ -474,10 +464,10 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       charge.code === "auth_required" ? 401 : 402,
       charge.code,
       charge.code === "auth_required"
-        ? "Sign in to render. The first five renders are phone-size, and the saved file is not watermarked."
+        ? "Sign in to render. Your free intro renders are phone-size, and the saved file is not watermarked."
         : capped
           ? "Today's free renders are full. A plan or a $4.99 top-up still works. Driver is $9.99 a month, Pro is $19.99, and Business is $49."
-          : "Those five renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
+          : "Your free renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",
     )
   }
   const entitled = charge
@@ -486,7 +476,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     throw new JobError(
       403,
       "plan_required",
-      "Logo and fleet wraps are included with Business and with the five renders after sign-in.",
+      "Logo and fleet wraps are included with Business and with the free intro renders.",
     )
   }
 
@@ -552,8 +542,8 @@ async function writeCachedRender(prepared: PreparedRender) {
       watermarked: false,
       imagePath: "pending",
       displayPath: "pending",
-      entitlement: "cache",
-      commercial: false,
+      entitlement: prepared.charge.source,
+      commercial: prepared.charge.commercial,
       outputTier: prepared.outputTier,
       shopSlug: input.shopSlug,
       carLabel: input.carLabel?.slice(0, 80) || null,
@@ -574,6 +564,9 @@ async function writeCachedRender(prepared: PreparedRender) {
 async function executePrepared(prepared: PreparedRender, aborted?: () => Promise<boolean>) {
   if (prepared.cached) {
     const saved = await writeCachedRender(prepared)
+    if (prepared.charge.source === "guest" && prepared.input.guestId) {
+      await finishGuestRender(prepared.input.guestId, saved.id)
+    }
     const credits = await creditSnapshot(prepared.input.deviceId, prepared.input.userId)
     const render = toDto(saved)
     return { render, variants: [render], credits }

@@ -189,7 +189,7 @@ export async function releaseStaleGuestHolds(now = Date.now()) {
   })
 }
 
-/** Move the guest render onto the signed-in account and count it as the first of the five free renders. */
+/** Move the guest render onto the signed-in account and count it as the first of the four free renders. */
 export async function attachGuestRender(userId: string, cookieHeader: string | null) {
   const guestId = await readGuestToken(readCookie(cookieHeader, GUEST_COOKIE))
   if (!guestId) return { attached: 0 }
@@ -216,3 +216,4 @@ export async function attachGuestRender(userId: string, cookieHeader: string | n
   })
   return { attached: 1 }
 }
+

@@ -11,7 +11,7 @@ import {
   readGuestToken,
 } from "@/lib/guest-render"
 import { GUEST_OFFER, GUEST_SIGN_IN } from "@/lib/guest-copy"
-import { creditSnapshot } from "@/lib/billing"
+import { chargeForRender, creditSnapshot } from "@/lib/billing"
 
 const ORIGINAL_IP = process.env.GUEST_IP_DAILY_CAP
 const ORIGINAL_BUDGET = process.env.GUEST_RENDER_DAILY_CAP
@@ -44,7 +44,7 @@ describe("guest render allowance", () => {
     expect(guestDeviceHash("device-a", "TestBrowser")).toBe(guestDeviceHash("device-a", "TestBrowser"))
     expect(guestDeviceHash("device-a", "TestBrowser")).not.toBe(guestDeviceHash("device-b", "TestBrowser"))
     expect(GUEST_OFFER).toBe("1 free render, no sign-in")
-    expect(GUEST_SIGN_IN).toBe("Sign in with Google to save it and get 4 more free")
+    expect(GUEST_SIGN_IN).toBe("Sign in with Google to save it and get 3 more free")
   })
 
   it("allows one render per guest, device, and IP, then stops for the daily budget", async () => {
@@ -140,10 +140,16 @@ describe("guest render allowance", () => {
     const fresh = await prisma.user.findUnique({ where: { id: user.id } })
     expect(fresh?.introUsed).toBe(1)
     const snap = await creditSnapshot(deviceId, user.id)
-    expect(snap.introRemaining).toBe(4)
-    expect(snap.introAllowance).toBe(5)
+    expect(snap.introRemaining).toBe(3)
+    expect(snap.introAllowance).toBe(4)
     const second = await attachGuestRender(user.id, `sf_guest=${token}`)
     expect(second.attached).toBe(1)
     expect((await prisma.user.findUnique({ where: { id: user.id } }))?.introUsed).toBe(1)
+    for (let index = 0; index < 3; index++) {
+      expect((await chargeForRender({ deviceId, userId: user.id, demo: true })).source).toBe("intro")
+    }
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
+    expect(await chargeForRender({ deviceId, userId: user.id, demo: true })).toEqual({ source: "none", code: "payment_required" })
   })
 })
+

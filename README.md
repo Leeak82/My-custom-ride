@@ -2,7 +2,7 @@
 
 Your car. Your build. Upload a photo, confirm the vehicle, and preview wheels, tires, paint, wrap, tint, stance, body kits, lights, calipers, underglow, decals, a fleet logo, seats, upholstery, a steering wheel, headliner, carpet, and audio.
 
-Sign in for five renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
+Try one free guest render, then sign in for three more free renders with every feature. The saved file is not watermarked; a shared link still says Made with My Custom Ride. After that, Driver is $9.99 a month for 100 renders, Pro is $19.99 for 300 with HD, two versions, and priority, and Business is $49 for 1,000 with logo and fleet wraps and commercial use. Annual is ten times the monthly price. A $4.99 top-up adds 25 renders and does not renew. Prices live in `lib/plans.ts`.
 
 Each signed-in user has an invite link on Referrals. A friend who signs up from that link, verifies a phone, and finishes a first render gives both people 5 bonus renders. Those are used after the intro renders and the plan allowance, and before a purchased top-up. The same phone or device is rewarded once, and a referrer can earn 10 rewards in a UTC month. Shops do not earn renders, months, or other perks from referrals. Without Twilio Verify, development shows a labeled code and does not pretend a text was sent.
 
@@ -30,7 +30,7 @@ npm start
 
 ## What to try
 
-1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser keeps the long edge at 2560px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass. Driver renders use a 1600px long edge. Pro, Business, and the five intro renders keep 2560.
+1. Open Studio and use a sample photo, or upload your own (JPEG, PNG, WebP, or HEIC, up to 12 MB). The browser keeps the long edge at 2560px and applies EXIF orientation; the server runs Sharp’s rotate as a second pass. Driver renders use a 1600px long edge. Pro, Business, and the four total intro renders keep 2560.
 2. Pick a wheel, wrap, tint, or stance preset and render. Drag the before/after slider.
 3. Stack another part on that result, or pin two or three looks and compare them.
 4. On Get parts & quotes, find shops near you and use Get a quote. Buy links open the retailer for each part.
@@ -79,7 +79,7 @@ See `.env.example`. The important ones:
 
 Providers implement the same edit request in `lib/ai/`. `lib/ai/pipeline.ts` normalizes the photo, calls the provider, then composites. Live providers use change-gated compositing: the model output is kept only where it actually differs from the original, holes inside that changed region are filled, and every other pixel is restored from the photo. Demo mode still composites with the detected mask so the preview stays local to the part. SegFormer masks are not sent to the model. Set `OPENAI_SEND_MASK=1` to opt back in. `COMPOSITE_MODE=changed` forces change-gated compositing; `COMPOSITE_MODE=mask` forces the mask path.
 
-Pro, Business, and the five intro renders make two versions and spend one render. Driver makes one version. If the second call fails, the first is kept and the render stays spent. A head-on photo warns before a wheel swap, because the face is barely visible. Priority renders are served first inside this process; there is no remote queue.
+Pro, Business, and the four total intro renders make two versions and spend one render. Driver makes one version. If the second call fails, the first is kept and the render stays spent. A head-on photo warns before a wheel swap, because the face is barely visible. Priority renders are served first inside this process; there is no remote queue.
 
 Part detection still runs locally (`Xenova/segformer-b0-finetuned-ade-512-512` via transformers.js) for QA drift, not for the model request. Set `SEGMENT_MODEL=0` to skip the download and use the color pass. A flat photo, or a failed model load, falls back to a geometric region. Fitment is not checked.
 
@@ -186,3 +186,4 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - Paint codes in the catalog are the ones body shops publish for Nardo Grey (LY7C), Porsche Chalk (M9A / 3H), Renault Liquid Yellow (TEJ37), and Honda Championship White (NH-0). Swatches are screen colors, not formulas. Decals and fleet marks are previews, not retail products.
 - Caliper paint changes only the visible caliper behind the spokes. Wheels and rotors stay pixel-locked. A head-on photo, or a photo with no readable tire, warns you to use a side shot. The G2 kit is $84 and includes Red, Yellow, and Gold; G2 says those standard colors do not match Brembo gold. Brembo-style gold and a custom hex are screen colors. G2's custom page lists $129.99, and G2's FAQ says a color-code match is $99.99 plus shipping. MGP covers are $249.99–$299.99 for many front-and-rear sets on a listed vehicle (Classics $249, MGP logo $259, licensed $299), not a universal cover. A typed word is preview lettering, not a licensed badge.
 - Underglow is a glow under the car and a reflection on the ground. You pick a color and an intensity. Night mode darkens the scene to dusk and keeps the car the same. Laws vary by state. OPT7 AURA aluminum is list $229.99 and page sale $114.99. XKmax underbody (MX-CAR-STA) is $341.99. Night mode and intensity are preview controls, not those SKUs. Same credit cost as any other render.
+
