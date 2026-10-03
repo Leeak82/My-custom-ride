@@ -1,4 +1,6 @@
 import fs from "fs"
+import { copyMedia, mediaExists, removeMedia } from "@/lib/media"
+import { mediaKey } from "@/lib/media-storage"
 import type { RenderOptions, VehicleQuery } from "@/lib/catalog"
 import { getProduct, normalizeOptions, productTitle } from "@/lib/catalog"
 import { prisma } from "@/lib/db"
@@ -188,9 +190,10 @@ export async function renameBuild(userId: string, id: string, title: unknown) {
   return getBuild(userId, primary.id)
 }
 
-function removeFile(file: string) {
+async function removeFile(file: string) {
   if (!file || file === "pending") return
-  fs.rmSync(file, { force: true })
+  if (mediaKey(file)) await removeMedia(file)
+  else fs.rmSync(file, { force: true })
 }
 
 export async function deleteBuild(userId: string, id: string) {
@@ -220,8 +223,8 @@ export async function deleteBuild(userId: string, id: string) {
   const ids = [...removing]
   await prisma.lead.updateMany({ where: { renderId: { in: ids } }, data: { renderId: null } })
   for (const row of rows.filter((item) => removing.has(item.id))) {
-    removeFile(row.imagePath)
-    removeFile(row.displayPath)
+    await removeFile(row.imagePath)
+    await removeFile(row.displayPath)
   }
   await prisma.render.deleteMany({ where: { id: { in: ids }, userId } })
   return { deleted: ids.length }
@@ -235,7 +238,7 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
   const chain = chainOf(leaf, rows)
   const extras = chain.flatMap((row) => rows.filter((item) => item.variantOfId === row.id))
   for (const row of [...chain, ...extras]) {
-    if (!fs.existsSync(row.displayPath) || !fs.existsSync(row.imagePath)) {
+    if (!(await mediaExists(row.displayPath)) || !(await mediaExists(row.imagePath))) {
       throw new JobError(404, "missing_file", "That preview file is missing, so it can't be copied.")
     }
   }
@@ -275,8 +278,8 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
       })
       const imagePath = renderPath(copy.id, "clean")
       const displayPath = renderPath(copy.id, "display")
-      fs.copyFileSync(row.imagePath, imagePath)
-      fs.copyFileSync(row.displayPath, displayPath)
+      await copyMedia(row.imagePath, imagePath)
+      await copyMedia(row.displayPath, displayPath)
       await prisma.render.update({ where: { id: copy.id }, data: { imagePath, displayPath } })
       idMap.set(row.id, copy.id)
       created += 1
@@ -313,8 +316,8 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
         })
         const altImage = renderPath(altCopy.id, "clean")
         const altDisplay = renderPath(altCopy.id, "display")
-        fs.copyFileSync(alt.imagePath, altImage)
-        fs.copyFileSync(alt.displayPath, altDisplay)
+        await copyMedia(alt.imagePath, altImage)
+        await copyMedia(alt.displayPath, altDisplay)
         await prisma.render.update({ where: { id: altCopy.id }, data: { imagePath: altImage, displayPath: altDisplay } })
         idMap.set(alt.id, altCopy.id)
         created += 1
@@ -325,8 +328,8 @@ export async function duplicateBuild(userId: string, deviceId: string, id: strin
     if (ids.length) {
       const copies = await prisma.render.findMany({ where: { id: { in: ids } } })
       for (const copy of copies) {
-        removeFile(copy.imagePath)
-        removeFile(copy.displayPath)
+        await removeFile(copy.imagePath)
+        await removeFile(copy.displayPath)
       }
       await prisma.render.deleteMany({ where: { id: { in: ids } } })
     }
@@ -385,7 +388,7 @@ export async function updateVehicle(
 export async function deleteVehicle(userId: string, id: string) {
   const row = await prisma.vehicle.findFirst({ where: { id, userId } })
   if (!row) throw new JobError(404, "missing_vehicle", "That vehicle is not on this account.")
-  removeFile(row.photoPath || "")
+  await removeFile(row.photoPath || "")
   await prisma.vehicle.delete({ where: { id: row.id } })
   return { ok: true }
 }
@@ -422,3 +425,4 @@ export function fallbackBuildTitle(carLabel: string | null | undefined, productI
   const product = getProduct(productId)
   return (product ? productTitle(product) : "Saved build").slice(0, 80)
 }
+

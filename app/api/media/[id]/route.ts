@@ -1,4 +1,4 @@
-import fs from "fs"
+import { readMedia, mediaExists } from "@/lib/media"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
@@ -18,7 +18,7 @@ export async function GET(
   const download = new URL(request.url).searchParams.get("download")
   const actor = await getActor().catch(() => null)
   const row = await prisma.render.findUnique({ where: { id } })
-  if (!row || !fs.existsSync(row.displayPath)) {
+  if (!row || !(await mediaExists(row.displayPath))) {
     return NextResponse.json({ error: { code: "missing", message: "Render not found." } }, { status: 404 })
   }
   const owns = actor && (row.deviceId === actor.deviceId || (actor.user && row.userId === actor.user.id))
@@ -37,13 +37,13 @@ export async function GET(
     row.entitlement !== "guest" &&
     row.entitlement !== "intro" &&
     row.entitlement !== "cache" &&
-    fs.existsSync(row.imagePath)
+    await mediaExists(row.imagePath)
   const file = sharedView
-    ? await decorateDisplay(fs.readFileSync(fs.existsSync(row.imagePath) ? row.imagePath : row.displayPath), {
+    ? await decorateDisplay(await readMedia(await mediaExists(row.imagePath) ? row.imagePath : row.displayPath), {
         watermark: true,
         demo: row.demo,
       })
-    : fs.readFileSync(paidHd ? row.imagePath : row.displayPath)
+    : await readMedia(paidHd ? row.imagePath : row.displayPath)
   const headers = new Headers({
     "Content-Type": "image/jpeg",
     "Cache-Control": "private, max-age=3600",
@@ -54,3 +54,4 @@ export async function GET(
   }
   return new NextResponse(new Uint8Array(file), { headers })
 }
+

@@ -2,7 +2,7 @@ name: PR Validate
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/share-remix-loop]
   workflow_dispatch:
 
 permissions:
@@ -12,11 +12,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: ci
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/ci
       DIRECT_URL: postgresql://user:pass@localhost:5432/ci
       NEXTAUTH_SECRET: ci-only-not-a-real-secret-ci-only
       AUTH_SECRET: ci-only-not-a-real-secret-ci-only
+      SESSION_SECRET: ci-only-not-a-real-secret-ci-only
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,5 +43,11 @@ jobs:
         run: npm ci --include=dev
       - name: Generate Prisma client
         run: npx prisma generate
+      - name: Storage unit tests
+        run: npm run test:media
+      - name: Tests against disposable Postgres
+        run: npm test
+      - name: Lint changed image files
+        run: npx eslint lib/media.ts lib/media-storage.ts lib/db.ts lib/render-job.ts lib/garage.ts lib/account-delete.ts components/studio/before-after.tsx app/api/media/ app/api/uploads/ app/api/detect/ app/api/renders/ tests/media-persistence.test.ts tests/media-storage.node.mjs
       - name: Build
         run: npm run build

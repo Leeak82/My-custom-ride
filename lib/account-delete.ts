@@ -1,10 +1,13 @@
 import fs from "fs"
+import { removeMedia } from "@/lib/media"
+import { mediaKey } from "@/lib/media-storage"
 import { prisma } from "@/lib/db"
 import { JobError } from "@/lib/render-job"
 
-function removeFile(file: string | null | undefined) {
+async function removeFile(file: string | null | undefined) {
   if (!file || file === "pending") return
-  fs.rmSync(file, { force: true })
+  if (mediaKey(file)) await removeMedia(file)
+  else fs.rmSync(file, { force: true })
 }
 
 /** Removes the account and the vehicles, builds, and quotes stored on it. */
@@ -20,32 +23,32 @@ export async function deleteUserAccount(userId: string) {
     await prisma.lead.deleteMany({ where: { userId } })
   }
   for (const row of renders) {
-    removeFile(row.imagePath)
-    removeFile(row.displayPath)
+    await removeFile(row.imagePath)
+    await removeFile(row.displayPath)
   }
   if (renderIds.length) await prisma.render.deleteMany({ where: { id: { in: renderIds } } })
 
   const logos = await prisma.logoAsset.findMany({ where: { userId } })
-  for (const logo of logos) removeFile(logo.path)
+  for (const logo of logos) await removeFile(logo.path)
   await prisma.logoAsset.deleteMany({ where: { userId } })
 
   const owned = await prisma.shop.findUnique({ where: { ownerUserId: userId } })
   if (owned) {
     const items = await prisma.shopInventoryItem.findMany({ where: { shopSlug: owned.slug } })
-    for (const item of items) removeFile(item.photoPath)
+    for (const item of items) await removeFile(item.photoPath)
     await prisma.shopInventoryItem.deleteMany({ where: { shopSlug: owned.slug } })
     await prisma.shop.delete({ where: { slug: owned.slug } })
   }
 
   const vehicles = await prisma.vehicle.findMany({ where: { userId } })
-  for (const vehicle of vehicles) removeFile(vehicle.photoPath)
+  for (const vehicle of vehicles) await removeFile(vehicle.photoPath)
   await prisma.vehicle.deleteMany({ where: { userId } })
 
   const uploads = await prisma.upload.findMany({ where: { userId } })
   for (const upload of uploads) {
     const stillUsed = await prisma.render.count({ where: { uploadId: upload.id } })
     if (stillUsed) continue
-    removeFile(upload.path)
+    await removeFile(upload.path)
     await prisma.upload.delete({ where: { id: upload.id } })
   }
 
@@ -58,3 +61,4 @@ export async function deleteUserAccount(userId: string) {
   await prisma.user.delete({ where: { id: userId } })
   return { ok: true as const }
 }
+

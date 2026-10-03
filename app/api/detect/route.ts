@@ -1,4 +1,4 @@
-import fs from "fs"
+import { readMedia } from "@/lib/media"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     if (cached) {
       return respond(NextResponse.json({ detection: cached, cached: true }))
     }
-    const detection = await detectPhoto(fs.readFileSync(upload.path))
+    const detection = await detectPhoto(await readMedia(upload.path))
     await prisma.upload.update({ where: { id: upload.id }, data: { detectionJson: JSON.stringify(detection) } })
     await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
     return respond(NextResponse.json({ detection, cached: false }))
@@ -57,3 +57,4 @@ export async function POST(request: Request) {
     return respond(await fail(error, actor.deviceId, actor.user?.id ?? null))
   }
 }
+

@@ -9,6 +9,7 @@
     "db:deploy": "node scripts/prepare-database.mjs --deploy",
     "db:migrate": "node scripts/prepare-database.mjs --migrate",
     "lint": "eslint",
+    "test:media": "node --experimental-strip-types tests/media-storage.node.mjs",
     "test": "node scripts/prepare-database.mjs --test",
     "ab": "tsx --tsconfig tsconfig.json scripts/ab-quality.ts",
     "eval:real": "tsx --tsconfig tsconfig.json scripts/eval-real.ts",

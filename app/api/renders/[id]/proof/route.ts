@@ -1,4 +1,4 @@
-import fs from "fs"
+import { readMedia, mediaExists } from "@/lib/media"
 import sharp from "sharp"
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
@@ -23,9 +23,9 @@ export async function GET(
     const owns = row.deviceId === actor.deviceId || (actor.user && row.userId === actor.user.id)
     if (!owns) throw new JobError(404, "missing_render", "That render is not on this account.")
     if (row.category !== "fleet") throw new JobError(400, "not_fleet", "Proof PDFs are for fleet logo renders.")
-    const path = fs.existsSync(row.imagePath) ? row.imagePath : row.displayPath
-    if (!fs.existsSync(path)) throw new JobError(404, "missing_render", "The proof image is missing.")
-    const jpeg = fs.readFileSync(path)
+    const path = await mediaExists(row.imagePath) ? row.imagePath : row.displayPath
+    if (!(await mediaExists(path))) throw new JobError(404, "missing_render", "The proof image is missing.")
+    const jpeg = await readMedia(path)
     const meta = await sharp(jpeg).metadata()
     let options: { placement?: string; company?: string; phone?: string; website?: string } = {}
     try {
@@ -62,3 +62,4 @@ export async function GET(
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }
 }
+

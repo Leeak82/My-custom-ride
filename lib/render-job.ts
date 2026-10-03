@@ -1,4 +1,5 @@
 import fs from "fs"
+import { readMedia, writeMedia, mediaExists } from "@/lib/media"
 import { randomBytes } from "crypto"
 import {
   getProduct,
@@ -84,7 +85,7 @@ export async function saveUpload(input: {
     },
   })
   const file = uploadPath(row.id)
-  fs.writeFileSync(file, normalized.jpeg)
+  await writeMedia(file, normalized.jpeg)
   const saved = await prisma.upload.update({ where: { id: row.id }, data: { path: file } })
   let headOn = false
   let calipersHiddenFlag = false
@@ -426,9 +427,9 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   const sourcePath = parent ? parent.imagePath : upload.path
   let cacheKey: string | null = null
   let cached: PreparedRender["cached"] = null
-  if (product.category !== "fleet" && fs.existsSync(sourcePath)) {
+  if (product.category !== "fleet" && await mediaExists(sourcePath)) {
     cacheKey = renderCacheKey({
-      photoHash: photoHash(fs.readFileSync(sourcePath)),
+      photoHash: photoHash(await readMedia(sourcePath)),
       vehicle: input.vehicle,
       productId: product.id,
       options,
@@ -562,8 +563,8 @@ async function writeCachedRender(prepared: PreparedRender) {
   })
   const clean = renderPath(row.id, "clean")
   const display = renderPath(row.id, "display")
-  fs.writeFileSync(clean, hit.bytes)
-  fs.writeFileSync(display, hit.bytes)
+  await writeMedia(clean, hit.bytes)
+  await writeMedia(display, hit.bytes)
   return prisma.render.update({
     where: { id: row.id },
     data: { imagePath: clean, displayPath: display },
@@ -578,7 +579,7 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     return { render, variants: [render], credits }
   }
   const { input, charge: entitled, product: part, upload: photo, parent, options, logo, prior } = prepared
-  const source = fs.readFileSync(photo.path)
+  const source = await readMedia(photo.path)
   const started = Date.now()
   const watermark = entitled.watermark
   let storedCache = false
@@ -627,8 +628,8 @@ async function executePrepared(prepared: PreparedRender, aborted?: () => Promise
     })
     const clean = renderPath(row.id, "clean")
     const display = renderPath(row.id, "display")
-    fs.writeFileSync(clean, result.clean)
-    fs.writeFileSync(display, result.display)
+    await writeMedia(clean, result.clean)
+    await writeMedia(display, result.display)
     if (!storedCache && prepared.cacheKey && prepared.cacheTier === prepared.outputTier) {
       storedCache = true
       await saveRenderCache({
@@ -801,3 +802,4 @@ export async function shareRender(id: string, deviceId: string, userId?: string 
   const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
   return toDto(saved)
 }
+
