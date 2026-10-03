@@ -45,3 +45,8 @@ export function categoryPhotoUrl(category: string, section?: string | null) {
 export function groupPhotoUrl(groupId: string) {
   return `/catalog/categories/${CATEGORY_PHOTOS.has(groupId) ? groupId : categoryPhotoId(groupId)}.jpg`
 }
+
+/** One photograph per catalog product. The category photo is only a missing-file fallback. */
+export function productPhotoUrl(productId: string) {
+  return `/catalog/products/${productId}.jpg`
+}

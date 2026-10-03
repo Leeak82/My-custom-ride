@@ -1,14 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AFFILIATE_DISCLOSURE } from "@/lib/affiliates"
-import { getProduct } from "@/lib/catalog"
+import { getProduct, productTitle } from "@/lib/catalog"
 import type { RenderDTO } from "@/lib/dto"
+import { shortPrice } from "@/lib/part-copy"
 import { lookTitle } from "@/lib/studio-layout"
-import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
+import { InfoTip } from "@/components/studio/part-card"
+import { PartThumb } from "@/components/studio/part-illustration"
 import { trackClient } from "@/lib/track-client"
 
 export function GetThisLook({
@@ -20,6 +22,7 @@ export function GetThisLook({
   city,
   defaultZip = "",
   defaultEmail = "",
+  children,
 }: {
   render: RenderDTO | null
   mods: Array<{ productId?: string; label: string; option?: string; shopItemId?: string; fromShop?: string }>
@@ -29,6 +32,7 @@ export function GetThisLook({
   city?: string
   defaultZip?: string
   defaultEmail?: string
+  children?: ReactNode
 }) {
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [message, setMessage] = useState("")
@@ -70,43 +74,63 @@ export function GetThisLook({
   }
 
   const headline = lookTitle(mods)
+  const primary = render.links[0]
   return (
     <div className="grid gap-4">
       <div>
         <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Your parts</p>
         <h3 className="font-heading text-2xl">{headline}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Live retailer prices.</p>
       </div>
-      <ul className="grid gap-2">
+      <ul className="grid gap-3">
         {mods.map((mod) => {
           const product = mod.productId ? getProduct(mod.productId) : null
-          const chips = (mod.option?.split(" · ") ?? []).filter((chip) => chip.trim().split(/\s+/).length <= 4)
+          const price = product ? shortPrice(product) : null
           return (
-            <li key={`${mod.productId}-${mod.option}`}>
+            <li key={`${mod.productId}-${mod.option}`} className="overflow-hidden rounded-2xl border">
               {product ? (
-                <PartOptionRow item={product} extras={[...chips, mod.fromShop ? `From ${mod.fromShop}` : ""].filter(Boolean)} />
+                <>
+                  <PartThumb item={product} label={productTitle(product)} className="aspect-[4/3] w-full" />
+                  <div className="grid gap-1 px-3 py-3">
+                    <span className="text-[11px] tracking-wide text-muted-foreground uppercase">{product.brand}</span>
+                    <span className="font-medium">{product.code ? `${product.code} ${product.model}` : product.model}</span>
+                    {mod.option ? <span className="text-sm text-muted-foreground">{mod.option}</span> : null}
+                    {price ? <span className="text-sm">{price}</span> : null}
+                    {mod.fromShop ? <span className="text-xs text-muted-foreground">From {mod.fromShop}</span> : null}
+                  </div>
+                </>
               ) : (
-                <div className="rounded-2xl border px-3 py-3 text-sm font-medium">{mod.label}</div>
+                <div className="px-3 py-3 text-sm font-medium">{mod.label}</div>
               )}
             </li>
           )
         })}
       </ul>
-      {render.links.length ? (
-        <div className="grid gap-2">
+      {primary ? (
+        <div className="grid gap-3">
+          <a
+            href={primary.href}
+            target="_blank"
+            rel="noreferrer sponsored"
+            className="inline-flex h-12 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+            onClick={() => trackClient("buy_link_clicked", { part: render.productId, retailer: primary.retailer })}
+          >
+            Buy
+          </a>
+          <div className="flex flex-wrap gap-2" aria-label="Retailers">
+            {render.links.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                target="_blank"
+                rel="noreferrer sponsored"
+                className="inline-flex h-8 items-center rounded-full border px-2.5 text-xs font-medium"
+                onClick={() => trackClient("buy_link_clicked", { part: render.productId, retailer: link.retailer })}
+              >
+                {link.retailer}
+              </a>
+            ))}
+          </div>
           <p className="text-xs text-muted-foreground">{AFFILIATE_DISCLOSURE}</p>
-          {render.links.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              target="_blank"
-              rel="noreferrer sponsored"
-              className="inline-flex min-h-11 items-center justify-between rounded-lg border px-3 text-sm"
-              onClick={() => trackClient("buy_link_clicked", { part: render.productId, retailer: link.retailer })}
-            >
-              <span>Search on {link.retailer}</span>
-            </a>
-          ))}
         </div>
       ) : (
         <div className="flex items-center gap-2">
@@ -114,6 +138,7 @@ export function GetThisLook({
           <InfoTip label="Window tint" text="Window tint is installed by a local shop. Request a quote and they can price the job." />
         </div>
       )}
+      {children}
       <form id="studio-quote" action={onSubmit} className="grid gap-3 scroll-mt-4">
         {shopSlug ? (
           <>

@@ -86,6 +86,14 @@ export function fitmentBadge(input: {
       detail: `${spec.boltPattern} matches, and ${diameter} in is within an inch of a factory diameter (${spec.diameters.join(", ")}). Confirm the offset.${estimated}`,
     }
   }
+  const known = [...spec.diameters, ...spec.plusDiameters]
+  if (known.length && known.every((item) => Math.abs(item - diameter) > 2)) {
+    return {
+      status: "wont",
+      label: "Won't fit",
+      detail: `${diameter} in is more than 2 inches from every recorded diameter (${known.join(", ")}).${estimated}`,
+    }
+  }
   return {
     status: "mods",
     label: "Fits with spacers or mods",
@@ -137,4 +145,36 @@ function tireBadge(tire: string, spec: FitmentSpec): FitmentBadge {
     label: "Fits with spacers or mods",
     detail: `${tire} is not one of the recorded tire sizes. A shop confirms it before you render.${estimated}`,
   }
+}
+
+/** Sizes whose badge is not Won't fit. An unknown vehicle keeps the catalog list. */
+export function offeredWheelSizes(productId: string, sizes: string[], spec: FitmentSpec | null) {
+  if (!spec || spec.source === "none" || !spec.boltPattern) return sizes
+  return sizes.filter((size) => fitmentBadge({ productId, size, spec })?.status !== "wont")
+}
+
+/** Factory diameter nearest the middle of the fitment record, then the closest offered size. */
+export function preferredFitSize(productId: string, sizes: string[], spec: FitmentSpec | null) {
+  const offered = offeredWheelSizes(productId, sizes, spec)
+  if (!offered.length) return undefined
+  const targets = spec?.diameters?.length ? spec.diameters : spec?.plusDiameters ?? []
+  if (!targets.length) return offered[offered.length - 1]
+  const target = targets[Math.floor((targets.length - 1) / 2)]
+  let best = offered[0]
+  let bestDist = Number.POSITIVE_INFINITY
+  for (const size of offered) {
+    const diameter = diameterOf(size)
+    if (diameter == null) continue
+    const dist = Math.abs(diameter - target)
+    if (dist < bestDist) {
+      best = size
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+export function wontFitYour(make?: string | null, model?: string | null) {
+  const name = [make, model].map((part) => part?.trim()).filter(Boolean).join(" ")
+  return name ? `Won't fit your ${name}` : "Won't fit"
 }

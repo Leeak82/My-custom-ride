@@ -2,6 +2,7 @@
 
 import { useId } from "react"
 import { BRAND_LOCKUP, BRAND_NAME } from "@/lib/brand"
+import { headingFont } from "@/lib/fonts"
 import { cn } from "@/lib/utils"
 
 const WIDTH = { sm: 188, md: 248, lg: 420 } as const
@@ -38,7 +39,7 @@ export function Wordmark({
         x="0"
         y="118"
         fill={`url(#${chrome})`}
-        fontFamily="Anton Local, Impact, Arial Narrow, sans-serif"
+        fontFamily={headingFont.style.fontFamily}
         fontSize="118"
         letterSpacing="-2"
       >
@@ -49,7 +50,7 @@ export function Wordmark({
         x="268"
         y="86"
         fill="#f4f7f8"
-        fontFamily="Anton Local, Impact, Arial Narrow, sans-serif"
+        fontFamily={headingFont.style.fontFamily}
         fontSize="34"
         letterSpacing="3.5"
       >

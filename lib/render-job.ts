@@ -28,6 +28,8 @@ import { normalizePhoto } from "@/lib/images"
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
+import { fitmentBadge, wontFitYour } from "@/lib/fitment/badge"
+import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
@@ -422,6 +424,18 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
   }
   const options = normalizeOptions(product, input.options)
+  if (product.category === "wheels" && input.vehicle?.make && input.vehicle.model && input.vehicle.year) {
+    const spec = lookupLocalFitment({
+      year: input.vehicle.year,
+      make: input.vehicle.make,
+      model: input.vehicle.model,
+      trim: input.vehicle.trim,
+    })
+    const badge = fitmentBadge({ productId: product.id, size: options.size, spec })
+    if (badge?.status === "wont") {
+      throw new JobError(400, "wont_fit", `${wontFitYour(input.vehicle.make, input.vehicle.model)}. Pick a wheel and size this vehicle can use.`)
+    }
+  }
   if (product.category === "fleet") {
     const snap = await creditSnapshot(input.deviceId, input.userId)
     if (!snap.logo) {

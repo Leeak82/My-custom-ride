@@ -33,6 +33,7 @@ import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
+import { fitmentBadge, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { modGroupDescription, modGroups, type ModGroup } from "@/lib/mod-offers"
 import {
@@ -534,7 +535,15 @@ export function StudioApp({
       removeMod(item.id)
       return
     }
-    const nextOptions = normalizeOptions(item)
+    if (item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && item.sizes?.length) {
+      const offered = offeredWheelSizes(item.id, item.sizes, spec)
+      if (!offered.length) {
+        toast.error(wontFitYour(vehicle?.make, vehicle?.model), { position: "bottom-center", duration: 2800 })
+        return
+      }
+    }
+    const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec) : undefined
+    const nextOptions = fitted ? { ...normalizeOptions(item), size: fitted } : normalizeOptions(item)
     setBuild((current) => [...current, { product: item, options: nextOptions }])
     setEditing(item)
     setOptions(nextOptions)
@@ -630,6 +639,11 @@ export function StudioApp({
     const preview = build.filter((mod) => !mod.product.shopItemId)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
+      return
+    }
+    const blocked = preview.find((mod) => mod.product.category === "wheels" && fitmentBadge({ productId: mod.product.id, size: mod.options.size, spec })?.status === "wont")
+    if (blocked && vehicle?.listed !== false && vehicle?.class !== "motorcycle") {
+      setError(`${wontFitYour(vehicle?.make, vehicle?.model)}. Pick a wheel and size this vehicle can use.`)
       return
     }
     setBusy("render")
@@ -1029,20 +1043,22 @@ export function StudioApp({
 
         {step === 5 ? (
           <div className="mt-4 grid gap-4">
-            {active && framed ? (
-              <BeforeAfter key={sliderIdentity(active.id, `${framed.url}-parts`)} before={framed.url} after={active.imageUrl} beforeLabel={framed.label} />
+            {active ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={active.imageUrl} alt="Your build" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
-            <ShopPanel
-              zip={zip}
-              onZip={setZip}
-              onCity={setQuoteCity}
-              kind={shopKind(editing, vehicle)}
-              selectedShop={quoteTarget}
-              onPick={pickQuoteShop}
-            />
-            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail} />
+            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail}>
+              <ShopPanel
+                zip={zip}
+                onZip={setZip}
+                onCity={setQuoteCity}
+                kind={shopKind(editing, vehicle)}
+                selectedShop={quoteTarget}
+                onPick={pickQuoteShop}
+              />
+            </GetThisLook>
             <div className="flex flex-wrap gap-3 text-sm">
               {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
               {active && !signedIn ? (
@@ -1058,7 +1074,7 @@ export function StudioApp({
       </div>
       </div>
 
-      <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="studio-actions shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-3xl gap-2">
           {step > 1 ? (
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
