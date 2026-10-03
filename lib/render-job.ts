@@ -1,4 +1,5 @@
 import fs from "fs"
+import sharp from "sharp"
 import { readMedia, writeMedia, mediaExists } from "@/lib/media"
 import { randomBytes } from "crypto"
 import {
@@ -280,12 +281,26 @@ async function ownedJob(id: string, actor: { deviceId: string; userId: string | 
 async function failRenderJob(id: string, failure: { code: string; message: string }) {
   const row = await prisma.renderJob.findUnique({ where: { id } })
   if (!row || row.status !== "running") return
+  if (row.chargeSource === "guest" && row.guestId && !row.refunded) {
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.renderJob.updateMany({
+        where: { id, status: "running" },
+        data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message, refunded: true },
+      })
+      if (claimed.count !== 1) return
+      await tx.guestClaim.updateMany({
+        where: { id: row.guestId!, status: "held", renderId: null },
+        data: { status: "released" },
+      })
+    })
+    return
+  }
   const claimed = await prisma.renderJob.updateMany({
     where: { id, status: "running" },
     data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message },
   })
   if (claimed.count !== 1 || row.refunded || !isChargeSource(row.chargeSource)) return
-  if (row.chargeSource !== "guest" && !row.userId) return
+  if (!row.userId) return
   await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId })
   await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
 }
@@ -644,7 +659,8 @@ async function executePrepared(
           logo,
           onStage,
         })
-        await assertRenderOutput(result.raw, result.width, result.height)
+        const rawMeta = await sharp(result.raw).metadata()
+        await assertRenderOutput(result.raw, rawMeta.width!, rawMeta.height!)
         await assertRenderOutput(result.clean, result.width, result.height)
         await assertRenderOutput(result.display, result.width, result.height)
         break
