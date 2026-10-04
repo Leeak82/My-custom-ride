@@ -1,0 +1,104 @@
+import { createHash } from "node:crypto"
+import { describe, expect, it } from "vitest"
+import sharp from "sharp"
+import { clampLogoScale, getProduct, normalizeOptions } from "@/lib/catalog"
+import { rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
+import { logoQuadFromTransform } from "@/lib/logo-placement"
+
+async function changedArea(before: Buffer, after: Buffer) {
+  const a = await sharp(before).removeAlpha().raw().toBuffer()
+  const b = await sharp(after).removeAlpha().raw().toBuffer()
+  let changed = 0
+  for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 20) changed++
+  return changed
+}
+
+async function fixture(width: number, height: number) {
+  return sharp({ create: { width, height, channels: 4, background: { r: 240, g: 40, b: 30, alpha: 1 } } }).png().toBuffer()
+}
+
+describe("fleet logo uploads", () => {
+  it("rejects files over 5 MB before decoding", async () => {
+    await expect(rasterizeLogo(Buffer.alloc(5 * 1024 * 1024 + 1), "image/png")).rejects.toThrow("5 MB")
+  })
+
+  it("checks actual format and dimensions regardless of the supplied label", async () => {
+    await expect(rasterizeLogo(Buffer.from("not an image"), "image/png")).rejects.toThrow("valid PNG")
+    const wide = await fixture(4001, 1)
+    await expect(rasterizeLogo(wide, "image/jpeg")).rejects.toThrow("4000 px")
+    const exactSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="10"><rect width="4000" height="10" fill="red"/></svg>')
+    await expect(rasterizeLogo(exactSvg, "text/plain")).resolves.toBeInstanceOf(Buffer)
+  })
+
+  it.each([
+    '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://example.com/a.png"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><style>@import "file:///etc/passwd";</style></svg>',
+    '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&xxe;</svg>',
+  ])("blocks active SVG resources without fetching them", async (svg) => {
+    await expect(rasterizeLogo(Buffer.from(svg), "image/svg+xml")).rejects.toThrow("external resources or entities")
+  })
+
+  it("scans the complete SVG while allowing an Illustrator SVG 1.1 doctype", async () => {
+    const delayed = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${" ".repeat(600)}<image href="file:///etc/passwd"/></svg>`
+    await expect(rasterizeLogo(Buffer.from(delayed), "image/svg+xml")).rejects.toThrow("external resources")
+    const illustrator = Buffer.from('<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>')
+    await expect(rasterizeLogo(illustrator, "image/svg+xml")).resolves.toBeInstanceOf(Buffer)
+  })
+
+  it.each([[255, "white"], [0, "black"]] as const)("keys a uniform %s JPEG background", async (background, _name) => {
+    void _name
+    const jpeg = await sharp({ create: { width: 120, height: 80, channels: 3, background: { r: background, g: background, b: background } } })
+      .composite([{ input: Buffer.from('<svg width="120" height="80"><circle cx="60" cy="40" r="22" fill="red"/></svg>') }]).jpeg().toBuffer()
+    const keyed = await rasterizeLogo(jpeg, "image/jpeg")
+    const pixel = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    expect(pixel.data[3]).toBeLessThan(20)
+    expect(pixel.data[(40 * pixel.info.width + 60) * 4 + 3]).toBeGreaterThan(240)
+  })
+
+  it.each([[180, 180], [360, 90]])("stamps %ix%i logos at every scale and grows the painted area", async (width, height) => {
+    const base = await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 90, g: 110, b: 130 } } }).jpeg().toBuffer()
+    const logo = await fixture(width, height)
+    const areas: number[] = []
+    for (const scale of [0.6, 1, 1.4]) {
+      const stamped = await stampLogo(base, { logo, placement: "driver_door", lines: [], scale })
+      areas.push(await changedArea(base, stamped))
+    }
+    expect(areas[1]).toBeGreaterThan(areas[0])
+    expect(areas[2]).toBeGreaterThan(areas[1])
+  })
+
+  it("renders every placement differently", async () => {
+    const base = await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 90, g: 110, b: 130 } } }).jpeg().toBuffer()
+    const logo = await fixture(200, 100)
+    const hashes = await Promise.all(["driver_door", "passenger_door", "tailgate", "hood"].map(async (placement) => createHash("sha256").update(await stampLogo(base, { logo, placement, lines: [] })).digest("hex")))
+    expect(new Set(hashes).size).toBe(4)
+  })
+
+  it("uses shared normalized coordinates without mirroring the logo or its text", async () => {
+    const photoWidth = 500; const photoHeight = 300
+    const base = await sharp({ create: { width: photoWidth, height: photoHeight, channels: 3, background: "#777777" } }).png().toBuffer()
+    const logo = await sharp({ create: { width: 200, height: 80, channels: 4, background: "transparent" } }).composite([
+      { input: Buffer.from('<svg width="200" height="80"><rect width="90" height="80" fill="red"/><rect x="110" width="90" height="80" fill="blue"/></svg>') },
+    ]).png().toBuffer()
+    const transform = { x: 0.7, y: 0.3, scale: 1, rotation: 0 }
+    const quad = logoQuadFromTransform(transform, 200, 80, photoWidth, photoHeight)
+    const stamped = await stampLogo(base, { logo, placement: "passenger_door", lines: ["ABC"], transform })
+    const raw = await sharp(stamped).raw().toBuffer({ resolveWithObject: true })
+    const centerX = quad.reduce((sum, [x]) => sum + x, 0) / 4
+    const centerY = quad.reduce((sum, [, y]) => sum + y, 0) / 4
+    expect(Math.abs(centerX * photoWidth - 350)).toBeLessThan(1)
+    expect(Math.abs(centerY * photoHeight - 90)).toBeLessThan(1)
+    const left = (Math.round(centerY * photoHeight) * raw.info.width + Math.round((centerX - 0.08) * photoWidth)) * raw.info.channels
+    const right = (Math.round(centerY * photoHeight) * raw.info.width + Math.round((centerX + 0.08) * photoWidth)) * raw.info.channels
+    expect(raw.data[left]).toBeGreaterThan(raw.data[left + 2])
+    expect(raw.data[right + 2]).toBeGreaterThan(raw.data[right])
+  })
+
+  it("maps legacy placements and clamps logo scale", () => {
+    expect(clampLogoScale(0.1)).toBe(0.6)
+    expect(clampLogoScale(2)).toBe(1.4)
+    const fleet = getProduct("fleet-doors")!
+    expect(normalizeOptions(fleet, { placement: "doors", logoScale: 9 })).toMatchObject({ placement: "driver_door", logoScale: 1.4 })
+    expect(normalizeOptions(fleet, { placement: "rear" }).placement).toBe("tailgate")
+  })
+})

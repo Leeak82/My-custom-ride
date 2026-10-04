@@ -6,6 +6,7 @@ import { assessQa, LEAK_OUTSIDE, measureDrift, type Drift } from "@/lib/qa"
 import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
+import type { LogoTransform } from "@/lib/logo-placement"
 import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
 import { renderOutput } from "@/lib/plans"
 import { noteMemory } from "@/lib/render-memory"
@@ -55,7 +56,7 @@ export async function runEditPipeline(input: {
   /** Paid HD. Free and guest renders stay phone-size medium on the same model. */
   hd?: boolean
   maxEdge?: number
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform }
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
@@ -177,6 +178,8 @@ export async function runEditPipeline(input: {
       logo: input.logo.png,
       placement: input.logo.placement,
       lines: input.logo.lines,
+      scale: input.logo.scale,
+      transform: input.logo.transform,
     })
   }
   if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {

@@ -11,6 +11,7 @@ import {
   type PhotoKind,
   type RenderOptions,
 } from "@/lib/catalog"
+import type { LogoTransform } from "@/lib/logo-placement"
 import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, RenderQualityError, runEditPipeline } from "@/lib/ai/pipeline"
@@ -131,7 +132,7 @@ type PreparedRender = {
   upload: { id: string; path: string; kind: string }
   parent: { id: string } | null
   options: RenderOptions
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform }
   prior: string[]
   photoKind: string
   cacheKey: string | null
@@ -567,7 +568,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     )
   }
 
-  let logo: { png: Buffer; placement: string; lines: string[] } | undefined
+  let logo: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
       await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
@@ -590,6 +591,8 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       png: logoBytes,
       placement: options.placement || "doors",
       lines: [options.company, options.phone, options.website].filter((line): line is string => Boolean(line)),
+      scale: options.logoScale,
+      transform: options.logoPlacement,
     }
   }
   const prior = parent ? await chainLabels(parent.id) : []
@@ -924,4 +927,3 @@ export async function shareRender(id: string, deviceId: string, userId?: string 
   const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
   return toDto(saved)
 }
-
