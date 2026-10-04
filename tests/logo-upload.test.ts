@@ -4,6 +4,7 @@ import sharp from "sharp"
 import { clampLogoScale, getProduct, normalizeOptions } from "@/lib/catalog"
 import { logoCard, logoCardLayout, rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
 import { logoQuadFromTransform } from "@/lib/logo-placement"
+import { previewLogoCardLayout } from "@/lib/logo-preview"
 
 async function changedArea(before: Buffer, after: Buffer) {
   const a = await sharp(before).removeAlpha().raw().toBuffer()
@@ -65,21 +66,29 @@ describe("fleet logo uploads", () => {
     expect(raw.data[(60 * raw.info.width + 80) * 4 + 3]).toBeGreaterThan(240)
   })
 
-  it.each([0, 2, 3])("preview and server card centres match within 1%% with %i text lines", async (lineCount) => {
+  it.each([0, 2, 3])("real preview layout tracks stampLogo output with %i text lines", async (lineCount) => {
+    const photoWidth = 1200, photoHeight = 600
+    const base = await sharp({ create: { width: photoWidth, height: photoHeight, channels: 3, background: "#777777" } }).png().toBuffer()
     const logo = await fixture(200, 100)
     const lines = ["Company", "555-0100", "example.com"].slice(0, lineCount)
-    const card = await logoCard(logo, lines)
-    const meta = await sharp(card).metadata()
-    const expected = logoCardLayout(720, 360, lineCount)
-    expect(meta.width).toBe(expected.width)
-    expect(meta.height).toBe(expected.height)
+    const mark = await sharp(logo).resize({ width: 720, height: 720, fit: "inside" }).metadata()
+    const previewLayout = previewLogoCardLayout(mark.width!, mark.height!, lineCount)
     const transform = { x: 0.62, y: 0.44, scale: 1, rotation: 0 }
-    const server = logoQuadFromTransform(transform, meta.width!, meta.height!, 1200, 600)
-    const preview = logoQuadFromTransform(transform, expected.width, expected.height, 1200, 600)
-    const centre = (quad: typeof server) => [quad.reduce((n, [x]) => n + x, 0) / 4, quad.reduce((n, [, y]) => n + y, 0) / 4]
-    const [sx, sy] = centre(server); const [px, py] = centre(preview)
-    expect(Math.abs(sx - px)).toBeLessThan(0.01)
-    expect(Math.abs(sy - py)).toBeLessThan(0.01)
+    const previewQuad = logoQuadFromTransform(transform, previewLayout.width, previewLayout.height, photoWidth, photoHeight)
+    const stamped = await stampLogo(base, { logo, placement: "driver_door", lines, transform })
+    const before = await sharp(base).removeAlpha().raw().toBuffer()
+    const after = await sharp(stamped).removeAlpha().raw().toBuffer()
+    let minX = photoWidth, minY = photoHeight, maxX = 0, maxY = 0
+    for (let y = 0; y < photoHeight; y++) for (let x = 0; x < photoWidth; x++) {
+      const i = (y * photoWidth + x) * 3
+      if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 30) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+      }
+    }
+    const actual = [(minX + maxX) / 2 / photoWidth, (minY + maxY) / 2 / photoHeight]
+    const expected = [previewQuad.reduce((n, [x]) => n + x, 0) / 4, previewQuad.reduce((n, [, y]) => n + y, 0) / 4]
+    expect(Math.abs(actual[0] - expected[0])).toBeLessThan(0.03)
+    expect(Math.abs(actual[1] - expected[1])).toBeLessThan(0.03)
   })
 
   it.each([[180, 180], [360, 90]])("stamps %ix%i logos at every scale and grows the painted area", async (width, height) => {

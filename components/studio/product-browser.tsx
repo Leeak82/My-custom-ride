@@ -16,6 +16,7 @@ import type { FeedOffer } from "@/lib/feeds/types"
 import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
 import { clampLogoTransformToBounds, logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform } from "@/lib/logo-placement"
+import { previewLogoCardLayout } from "@/lib/logo-preview"
 
 type OptionsUpdate = RenderOptions | ((current: RenderOptions) => RenderOptions)
 
@@ -636,8 +637,7 @@ function FleetFields({
   const transform = normalizeLogoTransform(options.logoPlacement, placement)
   const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
   useEffect(() => {
-    const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0
-    setLogoSize({ width: Math.max(markSize.width, cleanLines.length ? 720 : 0) + 40, height: markSize.height + (textH ? textH + 16 : 0) + 16 })
+    setLogoSize(previewLogoCardLayout(markSize.width, markSize.height, cleanLines.length))
   }, [cleanLines.length, markSize.width, markSize.height])
   const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
   const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
