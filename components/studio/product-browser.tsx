@@ -80,6 +80,7 @@ export function ProductBrowser({
   shopMenu = null,
   photoUrl = null,
   signedIn = false,
+  fleetAllowed = false,
   onSignIn,
 }: {
   category: CategoryId
@@ -98,6 +99,7 @@ export function ProductBrowser({
   shopMenu?: ShopMenu | null
   photoUrl?: string | null
   signedIn?: boolean
+  fleetAllowed?: boolean
   onSignIn?: () => void
 }) {
   void kind
@@ -167,13 +169,14 @@ export function ProductBrowser({
             type="button"
             role="tab"
             aria-selected={item.id === category}
-            onClick={() => onCategory(item.id)}
+            disabled={item.id === "fleet" && !fleetAllowed}
+            onClick={() => { if (item.id !== "fleet" || fleetAllowed) onCategory(item.id) }}
             className={cn(
               "min-h-11 shrink-0 rounded-full px-3 text-sm",
               item.id === category ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
             )}
           >
-            {item.label}
+            {item.label}{item.id === "fleet" && !fleetAllowed ? " · Plan" : ""}
           </button>
         ))}
       </div>
@@ -239,7 +242,7 @@ export function ProductBrowser({
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
           const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
-          const blocked = Boolean(block)
+          const blocked = Boolean(block) || (item.category === "fleet" && !fleetAllowed)
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -530,7 +533,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
+      {product?.category === "fleet" && !fleetAllowed ? <p className="rounded-xl border p-3 text-sm text-muted-foreground">Fleet logo renders require a plan.</p> : product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
       {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>

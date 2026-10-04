@@ -656,6 +656,11 @@ export function StudioApp({
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
     }
+    const fleetWithoutLogo = preview.find((mod) => mod.product.category === "fleet" && !mod.options.logoId)
+    if (fleetWithoutLogo) {
+      setError("Add a logo before rendering Fleet.")
+      return
+    }
     const blocked = preview.find((mod) => selectionBlock(mod.product, vehicle, spec, mod.options.size))
     if (blocked) {
       setError(`${selectionBlock(blocked.product, vehicle, spec, blocked.options.size)}. Pick a part this vehicle can use.`)
@@ -726,6 +731,7 @@ export function StudioApp({
           const code = body?.error?.code as string | undefined
           const message = body?.error?.message as string | undefined
           if (stopsTheBuild(code)) {
+            noteFailure(mod, message)
             applyRenderFailure(code, message)
             rememberJob(null)
             return
@@ -744,6 +750,7 @@ export function StudioApp({
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
         if (stopsTheBuild(coded.code)) {
+          noteFailure(mod, coded.message)
           applyRenderFailure(coded.code, coded.message)
           return
         }
@@ -1192,6 +1199,7 @@ export function StudioApp({
                 shopMenu={shopMenu}
                 photoUrl={active?.imageUrl || upload?.url || null}
                 signedIn={signedIn}
+                fleetAllowed={Boolean(signedIn && credits?.planId)}
                 onSignIn={() => setPaywall("auth")}
               />
             ) : null}
