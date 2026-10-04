@@ -86,13 +86,14 @@ export const STUDIO_SAMPLES: StudioSample[] = [
   },
   {
     src: "/samples/golf-gti-interior.jpg",
-    label: "Golf GTI cabin",
+    label: "Golf GTI interior",
     credit: "Berlin tommy, CC BY-SA 4.0",
   },
 ]
 
 const COUPE_MODELS = ["mustang", "camaro", "corvette", "brz", "gr86", "86", "supra", "mx-5", "miata", "911", "cayman"]
 const HATCH_MODELS = ["fit", "c-hr", "chr", "prius"]
+const SUV_MODELS = ["rav4", "cr-v", "crv", "pilot", "highlander", "4runner", "explorer", "tahoe", "equinox", "tucson", "sportage", "forester", "outback", "wrangler"]
 const MINIVAN_MODELS = ["odyssey", "sienna"]
 const KNOWN_BODY: BodyStyle[] = ["sedan", "coupe", "hatch", "wagon", "suv", "van", "truck", "convertible", "motorcycle"]
 
@@ -112,6 +113,7 @@ export function bodyStyleFor(input: { vehicleType?: string | null; model?: strin
   if (HATCH_MODELS.some((name) => namesModel(model, name))) return "hatch"
   if (MINIVAN_MODELS.some((name) => namesModel(model, name))) return "van"
   if (trim.includes("coupe") || COUPE_MODELS.some((name) => namesModel(model, name))) return "coupe"
+  if (SUV_MODELS.some((name) => namesModel(model, name))) return "suv"
   if (input.vehicleType === "truck" || model.includes("f-150") || model.includes("silverado") || model.includes("1500")) return "truck"
   if (input.vehicleType === "mpv") return "suv"
   if (input.vehicleType === "passenger car") return "sedan"

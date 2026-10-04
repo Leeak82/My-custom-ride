@@ -1,4 +1,5 @@
 import { createHash } from "crypto"
+import { MAX_RENDER_MODS } from "@/lib/studio-flow"
 import { SignJWT, jwtVerify } from "jose"
 import { sessionSecret, cookieBase } from "@/lib/config"
 import { prisma } from "@/lib/db"
@@ -164,6 +165,31 @@ async function blockedBySomeoneElse(input: {
   })
   if (ipUsed >= cap) return denial("guest_limited", `This network already used today's free render. ${GUEST_SIGN_IN}`)
   return null
+}
+
+/**
+ * Later mods in the same build reuse the one guest render.
+ * The claim must already point at a render in this parent chain, and the chain must be under 4 mods.
+ */
+export async function reuseGuestStack(input: { guestId: string; parentRenderId: string }) {
+  const claim = await prisma.guestClaim.findUnique({ where: { id: input.guestId } })
+  if (!claim?.renderId || (claim.status !== "saved" && claim.status !== "held")) {
+    return { ok: false as const, reason: "fresh" as const }
+  }
+  const ids: string[] = []
+  let current: string | null = input.parentRenderId
+  while (current && ids.length < MAX_RENDER_MODS + 2) {
+    ids.push(current)
+    const row: { parentRenderId: string | null } | null = await prisma.render.findUnique({
+      where: { id: current },
+      select: { parentRenderId: true },
+    })
+    if (!row) return { ok: false as const, reason: "fresh" as const }
+    current = row.parentRenderId
+  }
+  if (!ids.includes(claim.renderId)) return { ok: false as const, reason: "fresh" as const }
+  if (ids.length >= MAX_RENDER_MODS) return { ok: false as const, reason: "full" as const }
+  return { ok: true as const }
 }
 
 export async function finishGuestRender(guestId: string, renderId: string) {

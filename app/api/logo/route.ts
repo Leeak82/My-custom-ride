@@ -14,6 +14,18 @@ export const runtime = "nodejs"
 
 export const dynamic = "force-dynamic"
 
+export async function GET(request: Request) {
+  const actor = await getActor()
+  try {
+    if (!actor.user) throw new JobError(401, "auth_required", "Sign in to view this logo.")
+    const id = new URL(request.url).searchParams.get("id") || ""
+    const asset = await prisma.logoAsset.findFirst({ where: { id, userId: actor.user.id, deviceId: actor.deviceId }, select: { bytes: true, path: true } })
+    const bytes = asset?.bytes?.byteLength ? Buffer.from(asset.bytes) : asset?.path && fs.existsSync(asset.path) ? fs.readFileSync(asset.path) : null
+    if (!bytes) throw new JobError(404, "missing_logo", "Logo not found.")
+    return withDevice(new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" } }), actor.deviceId, actor.needsDeviceCookie)
+  } catch (error) { return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie) }
+}
+
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
@@ -23,13 +35,10 @@ export async function POST(request: Request) {
     }
     const form = await request.formData()
     const file = form.get("file")
-    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG or SVG logo.")
-    if (file.size > 8 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 8 MB.")
+    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG, JPEG, WebP, or SVG logo.")
+    if (file.size > 5 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 5 MB.")
     const bytes = Buffer.from(await file.arrayBuffer())
-    const mime = file.type || (looksSvg(bytes) ? "image/svg+xml" : "image/png")
-    if (mime !== "image/png" && mime !== "image/svg+xml" && !looksSvg(bytes)) {
-      throw new JobError(400, "bad_logo", "Upload a PNG or SVG. Other formats are not accepted.")
-    }
+    const mime = file.type || "application/octet-stream"
     let png: Buffer
     try {
       png = await rasterizeLogo(bytes, mime)
@@ -59,16 +68,11 @@ export async function POST(request: Request) {
       data: { path, bytes: new Uint8Array(png) },
     })
     return withDevice(
-      NextResponse.json({ id: saved.id, width: saved.width, height: saved.height }),
+      NextResponse.json({ id: saved.id, width: saved.width, height: saved.height, url: `/api/logo?id=${encodeURIComponent(saved.id)}` }),
       actor.deviceId,
       actor.needsDeviceCookie,
     )
   } catch (error) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }
-}
-
-function looksSvg(bytes: Buffer) {
-  const head = bytes.subarray(0, 200).toString("utf8").trim().toLowerCase()
-  return head.startsWith("<svg") || head.includes("<svg")
 }

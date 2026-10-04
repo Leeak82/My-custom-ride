@@ -6,6 +6,7 @@ import { assessQa, LEAK_OUTSIDE, measureDrift, type Drift } from "@/lib/qa"
 import { logCostEvent } from "@/lib/ai/cost-log"
 import { compositeChanged, compositeMasked, decorateDisplay, normalizePhoto } from "@/lib/images"
 import { stampLogo } from "@/lib/logo-stamp"
+import type { LogoTransform } from "@/lib/logo-placement"
 import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib/visible"
 import { renderOutput } from "@/lib/plans"
 import { noteMemory } from "@/lib/render-memory"
@@ -55,7 +56,7 @@ export async function runEditPipeline(input: {
   /** Paid HD. Free and guest renders stay phone-size medium on the same model. */
   hd?: boolean
   maxEdge?: number
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform }
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
@@ -137,7 +138,16 @@ export async function runEditPipeline(input: {
     await input.onStage?.("checking")
     noteMemory("checking")
     lastDrift = await measureDrift(normalized.jpeg, edited.image, mask)
-    const qa = acceptEditQa(lastDrift, input.product.category)
+    let qa = acceptEditQa(lastDrift, input.product.category)
+    const needsVisible =
+      input.product.category === "tint" ||
+      input.product.category === "wrap" ||
+      input.product.category === "interior" ||
+      input.product.category === "upholstery"
+    if (!qa.ok && needsVisible && qa.reason === "too_little_change") {
+      const moved = await changedFraction(normalized.jpeg, edited.image)
+      qa = acceptEditQa(lastDrift, input.product.category, moved)
+    }
     leak = lastDrift.outside > LEAK_OUTSIDE
     passed = qa.ok || demo
     if (!qa.ok && !demo) failureReason = qa.reason === "identity_leak" ? "identity_leak" : "too_little_change"
@@ -151,14 +161,25 @@ export async function runEditPipeline(input: {
   const changedMode = process.env.COMPOSITE_MODE
     ? process.env.COMPOSITE_MODE === "changed"
     : !demo && !maskPng
+  const glassOrPaint = input.product.category === "tint" || input.product.category === "wrap"
+  const cabin = input.product.category === "interior" || input.product.category === "upholstery"
   let clean = changedMode
-    ? (await compositeChanged(normalized.jpeg, lastImage, gate.limit ? { limit: gate.limit } : {})).image
+    ? (await compositeChanged(normalized.jpeg, lastImage, {
+        ...(gate.limit ? { limit: gate.limit } : {}),
+        ...(input.product.category === "tint" ? { threshold: 8 } : {}),
+      })).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
+  if ((glassOrPaint || cabin) && changedMode && (await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
+    const open = await compositeChanged(normalized.jpeg, lastImage, input.product.category === "tint" ? { threshold: 8 } : {})
+    if (open.changedFraction >= VISIBLE_CHANGE_MIN) clean = open.image
+  }
   if (input.logo) {
     clean = await stampLogo(clean, {
       logo: input.logo.png,
       placement: input.logo.placement,
       lines: input.logo.lines,
+      scale: input.logo.scale,
+      transform: input.logo.transform,
     })
   }
   if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
@@ -183,9 +204,10 @@ export async function runEditPipeline(input: {
   }
 }
 
-/** Interior edits are small. A second attempt doubles the cost when the cabin barely moves. */
+/** Audio stays one attempt. Seats, wheels, dash, and trim get a second pass when the first is too faint. */
 export function pipelineAttemptLimit(category: string) {
-  if (category === "interior" || category === "upholstery" || category === "audio") return 1
+  if (category === "audio") return 1
+  if (category === "interior" || category === "upholstery") return 2
   return Math.max(1, Number(process.env.PIPELINE_MAX_ATTEMPTS || 2))
 }
 
@@ -193,10 +215,18 @@ export function pipelineAttemptLimit(category: string) {
  * Steering and ambient edits often move fewer than 4 gray levels.
  * That is still a real edit. Identity leak stays a failure, and it does not buy another attempt.
  */
-export function acceptEditQa(drift: Drift, category: string) {
+export function acceptEditQa(drift: Drift, category: string, visibleFraction?: number) {
   const qa = assessQa(drift)
   if (qa.ok) return qa
-  if ((category === "interior" || category === "upholstery" || category === "audio") && qa.reason === "too_little_change") {
+  if (category === "audio" && qa.reason === "too_little_change") {
+    return { ok: true as const, reason: null }
+  }
+  // A cabin edit has to move the photo. A mask that barely overlaps still counts when the image changed.
+  if ((category === "interior" || category === "upholstery") && qa.reason === "too_little_change" && (visibleFraction ?? 0) >= 0.012) {
+    return { ok: true as const, reason: null }
+  }
+  // A tint or wrap mask can miss an SUV's glass or panels. Keep the edit when the photo itself changed.
+  if ((category === "tint" || category === "wrap") && qa.reason === "too_little_change" && (visibleFraction ?? 0) >= 0.008) {
     return { ok: true as const, reason: null }
   }
   return qa

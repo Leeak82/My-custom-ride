@@ -1,12 +1,15 @@
 export const STUDIO_STEPS = [
   { id: 1, label: "Add your photo", short: "Photo", next: "Next: confirm vehicle" },
-  { id: 2, label: "Confirm your vehicle", short: "Vehicle", next: "Next: pick mods" },
+  { id: 2, label: "Confirm your vehicle", short: "Vehicle", next: "Next" },
   { id: 3, label: "Pick your mods", short: "Mods", next: "Next: render & compare" },
   { id: 4, label: "Render & compare", short: "Render", next: "Next: get parts" },
   { id: 5, label: "Get parts & quotes", short: "Parts", next: "Share this look" },
 ] as const
 
 export type StudioStep = 1 | 2 | 3 | 4 | 5
+
+/** One render applies at most this many selected mods. */
+export const MAX_RENDER_MODS = 4
 
 export type FlowState = {
   hasPhoto: boolean
@@ -101,7 +104,7 @@ export function primaryAction(step: StudioStep, state: FlowState): { label: stri
   }
   if (step === 2) {
     if (state.detecting) return { label: current.next, disabled: true, reason: "Checking the photo for a vehicle." }
-    const reason = state.vehicleConfirmed ? null : "Confirm the vehicle, or enter a make and model."
+    const reason = state.vehicleConfirmed ? null : "Confirm the vehicle, then tap Next."
     return { label: current.next, disabled: Boolean(reason), reason }
   }
   if (step === 3) {

@@ -1,5 +1,6 @@
 import catalogJson from "@/data/catalog.json"
 import { fallbackById } from "@/lib/mod-fallbacks"
+import { normalizeLogoPlacement, normalizeLogoTransform, type LogoTransform } from "@/lib/logo-placement"
 
 export type CategoryId =
   | "wheels"
@@ -125,6 +126,8 @@ export type RenderOptions = {
   phone?: string
   website?: string
   logoId?: string
+  logoScale?: number
+  logoPlacement?: LogoTransform
   intensity?: "low" | "medium" | "high"
   night?: boolean
   visor?: boolean
@@ -282,9 +285,14 @@ export function photoKindFor(product: Product): PhotoKind {
   return kindOf(product.category)
 }
 
-const PLACEMENTS = ["doors", "hood", "rear", "fleet"]
-
 export function normalizeOptions(product: Product, input: RenderOptions = {}): RenderOptions {
+  const base = normalizeOptionFields(product, input)
+  if (!product.id.startsWith("custom-")) return base
+  const text = clip(input.text, 180)
+  return text ? { ...base, text } : base
+}
+
+function normalizeOptionFields(product: Product, input: RenderOptions = {}): RenderOptions {
   if (product.category === "paint") {
     const finish =
       input.finish && product.finishes?.includes(input.finish) ? input.finish : product.finishes?.[0] || "gloss"
@@ -298,17 +306,15 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
     }
   }
   if (product.category === "fleet") {
-    const placement = PLACEMENTS.includes(input.placement || "")
-      ? input.placement
-      : PLACEMENTS.includes(product.region)
-        ? product.region
-        : "doors"
+    const placement = normalizeLogoPlacement(input.placement || product.region)
     return {
       placement,
       company: clip(input.company, 48),
       phone: clip(input.phone, 24),
       website: clip(input.website, 48),
       logoId: input.logoId?.slice(0, 40) || undefined,
+      logoScale: clampLogoScale(input.logoScale),
+      logoPlacement: normalizeLogoTransform(input.logoPlacement, placement),
     }
   }
   if (product.category === "wheels") {
@@ -359,6 +365,11 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
     return { finish }
   }
   return {}
+}
+
+export function clampLogoScale(value: number | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1
+  return Math.min(1.4, Math.max(0.6, value))
 }
 
 export function productTitle(product: Product) {

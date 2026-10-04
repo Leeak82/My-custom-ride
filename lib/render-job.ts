@@ -11,6 +11,7 @@ import {
   type PhotoKind,
   type RenderOptions,
 } from "@/lib/catalog"
+import type { LogoTransform } from "@/lib/logo-placement"
 import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, RenderQualityError, runEditPipeline } from "@/lib/ai/pipeline"
@@ -29,12 +30,13 @@ import { assertRenderOutput, normalizePhoto, RenderOutputError } from "@/lib/ima
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
-import { fitmentBadge, wontFitYour } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
-import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds } from "@/lib/guest-render"
+import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds, reuseGuestStack } from "@/lib/guest-render"
+import { OPENAI_INVALID_SIZE, openAIInvalidValue } from "@/lib/ai/openai"
 import { photoHash, readRenderCache, renderCacheKey, saveRenderCache } from "@/lib/render-cache"
 
 export class JobError extends Error {
@@ -130,7 +132,7 @@ type PreparedRender = {
   upload: { id: string; path: string; kind: string }
   parent: { id: string } | null
   options: RenderOptions
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform }
   prior: string[]
   photoKind: string
   cacheKey: string | null
@@ -157,6 +159,9 @@ export async function createRender(input: RenderInput) {
     }
     if (error instanceof NoVisibleChangeError) {
       throw new JobError(422, "no_visible_change", "That edit did not change the photo, so the render was not charged.")
+    }
+    if (openAIInvalidValue(error)) {
+      throw new JobError(422, "invalid_value", OPENAI_INVALID_SIZE)
     }
     console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     throw new JobError(502, "render_failed", "The edit failed and the render was returned. Try once more.")
@@ -370,14 +375,19 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
       },
     }))
   } catch (error) {
-    const code = error instanceof RenderOutputError
+    const invalid = openAIInvalidValue(error)
+    const code = invalid
+      ? "invalid_value"
+      : error instanceof RenderOutputError
       ? "bad_render_output"
       : error instanceof RenderQualityError
         ? "visual_qa"
         : error instanceof JobError
         ? error.code
         : "render_failed"
-    const message = error instanceof RenderOutputError
+    const message = invalid
+      ? OPENAI_INVALID_SIZE
+      : error instanceof RenderOutputError
       ? error.message
       : error instanceof RenderQualityError
         ? "That edit didn't pass a visual check, so it wasn't saved and wasn't charged."
@@ -388,12 +398,30 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
           : UNFINISHED_RENDER
     const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
     await failRenderJob(id, { code: reported, message })
-    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError)) {
+    if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError) && !invalid) {
       console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
     }
   } finally {
     clearTimeout(timeout)
   }
+}
+
+async function guestChargeForRender(input: RenderInput) {
+  if (input.parentRenderId && input.guestId) {
+    const stack = await reuseGuestStack({ guestId: input.guestId, parentRenderId: input.parentRenderId })
+    if (stack.ok) return guestRenderCharge()
+    if (stack.reason === "full") {
+      throw new JobError(400, "too_many_mods", "A render includes up to 4 mods.")
+    }
+  }
+  const held = await holdGuestRender({
+    guestId: input.guestId!,
+    deviceId: input.deviceId,
+    ip: input.ip,
+    userAgent: input.userAgent || "",
+  })
+  if (!held.ok) throw new JobError(held.status, held.code, held.message)
+  return guestRenderCharge()
 }
 
 async function prepareRender(input: RenderInput): Promise<PreparedRender> {
@@ -446,16 +474,37 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     throw new JobError(503, "provider_unconfigured", `Set the API key for ${choice.id}. ${choice.reason}`)
   }
   const options = normalizeOptions(product, input.options)
-  if (product.category === "wheels" && input.vehicle?.make && input.vehicle.model && input.vehicle.year) {
-    const spec = lookupLocalFitment({
-      year: input.vehicle.year,
-      make: input.vehicle.make,
-      model: input.vehicle.model,
-      trim: input.vehicle.trim,
-    })
-    const badge = fitmentBadge({ productId: product.id, size: options.size, spec })
-    if (badge?.status === "wont") {
-      throw new JobError(400, "wont_fit", `${wontFitYour(input.vehicle.make, input.vehicle.model)}. Pick a wheel and size this vehicle can use.`)
+  if (input.vehicle?.make && input.vehicle.model) {
+    const spec = input.vehicle.year
+      ? lookupLocalFitment({
+          year: input.vehicle.year,
+          make: input.vehicle.make,
+          model: input.vehicle.model,
+          trim: input.vehicle.trim,
+        })
+      : null
+    const block = selectionBlock(
+      product,
+      {
+        year: input.vehicle.year,
+        make: input.vehicle.make,
+        model: input.vehicle.model,
+        trim: input.vehicle.trim,
+        body: input.vehicle.body,
+        class: input.vehicle.class === "motorcycle" ? "motorcycle" : input.vehicle.class === "car" ? "car" : undefined,
+        listed: input.vehicle.listed === false ? false : undefined,
+      },
+      spec,
+      options.size,
+    )
+    if (block) {
+      throw new JobError(
+        400,
+        "wont_fit",
+        product.category === "wheels"
+          ? `${block}. Pick a wheel and size this vehicle can use.`
+          : `${block}. Pick a part this vehicle can use.`,
+      )
     }
   }
   if (product.category === "fleet") {
@@ -494,15 +543,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
         demo: choice.demo,
       })
     : input.guestId
-      ? await holdGuestRender({
-          guestId: input.guestId,
-          deviceId: input.deviceId,
-          ip: input.ip,
-          userAgent: input.userAgent || "",
-        }).then((held) => {
-          if (!held.ok) throw new JobError(held.status, held.code, held.message)
-          return guestRenderCharge()
-        })
+      ? await guestChargeForRender(input)
       : ({ source: "none", code: "auth_required" } as const)
   if (charge.source === "none") {
     const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null
@@ -527,7 +568,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     )
   }
 
-  let logo: { png: Buffer; placement: string; lines: string[] } | undefined
+  let logo: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
       await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
@@ -550,6 +591,8 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       png: logoBytes,
       placement: options.placement || "doors",
       lines: [options.company, options.phone, options.website].filter((line): line is string => Boolean(line)),
+      scale: options.logoScale,
+      transform: options.logoPlacement,
     }
   }
   const prior = parent ? await chainLabels(parent.id) : []
@@ -884,4 +927,3 @@ export async function shareRender(id: string, deviceId: string, userId?: string 
   const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
   return toDto(saved)
 }
-

@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
 import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { selectionBlock } from "@/lib/fitment/selection"
 import type { FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
@@ -14,6 +15,9 @@ import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
 import type { FeedOffer } from "@/lib/feeds/types"
 import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
+import { clampLogoTransformToBounds, logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform } from "@/lib/logo-placement"
+
+type OptionsUpdate = RenderOptions | ((current: RenderOptions) => RenderOptions)
 
 const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
 const UPHOLSTERY_SECTIONS = ["all", "seats", "headliner", "floor"] as const
@@ -74,13 +78,16 @@ export function ProductBrowser({
   focusSection = null,
   pickedIds = [],
   shopMenu = null,
+  photoUrl = null,
+  signedIn = false,
+  onSignIn,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
   product: Product | null
   onProduct: (product: Product) => void
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: OptionsUpdate, product?: Product) => void
   kind: "exterior" | "interior"
   allowed?: string[]
   showCarousel?: boolean
@@ -89,7 +96,11 @@ export function ProductBrowser({
   focusSection?: InteriorSection | null
   pickedIds?: string[]
   shopMenu?: ShopMenu | null
+  photoUrl?: string | null
+  signedIn?: boolean
+  onSignIn?: () => void
 }) {
+  void kind
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
   const categories = catalog.categories.filter((item) => !allowed?.length || allowed.includes(item.id))
@@ -142,7 +153,7 @@ export function ProductBrowser({
     const offered = offeredWheelSizes(product.id, product.sizes, spec ?? null)
     if (!offered.length || (options.size && offered.includes(options.size))) return
     const size = preferredFitSize(product.id, product.sizes, spec ?? null)
-    if (size) onOptions({ ...options, size })
+    if (size) onOptions(normalizeOptions(product, { ...options, size }), product)
     // Snap a non-fitting size once the vehicle fitment record is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, spec, options.size, unlisted, audience])
@@ -207,7 +218,7 @@ export function ProductBrowser({
               badge={fitChip(item, probeSize(item, spec), spec, unlisted, audience, vehicle)}
               onSelect={() => {
                 onProduct(item)
-                onOptions(normalizeOptions(item))
+                onOptions(normalizeOptions(item), item)
               }}
             />
           ))}
@@ -220,14 +231,15 @@ export function ProductBrowser({
             product={product}
             onProduct={(item) => {
               onProduct(item)
-              onOptions(normalizeOptions(item))
+              onOptions(normalizeOptions(item), item)
             }}
           />
         ) : null}
         {listed.map((item) => {
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
-          const blocked = item.category === "wheels" && !unlisted && audience === "car" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
+          const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
+          const blocked = Boolean(block)
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -237,7 +249,7 @@ export function ProductBrowser({
             item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
             item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
             shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
-            badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge),
+            block || (badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge)),
           ].filter(Boolean)
           const infoExtra = [
             flag,
@@ -253,12 +265,13 @@ export function ProductBrowser({
                 selected={selected}
                 extras={extras}
                 infoExtra={infoExtra}
+                disabled={blocked}
                 onSelect={() => {
                   if (blocked) return
                   const next = normalizeOptions(item)
                   const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
                   onProduct(item)
-                  onOptions(size ? { ...next, size } : next)
+                  onOptions(size ? { ...next, size } : next, item)
                 }}
               />
             </div>
@@ -517,7 +530,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
+      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
       {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>
@@ -549,7 +562,7 @@ export function PresetStrip({
   category: CategoryId
   product: Product | null
   onProduct: (product: Product) => void
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: RenderOptions, product?: Product) => void
   vehicle?: VehicleQuery | null
   spec?: FitmentSpec | null
 }) {
@@ -564,12 +577,11 @@ export function PresetStrip({
           selected={product?.id === item.id}
           badge={fitChip(item, probeSize(item, spec), spec, vehicle?.listed === false, vehicle?.class === "motorcycle" ? "motorcycle" : "car", vehicle)}
           onSelect={() => {
-            const blocked = item.category === "wheels" && vehicle?.listed !== false && vehicle?.class !== "motorcycle" && Boolean(item.sizes?.length) && offeredWheelSizes(item.id, item.sizes ?? [], spec ?? null).length === 0
-            if (blocked) return
+            if (selectionBlock(item, vehicle, spec ?? null, probeSize(item, spec))) return
             const next = normalizeOptions(item)
             const size = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
             onProduct(item)
-            onOptions(size ? { ...next, size } : next)
+            onOptions(size ? { ...next, size } : next, item)
           }}
         />
       ))}
@@ -580,13 +592,32 @@ export function PresetStrip({
 function FleetFields({
   options,
   onOptions,
+  photoUrl,
+  signedIn,
+  onSignIn,
 }: {
   options: RenderOptions
-  onOptions: (options: RenderOptions) => void
+  onOptions: (options: OptionsUpdate, product?: Product) => void
+  photoUrl: string | null
+  signedIn: boolean
+  onSignIn?: () => void
 }) {
   const [note, setNote] = useState("")
+  const preview = options.logoId ? `/api/logo?id=${encodeURIComponent(options.logoId)}` : null
+  const [photoSize, setPhotoSize] = useState({ width: 4, height: 3 })
+  const [logoSize, setLogoSize] = useState({ width: 1, height: 1 })
+  const [markSize, setMarkSize] = useState({ width: 1, height: 1 })
+  const [displayRect, setDisplayRect] = useState({ left: 0, top: 0, width: 1, height: 1 })
+  const previewRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ distance: number; scale: number } | null>(null)
   async function upload(file: File) {
     setNote("")
+    if (file.size > 5 * 1024 * 1024) {
+      setNote("Keep the logo under 5 MB.")
+      return
+    }
     const body = new FormData()
     body.set("file", file)
     const response = await fetch("/api/logo", { method: "POST", body })
@@ -595,36 +626,117 @@ function FleetFields({
       setNote(payload.error?.message || "Logo upload failed")
       return
     }
-    onOptions({ ...options, logoId: payload.id })
+    onOptions((current) => ({ ...current, logoId: payload.id }))
     setNote("Logo uploaded. We will place this file on the vehicle.")
+  }
+  const placement = normalizeLogoPlacement(options.placement)
+  const transform = normalizeLogoTransform(options.logoPlacement, placement)
+  const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
+  const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
+  const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
+  const fittedRect = () => {
+    const host = previewRef.current
+    if (!host) return null
+    const hostRatio = host.clientWidth / host.clientHeight
+    const photoRatio = photoSize.width / photoSize.height
+    const width = hostRatio > photoRatio ? host.clientHeight * photoRatio : host.clientWidth
+    const height = width / photoRatio
+    return { left: (host.clientWidth - width) / 2, top: (host.clientHeight - height) / 2, width, height }
+  }
+  useEffect(() => {
+    if (!preview || !photoUrl) return
+    const host = previewRef.current
+    if (!host) return
+    const sync = () => {
+      const hostRatio = host.clientWidth / host.clientHeight
+      const photoRatio = photoSize.width / photoSize.height
+      const width = hostRatio > photoRatio ? host.clientHeight * photoRatio : host.clientWidth
+      const height = width / photoRatio
+      setDisplayRect({ left: (host.clientWidth - width) / 2, top: (host.clientHeight - height) / 2, width, height })
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [preview, photoUrl, photoSize.width, photoSize.height])
+  const updateGesture = (event: ReactPointerEvent) => {
+    const previous = pointers.current.get(event.pointerId)
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const points = [...pointers.current.values()]
+    if (points.length >= 2) {
+      const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)
+      if (!pinch.current) pinch.current = { distance, scale: transform.scale }
+      const scale = Math.min(1.4, Math.max(0.6, pinch.current.scale * distance / Math.max(1, pinch.current.distance)))
+      onOptions((current) => ({ ...current, logoScale: scale, logoPlacement: { ...normalizeLogoTransform(current.logoPlacement, current.placement), scale } }))
+    } else if (previous) {
+      const rect = fittedRect()
+      if (!rect) return
+      onOptions((current) => { const value = normalizeLogoTransform(current.logoPlacement, current.placement); const moved = clampLogoTransformToBounds({ ...value, x: value.x + (event.clientX - previous.x) / rect.width, y: value.y + (event.clientY - previous.y) / rect.height }, logoSize.width, logoSize.height, photoSize.width, photoSize.height); return { ...current, logoPlacement: moved } })
+    }
+  }
+  const endGesture = (event: ReactPointerEvent) => { pointers.current.delete(event.pointerId); if (pointers.current.size < 2) pinch.current = null }
+  const remove = () => {
+    onOptions((current) => ({ ...current, logoId: undefined }))
+    setNote("")
   }
   return (
     <fieldset className="grid shrink-0 gap-3 border-t pt-3">
       <legend className="text-sm">Fleet logo</legend>
-      <label className="grid gap-1 text-sm">
-        Logo PNG or SVG
-        <input
+      {!signedIn ? (
+        <button type="button" className="grid min-h-40 place-items-center rounded-2xl border border-dashed border-[#00E5FF]/70 bg-[#00E5FF]/5 p-6 text-center" onClick={onSignIn}>
+          <span><strong className="block text-base text-white">Sign in to add your logo</strong><span className="mt-1 block text-xs text-muted-foreground">Logo files are saved securely to your account.</span></span>
+        </button>
+      ) : <label className="grid min-h-40 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#C6FF00]/70 bg-[#C6FF00]/5 p-6 text-center transition hover:bg-[#C6FF00]/10" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void upload(file) }}>
+        <span><strong className="block text-base text-white">{preview ? "Replace logo" : "Add your logo"}</strong><span className="mt-1 block text-xs text-muted-foreground">Tap to pick or drag and drop · PNG, JPEG, WebP or SVG · 5 MB max</span></span>
+        <input ref={fileRef}
           type="file"
-          accept="image/png,image/svg+xml,.png,.svg"
-          className="text-sm"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+          className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0]
             if (file) void upload(file)
           }}
         />
-      </label>
+      </label>}
+      {preview && photoUrl ? <div ref={previewRef} className="relative aspect-[4/3] overflow-hidden rounded-2xl border bg-black touch-none" aria-label="Logo placement preview" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }) }} onPointerMove={updateGesture} onPointerUp={endGesture} onPointerCancel={endGesture}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photoUrl} alt="Your vehicle with logo preview" className="size-full object-contain" draggable={false} onLoad={(event) => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
+        <div className="absolute" style={{ left: displayRect.left + center.x * displayRect.width, top: displayRect.top + center.y * displayRect.height, width: 0.28 * transform.scale * displayRect.width, aspectRatio: `${logoSize.width} / ${logoSize.height}`, transform: "translate(-50%, -50%)", transformOrigin: "center" }}>
+          <svg className="absolute inset-0 size-full overflow-visible opacity-[.82]" viewBox={`0 0 ${logoSize.width} ${logoSize.height}`} aria-hidden>
+            <image href={preview} x={(logoSize.width - markSize.width) / 2} y="8" width={markSize.width} height={markSize.height} />
+            {cleanLines.map((line, index) => <text key={`${index}-${line}`} x={logoSize.width / 2} y={markSize.height + 16 + 36 + index * 50} textAnchor="middle" fill="#f4efe6" stroke="#111" strokeWidth="2" paintOrder="stroke" fontFamily="Arial, Helvetica, sans-serif" fontSize="42" fontWeight="700">{line}</text>)}
+          </svg>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0; setMarkSize({ width: markW, height: markH }); setLogoSize({ width: Math.max(markW, cleanLines.length ? 720 : 0) + 40, height: markH + (textH ? textH + 16 : 0) + 16 }) }} />
+          <span className="absolute -right-[22px] -bottom-[22px] grid size-11 place-items-center rounded-full border border-[#C6FF00] bg-black/80 text-[#C6FF00]" aria-hidden>↘</span>
+        </div>
+      </div> : null}
+      {preview ? <div className="flex gap-2"><button type="button" className="min-h-11 rounded-full border px-3 py-1.5 text-xs" onClick={() => fileRef.current?.click()}>Replace</button><button type="button" className="min-h-11 rounded-full border px-3 py-1.5 text-xs text-destructive" onClick={remove}>Remove</button></div> : null}
+      <div className="grid gap-1 text-sm">
+        <span>Placement</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Logo placement">
+          {[{ id: "driver_door", label: "Driver door" }, { id: "passenger_door", label: "Passenger door" }, { id: "tailgate", label: "Tailgate" }, { id: "hood", label: "Hood" }].map((item) => (
+            <button key={item.id} type="button" aria-pressed={placement === item.id} className="min-h-11 rounded-full border px-3 py-1.5 text-xs aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { const next = startingLogoTransform(item.id, transform.scale); onOptions({ ...options, placement: item.id, logoPlacement: next }) }}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="grid gap-1 text-sm">
-        Company
+        Logo size <span className="text-xs text-muted-foreground">{Math.round((options.logoScale ?? 1) * 100)}%</span>
+        <input type="range" min="60" max="140" step="5" value={Math.round(transform.scale * 100)} onChange={(event) => { const scale = Number(event.target.value) / 100; onOptions({ ...options, logoScale: scale, logoPlacement: { ...transform, scale } }) }} />
+      </label>
+      <fieldset className="grid gap-3 rounded-xl border p-3"><legend className="px-1 text-sm font-medium">Add text (optional)</legend><label className="grid gap-1 text-sm">
+        Company <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Phone
+        Phone <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Website
+        Website <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} />
-      </label>
+      </label></fieldset>
       {note ? <p className="text-xs text-muted-foreground" role="status">{note}</p> : null}
     </fieldset>
   )

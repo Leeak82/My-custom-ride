@@ -11,6 +11,9 @@ export type AffiliateVehicle = {
   make?: string | null
   model?: string | null
   trim?: string | null
+  body?: string | null
+  class?: "car" | "motorcycle" | null
+  listed?: boolean | null
 }
 
 export const AFFILIATE_DISCLOSURE =
