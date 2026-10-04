@@ -116,7 +116,7 @@ function featuresOf(plan: Plan) {
 }
 
 export function guestRenderCharge() {
-  return { source: "guest" as const, watermark: false as const, planId: null, ...INTRO_FEATURES }
+  return { source: "guest" as const, watermark: false as const, planId: null, ...INTRO_FEATURES, variants: 1 as const }
 }
 
 function driverFloor() {

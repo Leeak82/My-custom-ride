@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import type { GarageBuild } from "@/lib/garage-types"
+import { SavePhotoButton } from "@/components/save-photo-button"
 
 export function BuildActions({
   build,
@@ -111,9 +112,7 @@ export function BuildActions({
         <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4" disabled={busy} onClick={() => void share()}>
           Share
         </button>
-        <a href={downloadUrl || build.downloadUrl} className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4">
-          Download
-        </a>
+        <div className="w-full"><SavePhotoButton url={downloadUrl || build.downloadUrl} /></div>
         {confirming ? (
           <button type="button" className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-primary-foreground" disabled={busy} onClick={() => void remove()}>
             Yes, delete

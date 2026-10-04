@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { BeforeAfter } from "@/components/studio/before-after"
+import { SavePhotoButton } from "@/components/save-photo-button"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
@@ -491,10 +492,11 @@ export function StudioApp({
   }
 
   function applyGuess(next: PhotoDetection, uploadKind: PhotoKind) {
-    const photoKind = next.kind || uploadKind
-    setKind(photoKind)
-    setDetection({ ...next, kind: photoKind })
-    setUpload((current) => (current ? { ...current, kind: photoKind, headOn: photoKind === "exterior" && next.headOn } : current))
+    const modelKind = next.source === "openai" || next.kindSource === "model"
+    const photoKind = modelKind ? next.kind : uploadKind
+    if (modelKind) setKind(photoKind)
+    setDetection({ ...next, kind: photoKind, kindSource: modelKind ? "model" : "fallback" })
+    setUpload((current) => (current ? { ...current, kind: photoKind, headOn: modelKind && photoKind === "exterior" && next.headOn } : current))
     const prefill = prefillFromDetection(toGuess({ ...next, kind: photoKind }))
     setDraft({
       year: prefill.year ? String(prefill.year) : "",
@@ -966,7 +968,7 @@ export function StudioApp({
                   <p className="font-heading text-2xl">{suggestionLine(guess)}</p>
                   <p className="mt-2 text-sm text-muted-foreground">{confidenceLabel(guess.confidence)}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {guess.kind === "interior" ? "Interior photo" : "Exterior photo"}
+                    {detection?.kindSource === "fallback" && kind === "interior" ? "Photo type not checked" : guess.kind === "interior" ? "Interior photo" : "Exterior photo"}
                     {guess.body ? ` · ${guess.body}` : ""}
                     {isShown(guess.color, guess.confidence) ? ` · ${guess.color}` : ""}
                   </p>
@@ -1076,6 +1078,7 @@ export function StudioApp({
                 <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
+            {active ? <SavePhotoButton url={active.imageUrl} /> : null}
             {active && !signedIn ? (
               <Button type="button" variant="outline" className="h-9 w-fit rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
                 Save to garage
@@ -1147,7 +1150,7 @@ export function StudioApp({
               />
             </GetThisLook>
             <div className="flex flex-wrap gap-3 text-sm">
-              {active ? <a className="inline-flex min-h-11 items-center underline" href={`${active.imageUrl}?download=1`}>Download</a> : null}
+              {active ? <SavePhotoButton url={active.imageUrl} className="w-full" /> : null}
               {active ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" disabled={posting} onClick={() => void postRateMyRide()}>
                   {posting ? "Sending…" : "Submit build to Rate My Ride"}

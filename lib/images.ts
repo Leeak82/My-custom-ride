@@ -130,7 +130,7 @@ export async function decorateDisplay(
     })
   }
   if (options.watermark) {
-    const markWidth = Math.round(width * 0.32)
+    const markWidth = Math.max(90, Math.round(Math.max(width, height) * 0.12))
     layers.push({
       input: Buffer.from(wordmark(markWidth)),
       gravity: "southeast",
@@ -211,6 +211,6 @@ function wordmark(width: number) {
   const height = Math.round(width * 0.22)
   const font = Math.round(height * 0.42)
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <text x="98%" y="68%" text-anchor="end" fill="#f4f7f8" fill-opacity="0.88" font-family="Arial, Helvetica, sans-serif" font-size="${font}" letter-spacing="0.4">Made with My Custom Ride</text>
+    <text x="98%" y="68%" text-anchor="end" fill="#f4f7f8" fill-opacity="0.70" font-family="Arial, Helvetica, sans-serif" font-size="${font}" letter-spacing="0.4">MY CUSTOM RIDE</text>
   </svg>`
 }
