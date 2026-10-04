@@ -15,7 +15,7 @@ import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
 import type { FeedOffer } from "@/lib/feeds/types"
 import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
-import { logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform } from "@/lib/logo-placement"
+import { clampLogoTransformToBounds, logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform } from "@/lib/logo-placement"
 
 type OptionsUpdate = RenderOptions | ((current: RenderOptions) => RenderOptions)
 
@@ -603,15 +603,15 @@ function FleetFields({
   onSignIn?: () => void
 }) {
   const [note, setNote] = useState("")
-  const [preview, setPreview] = useState<string | null>(null)
+  const preview = options.logoId ? `/api/logo?id=${encodeURIComponent(options.logoId)}` : null
   const [photoSize, setPhotoSize] = useState({ width: 4, height: 3 })
   const [logoSize, setLogoSize] = useState({ width: 1, height: 1 })
+  const [markSize, setMarkSize] = useState({ width: 1, height: 1 })
   const [displayRect, setDisplayRect] = useState({ left: 0, top: 0, width: 1, height: 1 })
   const previewRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ distance: number; scale: number } | null>(null)
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   async function upload(file: File) {
     setNote("")
     if (file.size > 5 * 1024 * 1024) {
@@ -626,13 +626,12 @@ function FleetFields({
       setNote(payload.error?.message || "Logo upload failed")
       return
     }
-    const nextPreview = URL.createObjectURL(file)
-    setPreview((current) => { if (current) URL.revokeObjectURL(current); return nextPreview })
     onOptions((current) => ({ ...current, logoId: payload.id }))
     setNote("Logo uploaded. We will place this file on the vehicle.")
   }
   const placement = normalizeLogoPlacement(options.placement)
   const transform = normalizeLogoTransform(options.logoPlacement, placement)
+  const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
   const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
   const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
   const fittedRect = () => {
@@ -671,12 +670,11 @@ function FleetFields({
     } else if (previous) {
       const rect = fittedRect()
       if (!rect) return
-      onOptions((current) => { const value = normalizeLogoTransform(current.logoPlacement, current.placement); return { ...current, logoPlacement: { ...value, x: value.x + (event.clientX - previous.x) / rect.width, y: value.y + (event.clientY - previous.y) / rect.height } } })
+      onOptions((current) => { const value = normalizeLogoTransform(current.logoPlacement, current.placement); const moved = clampLogoTransformToBounds({ ...value, x: value.x + (event.clientX - previous.x) / rect.width, y: value.y + (event.clientY - previous.y) / rect.height }, logoSize.width, logoSize.height, photoSize.width, photoSize.height); return { ...current, logoPlacement: moved } })
     }
   }
   const endGesture = (event: ReactPointerEvent) => { pointers.current.delete(event.pointerId); if (pointers.current.size < 2) pinch.current = null }
   const remove = () => {
-    setPreview((current) => { if (current) URL.revokeObjectURL(current); return null })
     onOptions((current) => ({ ...current, logoId: undefined }))
     setNote("")
   }
@@ -702,9 +700,13 @@ function FleetFields({
       {preview && photoUrl ? <div ref={previewRef} className="relative aspect-[4/3] overflow-hidden rounded-2xl border bg-black touch-none" aria-label="Logo placement preview" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }) }} onPointerMove={updateGesture} onPointerUp={endGesture} onPointerCancel={endGesture}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={photoUrl} alt="Your vehicle with logo preview" className="size-full object-contain" draggable={false} onLoad={(event) => setPhotoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
-        <div className="absolute grid place-items-center" style={{ left: displayRect.left + center.x * displayRect.width, top: displayRect.top + center.y * displayRect.height, width: 0.28 * transform.scale * displayRect.width, transform: `translate(-50%, -50%) rotate(${transform.rotation}deg)`, transformOrigin: "center" }}>
+        <div className="absolute" style={{ left: displayRect.left + center.x * displayRect.width, top: displayRect.top + center.y * displayRect.height, width: 0.28 * transform.scale * displayRect.width, aspectRatio: `${logoSize.width} / ${logoSize.height}`, transform: "translate(-50%, -50%)", transformOrigin: "center" }}>
+          <svg className="absolute inset-0 size-full overflow-visible opacity-[.82]" viewBox={`0 0 ${logoSize.width} ${logoSize.height}`} aria-hidden>
+            <image href={preview} x={(logoSize.width - markSize.width) / 2} y="8" width={markSize.width} height={markSize.height} />
+            {cleanLines.map((line, index) => <text key={`${index}-${line}`} x={logoSize.width / 2} y={markSize.height + 16 + 36 + index * 50} textAnchor="middle" fill="#f4efe6" stroke="#111" strokeWidth="2" paintOrder="stroke" fontFamily="Arial, Helvetica, sans-serif" fontSize="42" fontWeight="700">{line}</text>)}
+          </svg>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="" draggable={false} onLoad={(event) => setLogoSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} className="h-auto w-full object-contain opacity-[.85]" />
+          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0; setMarkSize({ width: markW, height: markH }); setLogoSize({ width: Math.max(markW, cleanLines.length ? 720 : 0) + 40, height: markH + (textH ? textH + 16 : 0) + 16 }) }} />
           <span className="absolute -right-[22px] -bottom-[22px] grid size-11 place-items-center rounded-full border border-[#C6FF00] bg-black/80 text-[#C6FF00]" aria-hidden>↘</span>
         </div>
       </div> : null}

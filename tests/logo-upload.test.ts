@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import sharp from "sharp"
 import { clampLogoScale, getProduct, normalizeOptions } from "@/lib/catalog"
-import { rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
+import { logoCard, logoCardLayout, rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
 import { logoQuadFromTransform } from "@/lib/logo-placement"
 
 async function changedArea(before: Buffer, after: Buffer) {
@@ -53,6 +53,33 @@ describe("fleet logo uploads", () => {
     const pixel = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
     expect(pixel.data[3]).toBeLessThan(20)
     expect(pixel.data[(40 * pixel.info.width + 60) * 4 + 3]).toBeGreaterThan(240)
+  })
+
+  it("only keys border-connected JPEG background and preserves enclosed white logo detail", async () => {
+    const jpeg = await sharp({ create: { width: 160, height: 120, channels: 3, background: "white" } }).composite([
+      { input: Buffer.from('<svg width="160" height="120"><circle cx="80" cy="60" r="42" fill="red"/><circle cx="80" cy="60" r="18" fill="white"/></svg>') },
+    ]).jpeg({ quality: 95 }).toBuffer()
+    const keyed = await rasterizeLogo(jpeg, "image/jpeg")
+    const raw = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    expect(raw.data[3]).toBeLessThan(20)
+    expect(raw.data[(60 * raw.info.width + 80) * 4 + 3]).toBeGreaterThan(240)
+  })
+
+  it.each([0, 2, 3])("preview and server card centres match within 1%% with %i text lines", async (lineCount) => {
+    const logo = await fixture(200, 100)
+    const lines = ["Company", "555-0100", "example.com"].slice(0, lineCount)
+    const card = await logoCard(logo, lines)
+    const meta = await sharp(card).metadata()
+    const expected = logoCardLayout(720, 360, lineCount)
+    expect(meta.width).toBe(expected.width)
+    expect(meta.height).toBe(expected.height)
+    const transform = { x: 0.62, y: 0.44, scale: 1, rotation: 0 }
+    const server = logoQuadFromTransform(transform, meta.width!, meta.height!, 1200, 600)
+    const preview = logoQuadFromTransform(transform, expected.width, expected.height, 1200, 600)
+    const centre = (quad: typeof server) => [quad.reduce((n, [x]) => n + x, 0) / 4, quad.reduce((n, [, y]) => n + y, 0) / 4]
+    const [sx, sy] = centre(server); const [px, py] = centre(preview)
+    expect(Math.abs(sx - px)).toBeLessThan(0.01)
+    expect(Math.abs(sy - py)).toBeLessThan(0.01)
   })
 
   it.each([[180, 180], [360, 90]])("stamps %ix%i logos at every scale and grows the painted area", async (width, height) => {

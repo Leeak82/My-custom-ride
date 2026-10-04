@@ -48,24 +48,23 @@ export function normalizeLogoTransform(value: Partial<LogoTransform> | undefined
     x: clamp(finite(value?.x, start.x), 0, 1),
     y: clamp(finite(value?.y, start.y), 0, 1),
     scale: clamp(finite(value?.scale, start.scale), 0.6, 1.4),
-    rotation: clamp(finite(value?.rotation, 0), -180, 180),
+    rotation: 0,
   }
 }
 
 /** Pixel-faithful geometry used by both the natural-size browser preview and Sharp. */
-export function logoQuadFromTransform(transformInput: Partial<LogoTransform>, logoWidth: number, logoHeight: number, photoWidth: number, photoHeight: number): Quad {
+export function clampLogoTransformToBounds(transformInput: Partial<LogoTransform>, logoWidth: number, logoHeight: number, photoWidth: number, photoHeight: number): LogoTransform {
   const transform = normalizeLogoTransform(transformInput)
   const width = Math.min(0.92, 0.28 * transform.scale)
   const height = Math.min(0.92, width * (photoWidth / photoHeight) * (logoHeight / logoWidth))
-  const radians = transform.rotation * Math.PI / 180
-  const cos = Math.cos(radians); const sin = Math.sin(radians)
-  const offsets = [[-width / 2, -height / 2], [width / 2, -height / 2], [width / 2, height / 2], [-width / 2, height / 2]]
-  const rotated = offsets.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos])
-  const radiusX = Math.max(...rotated.map(([x]) => Math.abs(x)))
-  const radiusY = Math.max(...rotated.map(([, y]) => Math.abs(y)))
-  const cx = clamp(transform.x, radiusX + 0.01, 0.99 - radiusX)
-  const cy = clamp(transform.y, radiusY + 0.01, 0.99 - radiusY)
-  return rotated.map(([x, y]) => [cx + x, cy + y]) as Quad
+  return { ...transform, x: clamp(transform.x, width / 2 + 0.01, 0.99 - width / 2), y: clamp(transform.y, height / 2 + 0.01, 0.99 - height / 2), rotation: 0 }
+}
+
+export function logoQuadFromTransform(transformInput: Partial<LogoTransform>, logoWidth: number, logoHeight: number, photoWidth: number, photoHeight: number): Quad {
+  const transform = clampLogoTransformToBounds(transformInput, logoWidth, logoHeight, photoWidth, photoHeight)
+  const width = Math.min(0.92, 0.28 * transform.scale)
+  const height = Math.min(0.92, width * (photoWidth / photoHeight) * (logoHeight / logoWidth))
+  return [[transform.x - width / 2, transform.y - height / 2], [transform.x + width / 2, transform.y - height / 2], [transform.x + width / 2, transform.y + height / 2], [transform.x - width / 2, transform.y + height / 2]]
 }
 
 function finite(value: number | undefined, fallback: number) { return typeof value === "number" && Number.isFinite(value) ? value : fallback }

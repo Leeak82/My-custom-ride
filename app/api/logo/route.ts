@@ -14,6 +14,18 @@ export const runtime = "nodejs"
 
 export const dynamic = "force-dynamic"
 
+export async function GET(request: Request) {
+  const actor = await getActor()
+  try {
+    if (!actor.user) throw new JobError(401, "auth_required", "Sign in to view this logo.")
+    const id = new URL(request.url).searchParams.get("id") || ""
+    const asset = await prisma.logoAsset.findFirst({ where: { id, userId: actor.user.id, deviceId: actor.deviceId }, select: { bytes: true, path: true } })
+    const bytes = asset?.bytes?.byteLength ? Buffer.from(asset.bytes) : asset?.path && fs.existsSync(asset.path) ? fs.readFileSync(asset.path) : null
+    if (!bytes) throw new JobError(404, "missing_logo", "Logo not found.")
+    return withDevice(new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" } }), actor.deviceId, actor.needsDeviceCookie)
+  } catch (error) { return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie) }
+}
+
 export async function POST(request: Request) {
   const actor = await getActor()
   try {
@@ -56,7 +68,7 @@ export async function POST(request: Request) {
       data: { path, bytes: new Uint8Array(png) },
     })
     return withDevice(
-      NextResponse.json({ id: saved.id, width: saved.width, height: saved.height }),
+      NextResponse.json({ id: saved.id, width: saved.width, height: saved.height, url: `/api/logo?id=${encodeURIComponent(saved.id)}` }),
       actor.deviceId,
       actor.needsDeviceCookie,
     )

@@ -46,18 +46,22 @@ async function keyUniformOpaqueBackground(png: Buffer) {
   const decoded = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const { width, height } = decoded.info
   const border: number[][] = []
-  const take = (x: number, y: number) => { const i = (y * width + x) * 4; border.push([decoded.data[i], decoded.data[i + 1], decoded.data[i + 2], decoded.data[i + 3]]) }
-  for (let x = 0; x < width; x++) { take(x, 0); if (height > 1) take(x, height - 1) }
-  for (let y = 1; y < height - 1; y++) { take(0, y); if (width > 1) take(width - 1, y) }
-  if (border.some((pixel) => pixel[3] < 250)) return png
-  const mean = [0, 1, 2].map((channel) => border.reduce((sum, pixel) => sum + pixel[channel], 0) / border.length)
-  const spread = Math.max(...border.flatMap((pixel) => [0, 1, 2].map((channel) => Math.abs(pixel[channel] - mean[channel]))))
-  const nearWhite = mean.every((channel) => channel >= 238)
-  const nearBlack = mean.every((channel) => channel <= 17)
-  if ((!nearWhite && !nearBlack) || spread > 14) return png
-  for (let i = 0; i < decoded.data.length; i += 4) {
-    const distance = Math.sqrt((decoded.data[i] - mean[0]) ** 2 + (decoded.data[i + 1] - mean[1]) ** 2 + (decoded.data[i + 2] - mean[2]) ** 2)
-    decoded.data[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (distance - 10) / 40)))
+  const pixel = (x: number, y: number) => { const i = (y * width + x) * 4; return [decoded.data[i], decoded.data[i + 1], decoded.data[i + 2], decoded.data[i + 3]] }
+  for (let x = 0; x < width; x++) { border.push(pixel(x, 0)); if (height > 1) border.push(pixel(x, height - 1)) }
+  for (let y = 1; y < height - 1; y++) { border.push(pixel(0, y)); if (width > 1) border.push(pixel(width - 1, y)) }
+  if (border.some((value) => value[3] < 250)) return png
+  const mean = [0, 1, 2].map((channel) => border.reduce((sum, value) => sum + value[channel], 0) / border.length)
+  const spread = Math.max(...border.flatMap((value) => [0, 1, 2].map((channel) => Math.abs(value[channel] - mean[channel]))))
+  if ((!mean.every((channel) => channel >= 238) && !mean.every((channel) => channel <= 17)) || spread > 14) return png
+  const distance = (i: number) => Math.sqrt((decoded.data[i] - mean[0]) ** 2 + (decoded.data[i + 1] - mean[1]) ** 2 + (decoded.data[i + 2] - mean[2]) ** 2)
+  const seen = new Uint8Array(width * height); const queue: number[] = []
+  const seed = (x: number, y: number) => { const n = y * width + x; if (!seen[n] && distance(n * 4) < 50) { seen[n] = 1; queue.push(n) } }
+  for (let x = 0; x < width; x++) { seed(x, 0); seed(x, height - 1) }
+  for (let y = 1; y < height - 1; y++) { seed(0, y); seed(width - 1, y) }
+  for (let q = 0; q < queue.length; q++) {
+    const n = queue[q], x = n % width, y = Math.floor(n / width), i = n * 4, d = distance(i)
+    decoded.data[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (d - 10) / 40)))
+    if (x) seed(x - 1, y); if (x + 1 < width) seed(x + 1, y); if (y) seed(x, y - 1); if (y + 1 < height) seed(x, y + 1)
   }
   return sharp(decoded.data, { raw: { width, height, channels: 4 } }).png().toBuffer()
 }
@@ -81,14 +85,13 @@ export async function stampLogo(
   return sharp(image).composite(layers).jpeg({ quality: 92 }).toBuffer()
 }
 
-async function logoCard(logo: Buffer, lines: string[]) {
+export async function logoCard(logo: Buffer, lines: string[]) {
   const mark = await sharp(logo).resize({ width: 720, height: 720, fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
   const markMeta = await sharp(mark).metadata()
   const cleanLines = lines.filter(Boolean)
   const textPng = cleanLines.length ? await sharp(Buffer.from(textSvg(cleanLines, 720))).png().toBuffer() : null
   const textMeta = textPng ? await sharp(textPng).metadata() : null
-  const width = Math.max(markMeta.width ?? 1, textMeta?.width ?? 0) + 40
-  const height = (markMeta.height ?? 1) + (textMeta?.height ? textMeta.height + 16 : 0) + 16
+  const { width, height } = logoCardLayout(markMeta.width ?? 1, markMeta.height ?? 1, cleanLines.length)
   const layers: Array<{ input: Buffer; top: number; left: number }> = [{ input: mark, top: 8, left: Math.round((width - (markMeta.width ?? 1)) / 2) }]
   if (textPng && textMeta?.height) layers.push({ input: textPng, top: (markMeta.height ?? 1) + 16, left: Math.round((width - (textMeta.width ?? 1)) / 2) })
   return sharp({
@@ -99,13 +102,18 @@ async function logoCard(logo: Buffer, lines: string[]) {
     .toBuffer()
 }
 
+export function logoCardLayout(markWidth: number, markHeight: number, lineCount: number) {
+  const textHeight = lineCount ? Math.max(64, lineCount * 52 + 16) : 0
+  return { width: Math.max(markWidth, lineCount ? 720 : 0) + 40, height: markHeight + (textHeight ? textHeight + 16 : 0) + 16 }
+}
+
 function textSvg(lines: string[], width: number) {
   const size = 42
   const height = Math.max(64, lines.length * (size + 10) + 16)
   const rows = lines
     .map((line, index) => {
       const y = 36 + index * (size + 8)
-      return `<text x="0" y="${y}" fill="#f4efe6" font-family="Arial, Helvetica, sans-serif" font-size="${size}" font-weight="700">${escapeXml(line)}</text>`
+      return `<text x="${width / 2}" y="${y}" text-anchor="middle" fill="#f4efe6" stroke="#111" stroke-width="2" paint-order="stroke" font-family="Arial, Helvetica, sans-serif" font-size="${size}" font-weight="700">${escapeXml(line)}</text>`
     })
     .join("")
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${rows}</svg>`
