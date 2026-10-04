@@ -56,3 +56,6 @@ yarn-error.log*
 next-env.d.ts
 
 /app/generated/prisma
+
+# graphify code map (generated locally / in CI)
+graphify-out/
