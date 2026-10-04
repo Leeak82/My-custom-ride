@@ -5,8 +5,11 @@ export type Quad = [[number, number], [number, number], [number, number], [numbe
 
 const PLACEMENTS: Record<string, Quad[]> = {
   doors: [[[0.22, 0.36], [0.5, 0.34], [0.52, 0.58], [0.24, 0.62]]],
+  "driver-door": [[[0.22, 0.36], [0.5, 0.34], [0.52, 0.58], [0.24, 0.62]]],
+  "passenger-door": [[[0.5, 0.34], [0.78, 0.36], [0.76, 0.62], [0.48, 0.58]]],
   hood: [[[0.32, 0.18], [0.68, 0.18], [0.64, 0.4], [0.36, 0.42]]],
   rear: [[[0.58, 0.3], [0.9, 0.32], [0.88, 0.56], [0.56, 0.54]]],
+  tailgate: [[[0.58, 0.3], [0.9, 0.32], [0.88, 0.56], [0.56, 0.54]]],
   fleet: [
     [[0.22, 0.36], [0.48, 0.34], [0.5, 0.58], [0.24, 0.62]],
     [[0.58, 0.34], [0.86, 0.36], [0.84, 0.56], [0.56, 0.54]],
@@ -30,7 +33,7 @@ export async function rasterizeLogo(bytes: Buffer, mime: string) {
 
 export async function stampLogo(
   image: Buffer,
-  input: { logo: Buffer; placement: string; lines: string[] },
+  input: { logo: Buffer; placement: string; lines: string[]; scale?: number },
 ) {
   const base = sharp(image)
   const meta = await base.metadata()
@@ -38,14 +41,20 @@ export async function stampLogo(
   const height = meta.height!
   const card = await logoCard(input.logo, input.lines)
   const quads =
-    input.placement === "doors" || input.placement === "fleet"
+    input.placement === "doors" || input.placement === "driver-door" || input.placement === "fleet"
       ? [await doorPanelQuad(image, width, height)]
       : quadsFor(input.placement)
   const layers = []
   for (const quad of quads) {
-    layers.push({ input: await warpOnto(card, width, height, quad), top: 0, left: 0 })
+    layers.push({ input: await warpOnto(card, width, height, scaleQuad(quad, (input.scale ?? 100) / 100)), top: 0, left: 0 })
   }
   return sharp(image).composite(layers).jpeg({ quality: 92 }).toBuffer()
+}
+
+function scaleQuad(quad: Quad, scale: number): Quad {
+  const x = quad.reduce((sum, point) => sum + point[0], 0) / quad.length
+  const y = quad.reduce((sum, point) => sum + point[1], 0) / quad.length
+  return quad.map(([px, py]) => [clamp01(x + (px - x) * scale), clamp01(y + (py - y) * scale)]) as Quad
 }
 
 /** Door skin between the wheel arches, below the window line, warped as a trapezoid. */

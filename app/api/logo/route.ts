@@ -23,12 +23,12 @@ export async function POST(request: Request) {
     }
     const form = await request.formData()
     const file = form.get("file")
-    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG or SVG logo.")
+    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG, JPG, SVG, or WebP logo.")
     if (file.size > 8 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 8 MB.")
     const bytes = Buffer.from(await file.arrayBuffer())
     const mime = file.type || (looksSvg(bytes) ? "image/svg+xml" : "image/png")
-    if (mime !== "image/png" && mime !== "image/svg+xml" && !looksSvg(bytes)) {
-      throw new JobError(400, "bad_logo", "Upload a PNG or SVG. Other formats are not accepted.")
+    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(mime) && !looksSvg(bytes)) {
+      throw new JobError(400, "bad_logo", "Upload a PNG, JPG, SVG, or WebP logo.")
     }
     let png: Buffer
     try {

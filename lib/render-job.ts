@@ -130,7 +130,7 @@ type PreparedRender = {
   upload: { id: string; path: string; kind: string }
   parent: { id: string } | null
   options: RenderOptions
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale: number }
   prior: string[]
   photoKind: string
   cacheKey: string | null
@@ -527,7 +527,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     )
   }
 
-  let logo: { png: Buffer; placement: string; lines: string[] } | undefined
+  let logo: { png: Buffer; placement: string; lines: string[]; scale: number } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
       await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
@@ -550,6 +550,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       png: logoBytes,
       placement: options.placement || "doors",
       lines: [options.company, options.phone, options.website].filter((line): line is string => Boolean(line)),
+      scale: options.logoScale ?? 100,
     }
   }
   const prior = parent ? await chainLabels(parent.id) : []
@@ -884,4 +885,3 @@ export async function shareRender(id: string, deviceId: string, userId?: string 
   const saved = await prisma.render.update({ where: { id }, data: { shareToken } })
   return toDto(saved)
 }
-

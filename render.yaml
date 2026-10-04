@@ -2,14 +2,12 @@
 # The database is Postgres on Supabase, not a file and not a Render Postgres instance.
 # Set DATABASE_URL to the Supabase Session pooler URI (IPv4, port 5432).
 # Optional DIRECT_URL is the direct URI used for migrations. If omitted, migrations use DATABASE_URL.
-# car-modz is the paid production service: a 1 GB disk and persistent renders.
-# car-modz-free is a free-tier test: plan free, no disk. Renders and uploads
-# live on the container filesystem and disappear on restart, redeploy, or spin-down.
+# my-custom-ride is the production service with a 1 GB disk and persistent renders.
 # The disk pins the paid service to one instance.
 
 services:
   - type: web
-    name: car-modz
+    name: my-custom-ride
     runtime: node
     plan: starter
     region: oregon
@@ -30,111 +28,6 @@ services:
         sync: false
       - key: DATA_DIR
         value: /var/data
-      - key: SESSION_SECRET
-        generateValue: true
-      - key: APP_URL
-        sync: false
-      - key: IMAGE_PROVIDER
-        value: auto
-      - key: IMAGE_QUALITY
-        value: medium
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: FAL_KEY
-        sync: false
-      - key: REPLICATE_API_TOKEN
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_SHOP_PRICE_ID
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: SOVRN_COMMERCE_KEY
-        sync: false
-      - key: IMPACT_CARID_BASE
-        sync: false
-      - key: IMPACT_REALTRUCK_BASE
-        sync: false
-      - key: IMPACT_REVZILLA_BASE
-        sync: false
-      - key: CJ_PUBLISHER_ID
-        sync: false
-      - key: CJ_TIRERACK_AID
-        sync: false
-      - key: CJ_AUTOANYTHING_AID
-        sync: false
-      - key: CJ_DISCOUNTTIRE_AID
-        sync: false
-      - key: AMAZON_ASSOC_TAG
-        sync: false
-      - key: EBAY_CAMPID
-        sync: false
-      - key: IMPACT_ACCOUNT_SID
-        sync: false
-      - key: IMPACT_AUTH_TOKEN
-        sync: false
-      - key: CJ_PERSONAL_TOKEN
-        sync: false
-      - key: CJ_COMPANY_ID
-        sync: false
-      - key: SOVRN_API_KEY
-        sync: false
-      - key: SEMA_DATA_KEY
-        sync: false
-      - key: FREE_RENDER_DAILY_CAP
-        value: "250"
-      - key: SHOP_INBOX_KEY
-        sync: false
-      - key: POSTHOG_KEY
-        sync: false
-      - key: POSTHOG_HOST
-        value: https://us.i.posthog.com
-      - key: ADMIN_EMAILS
-        value: mycustomrideapp@gmail.com
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: VERIFY_SERVICE_SID
-        sync: false
-      - key: GOOGLE_PLACES_API_KEY
-        sync: false
-      - key: WHEEL_SIZE_API_KEY
-        sync: false
-      - key: OPENAI_SEND_MASK
-        value: "0"
-
-  # Free-tier testing. Do not point this at car-modz-db or the paid disk.
-  # Renders and uploads are ephemeral: the free filesystem is wiped on restart, deploy, and spin-down.
-  - type: web
-    name: car-modz-free
-    runtime: node
-    plan: free
-    region: oregon
-    buildCommand: npm run build
-    preDeployCommand: node scripts/prepare-database.mjs && npx prisma db push --skip-generate
-    startCommand: npm run start
-    healthCheckPath: /api/health
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
-        sync: false
-      - key: DATA_DIR
-        value: /tmp/car-modz-data
       - key: SESSION_SECRET
         generateValue: true
       - key: APP_URL

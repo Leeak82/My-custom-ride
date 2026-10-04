@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react"
+import { ImagePlus, Trash2, Upload } from "lucide-react"
 import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
@@ -74,6 +75,7 @@ export function ProductBrowser({
   focusSection = null,
   pickedIds = [],
   shopMenu = null,
+  vehiclePhoto,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
@@ -89,6 +91,7 @@ export function ProductBrowser({
   focusSection?: InteriorSection | null
   pickedIds?: string[]
   shopMenu?: ShopMenu | null
+  vehiclePhoto?: string
 }) {
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
@@ -517,7 +520,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
+      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} vehiclePhoto={vehiclePhoto} /> : null}
       {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>
@@ -580,13 +583,20 @@ export function PresetStrip({
 function FleetFields({
   options,
   onOptions,
+  vehiclePhoto,
 }: {
   options: RenderOptions
   onOptions: (options: RenderOptions) => void
+  vehiclePhoto?: string
 }) {
   const [note, setNote] = useState("")
+  const [preview, setPreview] = useState("")
+  const [dragging, setDragging] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
   async function upload(file: File) {
     setNote("")
+    if (preview.startsWith("blob:")) URL.revokeObjectURL(preview)
+    setPreview(URL.createObjectURL(file))
     const body = new FormData()
     body.set("file", file)
     const response = await fetch("/api/logo", { method: "POST", body })
@@ -595,39 +605,105 @@ function FleetFields({
       setNote(payload.error?.message || "Logo upload failed")
       return
     }
-    onOptions({ ...options, logoId: payload.id })
-    setNote("Logo uploaded. We will place this file on the vehicle.")
+    onOptions({ ...options, logoId: payload.id, logoScale: options.logoScale ?? 100 })
+    setNote("Logo ready. Check its placement on the vehicle below.")
   }
+  function chooseDropped(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    setDragging(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file) void upload(file)
+  }
+  function remove() {
+    if (preview.startsWith("blob:")) URL.revokeObjectURL(preview)
+    setPreview("")
+    setNote("Logo removed.")
+    onOptions({ ...options, logoId: undefined })
+    if (input.current) input.current.value = ""
+  }
+  const placement = !options.placement || options.placement === "doors" ? "driver-door" : options.placement
+  const logoScale = options.logoScale ?? 100
   return (
-    <fieldset className="grid shrink-0 gap-3 border-t pt-3">
-      <legend className="text-sm">Fleet logo</legend>
-      <label className="grid gap-1 text-sm">
-        Logo PNG or SVG
-        <input
+    <fieldset className="grid shrink-0 gap-4 border-t border-white/15 pt-4">
+      <legend className="font-heading text-xl text-white">Add your logo</legend>
+      <input
+          ref={input}
           type="file"
-          accept="image/png,image/svg+xml,.png,.svg"
-          className="text-sm"
+          accept="image/png,image/jpeg,image/svg+xml,image/webp,.png,.jpg,.jpeg,.svg,.webp"
+          className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0]
             if (file) void upload(file)
           }}
         />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Company
-        <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Phone
-        <input className="h-11 rounded-lg border bg-background px-3" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Website
-        <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} />
-      </label>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={() => setDragging(false)}
+        onDrop={chooseDropped}
+        className={`grid min-h-36 w-full place-items-center rounded-2xl border-2 border-dashed p-4 text-center transition ${dragging ? "border-primary bg-primary/10" : "border-primary/70 bg-white/[0.03]"}`}
+      >
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="Uploaded logo" className="max-h-24 max-w-full object-contain" />
+        ) : (
+          <span className="grid justify-items-center gap-2">
+            <span className="grid size-12 place-items-center rounded-full bg-primary text-black"><Upload className="size-6" /></span>
+            <strong className="text-base text-white">Tap to upload</strong>
+            <span className="text-sm text-white/70">or drag and drop · PNG, JPG, SVG, or WebP</span>
+          </span>
+        )}
+      </button>
+      {preview || options.logoId ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 text-sm text-white" onClick={() => input.current?.click()}><ImagePlus className="size-4" />Replace</button>
+          <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 text-sm text-white" onClick={remove}><Trash2 className="size-4" />Remove</button>
+        </div>
+      ) : null}
+      {preview && vehiclePhoto ? (
+        <div className="grid gap-3">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/15 bg-black">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={vehiclePhoto} alt="Your vehicle with logo preview" className="size-full object-contain" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={preview} alt="" className="pointer-events-none absolute object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" style={previewPlacement(placement, logoScale)} />
+            <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2.5 py-1 text-xs font-medium text-white">Live preview</span>
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm font-medium text-white">Placement</span>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Logo placement">
+              {[["driver-door", "Driver door"], ["passenger-door", "Passenger door"], ["tailgate", "Tailgate"], ["hood", "Hood"]].map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={placement === value} className="min-h-11 rounded-full border border-white/25 px-3 text-sm text-white aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-black" onClick={() => onOptions({ ...options, placement: value })}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <label className="grid gap-2 text-sm font-medium text-white">
+            Logo size <span className="sr-only">{logoScale} percent</span>
+            <input type="range" min="60" max="140" step="5" value={logoScale} aria-label="Logo size" className="h-11 w-full accent-[#C6FF00]" onChange={(event) => onOptions({ ...options, logoScale: Number(event.target.value) })} />
+          </label>
+        </div>
+      ) : null}
+      <details className="rounded-2xl border border-white/15 bg-white/[0.03]">
+        <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-white">Add text (optional)</summary>
+        <div className="grid gap-3 border-t border-white/10 p-4">
+          <label className="grid gap-1.5 text-sm font-medium text-white">Business name<input className="h-11 rounded-lg border border-white/25 bg-background px-3 font-normal" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} /></label>
+          <label className="grid gap-1.5 text-sm font-medium text-white">Phone<input type="tel" className="h-11 rounded-lg border border-white/25 bg-background px-3 font-normal" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} /></label>
+          <label className="grid gap-1.5 text-sm font-medium text-white">Website<input className="h-11 rounded-lg border border-white/25 bg-background px-3 font-normal" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} /></label>
+        </div>
+      </details>
       {note ? <p className="text-xs text-muted-foreground" role="status">{note}</p> : null}
     </fieldset>
   )
+}
+
+function previewPlacement(placement: string, scale: number) {
+  const size = `${22 * (scale / 100)}%`
+  if (placement === "hood") return { width: size, left: "39%", top: "23%" }
+  if (placement === "tailgate") return { width: size, left: "64%", top: "42%" }
+  if (placement === "passenger-door") return { width: size, left: "53%", top: "43%" }
+  return { width: size, left: "29%", top: "43%" }
 }
 
 function PresetThumb({

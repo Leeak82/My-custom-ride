@@ -125,6 +125,7 @@ export type RenderOptions = {
   phone?: string
   website?: string
   logoId?: string
+  logoScale?: number
   intensity?: "low" | "medium" | "high"
   night?: boolean
   visor?: boolean
@@ -282,7 +283,7 @@ export function photoKindFor(product: Product): PhotoKind {
   return kindOf(product.category)
 }
 
-const PLACEMENTS = ["doors", "hood", "rear", "fleet"]
+const PLACEMENTS = ["doors", "driver-door", "passenger-door", "tailgate", "hood", "rear", "fleet"]
 
 export function normalizeOptions(product: Product, input: RenderOptions = {}): RenderOptions {
   if (product.category === "paint") {
@@ -309,6 +310,7 @@ export function normalizeOptions(product: Product, input: RenderOptions = {}): R
       phone: clip(input.phone, 24),
       website: clip(input.website, 48),
       logoId: input.logoId?.slice(0, 40) || undefined,
+      logoScale: Math.min(140, Math.max(60, Math.round(input.logoScale ?? 100))),
     }
   }
   if (product.category === "wheels") {

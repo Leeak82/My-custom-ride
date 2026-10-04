@@ -21,6 +21,7 @@ import { PartThumb } from "@/components/studio/part-illustration"
 import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
 import { RenderSignIn } from "@/components/studio/render-sign-in"
+import { ModResultCards } from "@/components/studio/mod-result-cards"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
@@ -116,6 +117,7 @@ export function StudioApp({
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
   const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
+  const [failedProductId, setFailedProductId] = useState<string | null>(null)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
   const [photoNote, setPhotoNote] = useState("")
   const [rideWait, setRideWait] = useState("")
@@ -653,6 +655,7 @@ export function StudioApp({
     setError("")
     setRenderFailed(false)
     setShareUrl("")
+    setFailedProductId(null)
     let parent: string | null = stack.at(-1)?.id ?? null
     const done: RenderDTO[] = [...stack]
     const remaining = preview.slice(Math.min(done.length, preview.length))
@@ -686,6 +689,7 @@ export function StudioApp({
         })
         const body = await response.json().catch(() => null)
         if (!response.ok || !body?.job?.id) {
+          setFailedProductId(mod.product.id)
           applyRenderFailure(body?.error?.code, body?.error?.message)
           rememberJob(null)
           return
@@ -698,6 +702,7 @@ export function StudioApp({
         if (!signedInRef.current) break
       } catch (error) {
         const coded = error as Error & { code?: string }
+        setFailedProductId(mod.product.id)
         applyRenderFailure(coded.code, coded.message)
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
@@ -997,9 +1002,7 @@ export function StudioApp({
                 Save to garage
               </Button>
             ) : null}
-            <ul className="grid gap-1 text-sm text-muted-foreground">
-              {build.map((item) => <li key={item.product.id}>{productTitle(item.product)}</li>)}
-            </ul>
+            <ModResultCards mods={build} appliedProductIds={new Set(stack.map((item) => item.productId))} failedProductId={failedProductId} />
             {variants.length > 1 ? (
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pick a version">
                 {variants.map((item, index) => (
@@ -1100,6 +1103,7 @@ export function StudioApp({
                 focusSection={group.section ?? null}
                 pickedIds={build.map((item) => item.product.id)}
                 shopMenu={shopMenu}
+                vehiclePhoto={upload?.url}
               />
             ) : null}
             {editing?.id.startsWith("custom-") ? (
@@ -1252,4 +1256,3 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
-
