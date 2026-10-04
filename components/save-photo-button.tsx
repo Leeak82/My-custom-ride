@@ -1,12 +1,14 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Download } from "lucide-react"
 
 export function SavePhotoButton({ url, className = "" }: { url: string; className?: string }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const prefetched = useRef<Promise<{ blob: Blob; filename: string }> | null>(null)
+
+  useEffect(() => { prefetched.current = null }, [url])
 
   function load(layout: "photo" | "compare" = "photo") {
     const target = new URL(url, window.location.origin)
@@ -38,8 +40,8 @@ export function SavePhotoButton({ url, className = "" }: { url: string; classNam
     finally { setBusy(false) }
   }
 
-  return <div className={`grid gap-2 ${className}`} onPointerDown={prefetch}>
-    <button type="button" aria-label="Save photo" disabled={busy} onClick={() => void save("photo")} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#C6FF00] px-5 font-semibold text-black disabled:opacity-60">
+  return <div className={`grid gap-2 ${className}`}>
+    <button type="button" aria-label="Save photo" disabled={busy} onPointerDown={prefetch} onClick={() => void save("photo")} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#C6FF00] px-5 font-semibold text-black disabled:opacity-60">
       <Download className="size-4" aria-hidden />{busy ? "Saving…" : "Save photo"}
     </button>
     <button type="button" disabled={busy} onClick={() => void save("compare")} className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--line)] px-4 text-sm">Save before/after</button>
