@@ -2,7 +2,7 @@ import fs from "fs"
 import sharp from "sharp"
 import { readMedia, writeMedia, mediaExists } from "@/lib/media"
 import { randomBytes } from "crypto"
-import { markRenderProviderUnavailable, markRenderSuccessful } from "@/lib/ai/render-status"
+import { markRenderProviderUnavailable, noteRenderResult } from "@/lib/ai/render-status"
 import {
   getProduct,
   normalizeOptions,
@@ -153,7 +153,7 @@ export async function createRender(input: RenderInput) {
   const prepared = await prepareRender(input)
   try {
     const result = await executePrepared(prepared)
-    markRenderSuccessful()
+    noteRenderResult(result.providerProduced)
     return result
   } catch (error) {
     if (error instanceof JobError && error.code === "provider_unavailable") markRenderProviderUnavailable()
@@ -383,7 +383,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         errorCode: null,
       },
     }))
-    markRenderSuccessful()
+    noteRenderResult(result.providerProduced)
   } catch (error) {
     const invalid = openAIInvalidValue(error)
     const code = error instanceof ImageProviderError
@@ -691,7 +691,7 @@ async function executePrepared(
     }
     const credits = await creditSnapshot(prepared.input.deviceId, prepared.input.userId)
     const render = toDto(saved)
-    return { render, variants: [render], credits }
+    return { render, variants: [render], credits, providerProduced: false }
   }
   const { input, charge: entitled, product: part, upload: photo, parent, options, logo, prior } = prepared
   const source = await readMedia(photo.path)
@@ -846,7 +846,7 @@ async function executePrepared(
   }
   const credits = await creditSnapshot(input.deviceId, input.userId)
   const variants = saved.map((row) => toDto(row))
-  return { render: variants[0], variants, credits }
+  return { render: variants[0], variants, credits, providerProduced: true }
 }
 
 async function chainLabels(id: string) {

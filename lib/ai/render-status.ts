@@ -15,6 +15,10 @@ export function markRenderSuccessful() {
   state.degradedUntil = 0
 }
 
+export function noteRenderResult(providerProduced: boolean) {
+  if (providerProduced) markRenderSuccessful()
+}
+
 export function getRenderStatus(now = Date.now()): { status: RenderStatus; message: string } {
   if (state.degradedUntil > now) return { status: "degraded", message: RENDER_DEGRADED_MESSAGE }
   if (state.degradedUntil) state.degradedUntil = 0

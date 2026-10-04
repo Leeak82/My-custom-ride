@@ -5,13 +5,13 @@ import { SiteFooter, SiteHeader } from "@/components/shell/site-chrome"
 import { BeforeAfter } from "@/components/studio/before-after"
 import { BRAND_TAGLINE } from "@/lib/brand"
 import { FREE_THEN_SIGN_IN } from "@/lib/guest-copy"
-import { RenderStatusBanner } from "@/components/render-status-banner"
+import { HomeRenderStatusBanner } from "@/components/render-status-banner"
 
 export default function HomePage() {
   return (
     <>
       <SiteHeader />
-      <RenderStatusBanner />
+      <HomeRenderStatusBanner />
       <main id="content">
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <Reveal>
