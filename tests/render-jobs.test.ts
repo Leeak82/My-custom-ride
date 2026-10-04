@@ -2,7 +2,7 @@ import crypto from "crypto"
 import fs from "fs"
 import sharp from "sharp"
 import { afterEach, describe, expect, it } from "vitest"
-import { creditSnapshot } from "@/lib/billing"
+import { creditSnapshot, refundCharge } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { RENDER_DEADLINE_MS } from "@/lib/render-progress"
 import { enqueueRender, expireStaleRenderJobs, readRenderJob, saveUpload, waitForRenderJob } from "@/lib/render-job"
@@ -75,7 +75,7 @@ describe("render jobs", () => {
     expect(credits.introRemaining).toBe(3)
   })
 
-  it("charges cached renders and requires payment when the free allowance is used", async () => {
+  it("charges a shared cache once, then does not charge the user's own identical cache hit", async () => {
     const { deviceId, user, upload } = await fixture("cached-gates")
     const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
     const bytes = await readMedia(upload.path)
@@ -90,7 +90,27 @@ describe("render jobs", () => {
     const done = await readRenderJob(job.id, { deviceId, userId: user.id })
     expect(done.status).toBe("done")
     expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
-    await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "payment_required", status: 402 })
+    const repeat = await enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(repeat.id)
+    expect((await readRenderJob(repeat.id, { deviceId, userId: user.id })).status).toBe("done")
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
+  })
+
+  it("charges a signed-in three-mod build only once", async () => {
+    const { deviceId, user, upload } = await fixture("three-mod-stack")
+    let parentRenderId: string | null = null
+    for (const productId of ["fox-2-lift", "enkei-rpf1", "3m-2080-m12"]) {
+      const job = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId, ip: `stack-${deviceId}`, clientRequestId: crypto.randomUUID() })
+      await waitForRenderJob(job.id)
+      const done = await readRenderJob(job.id, { deviceId, userId: user.id })
+      expect(done.status).toBe("done")
+      parentRenderId = (done.result as { render: { id: string } }).render.id
+      const stored = await prisma.render.findUnique({ where: { id: parentRenderId } })
+      if (stored) files.push(stored.imagePath, stored.displayPath)
+    }
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+    await refundCharge({ source: "stack", deviceId, userId: user.id })
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
   })
 
   it("counts a cached guest result and requires login for the next request", async () => {

@@ -4,7 +4,7 @@ import sharp from "sharp"
 import { acceptEditQa } from "@/lib/ai/pipeline"
 import { OPENAI_MAX_EDGE, OPENAI_MAX_PIXELS, OPENAI_MIN_PIXELS, openaiEditSize } from "@/lib/ai/openai"
 import { getProduct, normalizeOptions } from "@/lib/catalog"
-import { normalizePhoto } from "@/lib/images"
+import { compositeChanged, normalizePhoto } from "@/lib/images"
 import { productPhotoUrl } from "@/lib/catalog-photo"
 import { facebookSharer, RATE_MY_RIDE_CAPTION, renderRateCard } from "@/lib/rate-my-ride"
 import { selectionBlock } from "@/lib/fitment/selection"
@@ -153,5 +153,27 @@ describe("interior edits", () => {
     const topCount = width * 40
     for (let i = 0; i < topCount; i++) if (mask.edit[i] >= 128) top += 1
     expect(top / topCount).toBeLessThan(0.05)
+  })
+})
+
+describe("stance lift visibility", () => {
+  it("makes a lift explicit and accepts visible stance movement without accepting no-change", async () => {
+    const lift = getProduct("fox-2-lift")!
+    const prompt = buildEditPrompt({ product: lift, options: {} })
+    const customLift = buildEditPrompt({ product: getProduct("custom-stance")!, options: { text: "3 inch lift" } })
+    expect(customLift).toContain("Raise the whole body and frame")
+    expect(prompt).toContain("hand-width")
+    expect(prompt).toContain("subtle or invisible lift is a failure")
+    expect(prompt).toContain("wheels. The wheels and tires stay")
+    expect(acceptEditQa({ inside: 1, outside: 10 }, "stance", 0.02).ok).toBe(true)
+    expect(acceptEditQa({ inside: 1, outside: 2 }, "stance", 0).ok).toBe(false)
+    expect(acceptEditQa({ inside: 1, outside: 30 }, "stance", 0.02).ok).toBe(false)
+    const original = await sharp({ create: { width: 200, height: 120, channels: 3, background: { r: 18, g: 18, b: 18 } } }).jpeg().toBuffer()
+    const raw = await sharp(original).raw().toBuffer({ resolveWithObject: true })
+    const shifted = Buffer.from(raw.data)
+    for (let y = 55; y < 90; y++) for (let x = 30; x < 170; x++) { const o=(y*200+x)*3; shifted[o]=70; shifted[o+1]=70; shifted[o+2]=70 }
+    const edited = await sharp(shifted, { raw: { width: 200, height: 120, channels: 3 } }).jpeg().toBuffer()
+    const composed = await compositeChanged(original, edited, { threshold: 8 })
+    expect(composed.changedFraction).toBeGreaterThan(0.01)
   })
 })

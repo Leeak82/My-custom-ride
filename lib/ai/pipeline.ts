@@ -103,6 +103,9 @@ export async function runEditPipeline(input: {
       reference: Boolean(referenceImage),
       logoReference: Boolean(input.logo),
     })
+    if (input.product.category === "stance" || input.product.category === "wheels") {
+      console.log(JSON.stringify({ event: "render_prompt", category: input.product.category, productId: input.product.id, promptLength: lastPrompt.length, promptPreview: lastPrompt.slice(0, 300) }))
+    }
     const references = [referenceImage, input.logo?.png].filter((item): item is Buffer => Boolean(item))
     const request = {
       image: normalized.jpeg,
@@ -143,14 +146,19 @@ export async function runEditPipeline(input: {
       input.product.category === "tint" ||
       input.product.category === "wrap" ||
       input.product.category === "interior" ||
-      input.product.category === "upholstery"
-    if (!qa.ok && needsVisible && qa.reason === "too_little_change") {
-      const moved = await changedFraction(normalized.jpeg, edited.image)
+      input.product.category === "upholstery" ||
+      input.product.category === "stance"
+    let moved: number | undefined
+    if (!qa.ok && needsVisible) {
+      moved = await changedFraction(normalized.jpeg, edited.image)
       qa = acceptEditQa(lastDrift, input.product.category, moved)
     }
-    leak = lastDrift.outside > LEAK_OUTSIDE
+    leak = lastDrift.outside > (input.product.category === "stance" ? 14 : LEAK_OUTSIDE)
     passed = qa.ok || demo
-    if (!qa.ok && !demo) failureReason = qa.reason === "identity_leak" ? "identity_leak" : "too_little_change"
+    if (!qa.ok && !demo) {
+      failureReason = qa.reason === "identity_leak" ? "identity_leak" : "too_little_change"
+      console.warn(JSON.stringify({ event: "render_qa_failed", category: input.product.category, productId: input.product.id, attempt, inside: lastDrift.inside, outside: lastDrift.outside, changedFraction: moved, reason: qa.reason }))
+    }
     if (passed) break
   }
 
@@ -166,7 +174,7 @@ export async function runEditPipeline(input: {
   let clean = changedMode
     ? (await compositeChanged(normalized.jpeg, lastImage, {
         ...(gate.limit ? { limit: gate.limit } : {}),
-        ...(input.product.category === "tint" ? { threshold: 8 } : {}),
+        ...(input.product.category === "tint" || input.product.category === "stance" ? { threshold: 8 } : {}),
       })).image
     : await compositeMasked(normalized.jpeg, lastImage, mask)
   if ((glassOrPaint || cabin) && changedMode && (await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {
@@ -223,6 +231,10 @@ export function acceptEditQa(drift: Drift, category: string, visibleFraction?: n
   }
   // A cabin edit has to move the photo. A mask that barely overlaps still counts when the image changed.
   if ((category === "interior" || category === "upholstery") && qa.reason === "too_little_change" && (visibleFraction ?? 0) >= 0.012) {
+    return { ok: true as const, reason: null }
+  }
+  // A stance edit reveals pixels outside the old vehicle mask. Allow modest outside drift only when the image visibly moved.
+  if (category === "stance" && (visibleFraction ?? 0) >= 0.01 && drift.outside <= 14) {
     return { ok: true as const, reason: null }
   }
   // A tint or wrap mask can miss an SUV's glass or panels. Keep the edit when the photo itself changed.

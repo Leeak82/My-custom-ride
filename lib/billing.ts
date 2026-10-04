@@ -13,7 +13,7 @@ import {
 
 export type Charge =
   | {
-      source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache"
+      source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache" | "stack"
       watermark: false
       variants: 1 | 2
       hd: boolean
@@ -128,6 +128,12 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: input.userId! }, include: { subscription: true } })
     if (!user) return { source: "none" as const, code: "auth_required" as const }
+    const unlimited = new Set((process.env.UNLIMITED_RENDER_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))
+    if (user.email && unlimited.has(user.email.toLowerCase())) {
+      const activePlan = user.subscription?.status === "active" ? getPlan(user.subscription.planId) : null
+      console.log(JSON.stringify({ event: "render_quota_bypass", userId: user.id }))
+      return { source: "stack" as const, watermark: false as const, planId: activePlan?.id ?? null, ...(activePlan ? featuresOf(activePlan) : driverFloor()) }
+    }
     const cap = freeRenderDailyCap()
     let introOpen = false
     if (user.introUsed < INTRO_RENDERS && cap > 0) {
@@ -198,12 +204,12 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
 }
 
 export async function refundCharge(input: {
-  source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache"
+  source: "intro" | "plan" | "bonus" | "topup" | "guest" | "cache" | "stack"
   deviceId: string
   userId: string | null
   guestId?: string | null
 }) {
-  if (input.source === "cache") return
+  if (input.source === "cache" || input.source === "stack") return
   if (input.source === "guest") {
     if (input.guestId) await releaseGuestHold(input.guestId)
     return

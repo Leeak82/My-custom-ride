@@ -44,9 +44,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const { token } = await params
   const render = await prisma.render.findUnique({ where: { shareToken: token } })
   if (!render) notFound()
-  const before = render.parentRenderId
-    ? `/api/media/${render.parentRenderId}?t=${token}`
-    : `/api/uploads/${render.uploadId}?t=${token}`
+  const before = `/api/uploads/${render.uploadId}?t=${token}`
   const after = `/api/media/${render.id}?t=${token}`
   return (
     <main id="content" className="dark min-h-dvh bg-background text-foreground">

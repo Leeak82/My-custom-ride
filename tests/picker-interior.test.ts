@@ -228,7 +228,7 @@ describe("interior studio behavior", () => {
       parentRenderId: "parent",
       compareOriginal: true,
     })
-    expect(parent).toEqual({ url: "/api/media/parent", label: "Before" })
+    expect(parent).toEqual({ url: "/api/media/parent", label: "Previous step" })
     expect(original).toEqual({ url: "/api/uploads/photo", label: "Original" })
     expect(sliderIdentity("render-2", original.url)).not.toBe(sliderIdentity("render-2", parent.url))
     expect(lookTitle([{ label: "Enkei RPF1" }, { label: "MOMO Prototipo" }])).toBe("Enkei RPF1 · MOMO Prototipo")

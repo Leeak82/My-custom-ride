@@ -33,14 +33,15 @@ async function bestStored(row: { imagePath: string; displayPath: string }) {
   throw new Error("missing")
 }
 
-async function compareImage(row: { parentRenderId: string | null; uploadId: string; demo: boolean }, after: Buffer, watermark: boolean): Promise<Buffer> {
-  const before = row.parentRenderId ? await prisma.render.findUnique({ where: { id: row.parentRenderId } }) : null
-  const upload = !before ? await prisma.upload.findUnique({ where: { id: row.uploadId } }) : null
-  const beforeBytes = before ? await bestStored(before) : upload ? await readMedia(upload.path) : after
-  const a = await sharp(after).metadata(); const b = await sharp(beforeBytes).metadata()
-  const height = Math.max(1, Math.min(a.height || 1024, b.height || 1024))
+export async function compareImage(row: { parentRenderId: string | null; uploadId: string; demo: boolean }, after: Buffer, watermark: boolean): Promise<Buffer> {
+  const upload = await prisma.upload.findUnique({ where: { id: row.uploadId } })
+  if (!upload || !(await mediaExists(upload.path))) throw new Error("missing_original_upload")
+  const beforeBytes = await sharp(await readMedia(upload.path)).rotate().jpeg().toBuffer()
+  const afterBytes = await sharp(after).rotate().jpeg().toBuffer()
+  const a = await sharp(afterBytes).metadata()
+  const height = Math.max(1, a.height || 1024)
   const left = await sharp(beforeBytes).resize({ height }).jpeg().toBuffer()
-  let right: Buffer = await sharp(after).resize({ height }).jpeg().toBuffer()
+  let right: Buffer = await sharp(afterBytes).resize({ height }).jpeg().toBuffer()
   if (watermark) right = await decorateDisplay(right, { watermark: true, demo: row.demo })
   const lm = await sharp(left).metadata(); const rm = await sharp(right).metadata(); const divider = 4
   const label = (text: string) => Buffer.from(`<svg width="150" height="42" xmlns="http://www.w3.org/2000/svg"><rect width="150" height="42" rx="20" fill="#000" fill-opacity=".7"/><text x="75" y="27" text-anchor="middle" fill="#fff" font-family="Arial" font-size="18">${text}</text></svg>`)
@@ -63,7 +64,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const sharedView = Boolean(shared || childShare); let file: Buffer
   if (download && owns) {
     const watermark = await shouldWatermark(row); const after = await bestStored(row)
-    file = layout === "compare" ? await compareImage(row, after, watermark) : watermark ? await decorateDisplay(after, { watermark: true, demo: row.demo }) : after
+    if (layout === "compare") {
+      try { file = await compareImage(row, after, watermark) }
+      catch (error) {
+        if (error instanceof Error && error.message === "missing_original_upload") return NextResponse.json({ error: { code: "missing_original", message: "The original upload is no longer available for before/after." } }, { status: 409 })
+        throw error
+      }
+    } else file = watermark ? await decorateDisplay(after, { watermark: true, demo: row.demo }) : after
   } else if (sharedView) file = await decorateDisplay(await readMedia(await mediaExists(row.imagePath) ? row.imagePath : row.displayPath), { watermark: true, demo: row.demo })
   else file = await readMedia(row.displayPath)
   const headers = new Headers({ "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" })

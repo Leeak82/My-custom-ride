@@ -36,6 +36,7 @@ import { selectionBlock } from "@/lib/fitment/selection"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
+import { MAX_RENDER_MODS } from "@/lib/studio-flow"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds, reuseGuestStack } from "@/lib/guest-render"
 import { OPENAI_INVALID_SIZE, openAIInvalidValue } from "@/lib/ai/openai"
@@ -411,6 +412,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
           ? error.message
           : UNFINISHED_RENDER
     const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
+    if (error instanceof RenderQualityError) console.warn(JSON.stringify({ event: "render_failed", code: "visual_qa", reason: error.reason }))
     await failRenderJob(id, { code: reported, message })
     if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError) && !invalid) {
       console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
@@ -418,6 +420,27 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
   } finally {
     clearTimeout(timeout)
   }
+}
+
+export async function reuseSignedInStackCharge(input: RenderInput): Promise<PaidCharge | null> {
+  if (!input.userId || !input.parentRenderId) return null
+  let current: string | null = input.parentRenderId
+  let depth = 0
+  let root: { parentRenderId: string | null; userId: string | null; deviceId: string; commercial: boolean; outputTier: string } | null = null
+  while (current && depth < MAX_RENDER_MODS) {
+    root = await prisma.render.findFirst({ where: { id: current, userId: input.userId, deviceId: input.deviceId }, select: { parentRenderId: true, userId: true, deviceId: true, commercial: true, outputTier: true } })
+    if (!root) return null
+    depth += 1
+    current = root.parentRenderId
+  }
+  if (!root) return null
+  if (depth >= MAX_RENDER_MODS) throw new JobError(400, "too_many_mods", "A render includes up to 4 mods.")
+  const snap = await creditSnapshot(input.deviceId, input.userId)
+  return { source: "stack", watermark: false, variants: snap.variants, hd: root.outputTier === "hd", priority: snap.priority, logo: snap.logo, commercial: root.commercial, planId: snap.planId }
+}
+
+function cacheChargeFromSnapshot(snap: Awaited<ReturnType<typeof creditSnapshot>>): PaidCharge {
+  return { source: "cache", watermark: false, variants: snap.variants, hd: snap.hd, priority: snap.priority, logo: snap.logo, commercial: snap.commercial, planId: snap.planId }
 }
 
 async function guestChargeForRender(input: RenderInput) {
@@ -549,13 +572,17 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     cached = await readRenderCache(cacheKey)
   }
 
-  // Cached results still require an allowance: storage reuse must not bypass the gates.
+  // A user's own identical cached result and later mods in the same <=4-mod build do not spend another render.
+  const storedOptionsJson = JSON.stringify(input.vehicle ? { ...options, _vehicle: input.vehicle } : options)
+  const ownCacheHit = Boolean(cached && input.userId && await prisma.render.findFirst({
+    where: { userId: input.userId, deviceId: input.deviceId, uploadId: upload.id, parentRenderId: input.parentRenderId || null, productId: product.id, optionsJson: storedOptionsJson },
+    select: { id: true },
+  }))
+  const stackCharge = input.userId ? await reuseSignedInStackCharge(input) : null
   const charge = input.userId
-    ? await chargeForRender({
-        deviceId: input.deviceId,
-        userId: input.userId,
-        demo: choice.demo,
-      })
+    ? ownCacheHit
+      ? cacheChargeFromSnapshot(snap!)
+      : stackCharge ?? await chargeForRender({ deviceId: input.deviceId, userId: input.userId, demo: choice.demo })
     : input.guestId
       ? await guestChargeForRender(input)
       : ({ source: "none", code: "auth_required" } as const)
@@ -915,7 +942,7 @@ export function toDto(row: {
     qa: JSON.parse(row.qaJson) as { inside: number; outside: number; retried: boolean; passed: boolean },
     shareToken: row.shareToken,
     imageUrl: `/api/media/${row.id}`,
-    beforeUrl: row.parentRenderId ? `/api/media/${row.parentRenderId}` : `/api/uploads/${row.uploadId}`,
+    beforeUrl: `/api/uploads/${row.uploadId}`,
     originalUrl: `/api/uploads/${row.uploadId}`,
     createdAt: row.createdAt.toISOString(),
     carLabel: row.carLabel,

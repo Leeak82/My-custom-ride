@@ -7,7 +7,7 @@ const GENERIC_MODEL: Record<string, string> = {
   tires: "All-season tire",
   wrap: "Gloss black wrap",
   tint: "35% tint",
-  stance: "1 inch drop",
+  stance: "1 inch lift",
   bodykit: "Body kit",
   lights: "LED headlights",
   interior: "Seat covers",
@@ -34,7 +34,7 @@ const GENERIC_VISUAL: Record<string, string> = {
   tires: "a generic all-season tire in the existing wheel arch",
   wrap: "a generic gloss black vinyl wrap on the painted panels",
   tint: "generic window film at about 35 percent visible light",
-  stance: "the body sitting about 1 inch lower, with the tires staying planted",
+  stance: "the body sitting about 1 inch higher, with the tires staying planted",
   bodykit: "a generic front lip and side skirts on the vehicle in the photo",
   lights: "generic LED projector headlights in the stock lamp openings",
   interior: "generic black seat covers on the existing seats",
@@ -92,7 +92,7 @@ export function buildFallback(category: CategoryId, kind: "generic" | "custom"):
           : category === "underglow"
             ? "#F5F5F2"
             : undefined,
-    inches: category === "stance" ? -1 : undefined,
+    inches: category === "stance" ? 1 : undefined,
     code: category === "wrap" ? "GENERIC" : undefined,
     films: category === "tint" ? ["ceramic"] : undefined,
     vlt: category === "tint" ? 35 : undefined,

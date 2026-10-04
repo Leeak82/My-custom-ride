@@ -62,6 +62,25 @@ describe("durable saved build images", () => {
     expect(metadata).not.toHaveProperty("displayBytes")
   })
 
+  it("uses the original upload for compare even when the render has a parent", async () => {
+    const f = await fixture()
+    const child = await prisma.render.create({ data: {
+      deviceId: viewer.deviceId, userId: f.user.id, uploadId: f.upload.id, parentRenderId: f.row.id, category: "stance", productId: "fox-2-lift",
+      label: "Lift", optionLabel: "Lift", optionsJson: "{}", prompt: "test", provider: "demo", model: "test", costUsd: 0, qaJson: "{}", attempts: 1, watermarked: false, photoKind: "exterior", imagePath: "pending", displayPath: "pending",
+    } })
+    const blue = await sharp({ create: { width: 640, height: 480, channels: 3, background: "blue" } }).jpeg().toBuffer()
+    const clean = renderPath(child.id, "clean"); const display = renderPath(child.id, "display")
+    await writeMedia(clean, blue); await writeMedia(display, blue)
+    await prisma.render.update({ where: { id: child.id }, data: { imagePath: clean, displayPath: display } })
+    const response = await getAfter(new Request(`https://example.com/api/media/${child.id}?download=1&layout=compare`), { params: Promise.resolve({ id: child.id }) })
+    expect(response.status).toBe(200)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    const meta = await sharp(bytes).metadata()
+    const left = await sharp(bytes).extract({ left: 0, top: 0, width: Math.floor((meta.width! - 4) / 2), height: meta.height! }).removeAlpha().raw().toBuffer()
+    const mean = left.reduce((sum, value) => sum + value, 0) / left.length
+    expect(mean).toBeGreaterThan(220)
+  })
+
   it("still rejects another account after images move to the database", async () => {
     const f = await fixture()
     viewer.deviceId = crypto.randomUUID()
