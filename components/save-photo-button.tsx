@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Download } from "lucide-react"
 
-export function SavePhotoButton({ url, className = "" }: { url: string; className?: string }) {
+export function SavePhotoButton({ url, className = "", prefetch = false }: { url: string; className?: string; prefetch?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const prefetched = useRef<Promise<{ blob: Blob; filename: string }> | null>(null)
@@ -22,15 +22,20 @@ export function SavePhotoButton({ url, className = "" }: { url: string; classNam
   }, [url])
 
   useEffect(() => {
-    prefetched.current = load("photo", true)
-  }, [load])
+    prefetched.current = prefetch ? load("photo", true) : null
+  }, [load, prefetch])
 
   async function save(layout: "photo" | "compare") {
     setBusy(true); setNote("")
     try {
       const cached = layout === "photo" ? prefetched.current : null
-      const result = cached ? await cached : await load(layout)
+      let result: { blob: Blob; filename: string }
+      let usedPrefetch = false
       if (cached) {
+        try { result = await cached; usedPrefetch = true }
+        catch { prefetched.current = null; result = await load(layout) }
+      } else result = await load(layout)
+      if (usedPrefetch) {
         const track = new URL(url, window.location.origin)
         track.searchParams.set("download", "1")
         track.searchParams.set("track", "1")

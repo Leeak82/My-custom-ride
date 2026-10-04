@@ -28,12 +28,9 @@ async function shouldWatermark(row: { entitlement: string; userId: string | null
 }
 
 async function bestStored(row: { imagePath: string; displayPath: string }) {
-  const candidates = await Promise.all([row.imagePath, row.displayPath].map(async path => await mediaExists(path) ? { path, bytes: await readMedia(path) } : null))
-  const present = candidates.filter((v): v is { path: string; bytes: Buffer } => Boolean(v))
-  if (!present.length) throw new Error("missing")
-  const sized = await Promise.all(present.map(async item => ({ ...item, meta: await sharp(item.bytes).metadata() })))
-  sized.sort((a,b) => ((b.meta.width||0)*(b.meta.height||0))-((a.meta.width||0)*(a.meta.height||0)))
-  return sized[0].bytes
+  if (await mediaExists(row.imagePath)) return readMedia(row.imagePath)
+  if (await mediaExists(row.displayPath)) return readMedia(row.displayPath)
+  throw new Error("missing")
 }
 
 async function compareImage(row: { parentRenderId: string | null; uploadId: string; demo: boolean }, after: Buffer, watermark: boolean): Promise<Buffer> {

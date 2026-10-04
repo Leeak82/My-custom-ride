@@ -1078,7 +1078,7 @@ export function StudioApp({
                 <p role="alert">That render didn&apos;t finish. Try again</p>
               </div>
             ) : null}
-            {active ? <SavePhotoButton url={active.imageUrl} /> : null}
+            {active ? <SavePhotoButton url={active.imageUrl} prefetch /> : null}
             {active && !signedIn ? (
               <Button type="button" variant="outline" className="h-9 w-fit rounded-full px-3 text-sm" onClick={() => setPaywall("save")}>
                 Save to garage
@@ -1150,7 +1150,7 @@ export function StudioApp({
               />
             </GetThisLook>
             <div className="flex flex-wrap gap-3 text-sm">
-              {active ? <SavePhotoButton url={active.imageUrl} className="w-full" /> : null}
+              {active ? <SavePhotoButton url={active.imageUrl} className="w-full" prefetch /> : null}
               {active ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" disabled={posting} onClick={() => void postRateMyRide()}>
                   {posting ? "Sending…" : "Submit build to Rate My Ride"}

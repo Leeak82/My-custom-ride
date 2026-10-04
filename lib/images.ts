@@ -130,10 +130,15 @@ export async function decorateDisplay(
     })
   }
   if (options.watermark) {
-    const markWidth = Math.max(90, Math.round(Math.max(width, height) * 0.12))
+    const longEdge = Math.max(width, height)
+    const fontSize = Math.max(18, Math.round(longEdge * 0.035))
+    const margin = Math.max(12, Math.round(longEdge * 0.018))
+    const markWidth = Math.round(fontSize * 9.4)
+    const markHeight = Math.round(fontSize * 1.75)
     layers.push({
-      input: Buffer.from(wordmark(markWidth)),
-      gravity: "southeast",
+      input: Buffer.from(wordmark(markWidth, markHeight, fontSize)),
+      top: Math.max(0, height - markHeight - margin),
+      left: Math.max(0, width - markWidth - margin),
     })
   }
   return sharp(image).composite(layers).jpeg({ quality: 88 }).toBuffer()
@@ -207,10 +212,10 @@ export async function compositeChanged(
   return { image, changedFraction: changed / alpha.length }
 }
 
-function wordmark(width: number) {
-  const height = Math.round(width * 0.22)
-  const font = Math.round(height * 0.42)
+function wordmark(width: number, height: number, font: number) {
+  const radius = Math.round(height / 2)
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <text x="98%" y="68%" text-anchor="end" fill="#f4f7f8" fill-opacity="0.70" font-family="Arial, Helvetica, sans-serif" font-size="${font}" letter-spacing="0.4">MY CUSTOM RIDE</text>
+    <rect width="100%" height="100%" rx="${radius}" fill="#111" fill-opacity="0.70"/>
+    <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="${font}" font-weight="700" letter-spacing="0.5">MY CUSTOM RIDE</text>
   </svg>`
 }

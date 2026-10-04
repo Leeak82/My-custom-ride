@@ -10,11 +10,13 @@ export function BuildActions({
   versionId,
   downloadUrl,
   onChanged,
+  prefetchSave = false,
 }: {
   build: GarageBuild
   versionId?: string
   downloadUrl?: string
   onChanged: () => void
+  prefetchSave?: boolean
 }) {
   const [renaming, setRenaming] = useState(false)
   const [title, setTitle] = useState(build.title)
@@ -112,7 +114,7 @@ export function BuildActions({
         <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4" disabled={busy} onClick={() => void share()}>
           Share
         </button>
-        <div className="w-full"><SavePhotoButton url={downloadUrl || build.downloadUrl} /></div>
+        <div className="w-full"><SavePhotoButton url={downloadUrl || build.downloadUrl} prefetch={prefetchSave} /></div>
         {confirming ? (
           <button type="button" className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-primary-foreground" disabled={busy} onClick={() => void remove()}>
             Yes, delete
