@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { X } from "lucide-react"
 import { RENDER_STATUS_BANNER_ID, RenderStatusBanner, useRenderStatus } from "@/components/render-status-banner"
 import { RENDER_DEGRADED_MESSAGE } from "@/lib/ai/render-status"
@@ -587,7 +587,7 @@ export function StudioApp({
     else window.sessionStorage.setItem(RENDER_JOB_KEY, JSON.stringify(job))
   }
 
-  function applyRenderFailure(code: string | undefined, message: string | undefined) {
+  const applyRenderFailure = useCallback((code: string | undefined, message: string | undefined) => {
     if (code === "provider_unavailable") setDegraded(true)
     setBusy(null)
     setRenderStartedAt(null)
@@ -603,7 +603,7 @@ export function StudioApp({
     }
     setError("")
     setRenderFailed(true)
-  }
+  }, [setDegraded])
 
   async function pollRenderJob(id: string, startedAt: number) {
     while (clockNow() - startedAt < RENDER_DEADLINE_MS) {
@@ -798,7 +798,7 @@ export function StudioApp({
     }, 0)
     return () => window.clearTimeout(timer)
     // The saved job id is read once on mount.
-  }, [])
+  }, [applyRenderFailure])
 
   async function postRateMyRide() {
     if (!active || posting) return
