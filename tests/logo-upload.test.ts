@@ -137,6 +137,14 @@ describe("fleet logo uploads", () => {
     expect(normalizeOptions(fleet, { placement: "doors", logoScale: 9 })).toMatchObject({ placement: "driver_door", logoScale: 1.4 })
     expect(normalizeOptions(fleet, { placement: "rear" }).placement).toBe("tailgate")
   })
+
+  it("keeps a large enclosed dark area opaque", async () => {
+    const source = await sharp(Buffer.from(`<svg width="400" height="120" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="120" fill="#000"/><circle cx="200" cy="60" r="52" fill="#fff"/><circle cx="200" cy="60" r="42" fill="#000"/></svg>`)).jpeg({ quality: 90 }).toBuffer()
+    const keyed = await rasterizeLogo(source, "image/jpeg")
+    const raw = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const x = Math.round(raw.info.width * 0.5), y = Math.round(raw.info.height * 0.5)
+    expect(raw.data[(y * raw.info.width + x) * 4 + 3]).toBeGreaterThan(240)
+  })
 })
 
 describe("opaque logo background keying", () => {

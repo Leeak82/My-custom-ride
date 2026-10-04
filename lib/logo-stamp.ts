@@ -1,4 +1,5 @@
 import sharp from "sharp"
+import { previewLogoCardLayout } from "@/lib/logo-preview"
 
 export { NORMALIZED_LOGO_QUADS, logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, scaleQuad } from "@/lib/logo-placement"
 import { logoQuadFromTransform, NORMALIZED_LOGO_QUADS, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform, type LogoTransform, type Quad } from "@/lib/logo-placement"
@@ -65,17 +66,18 @@ async function keyUniformOpaqueBackground(png: Buffer) {
   }
   // JPEG logos often leave background-colored holes enclosed by letters (for example the O in BOLT).
   // They cannot be reached by the border flood fill, so key only small enclosed background components.
-  const maxHole = Math.max(1, Math.floor(width * height * 0.015))
+  const maxHole = Math.max(1, Math.floor(width * height * 0.05))
   const visited = new Uint8Array(seen)
   for (let start = 0; start < width * height; start++) {
     if (visited[start] || distance(start * 4) >= 42) continue
     const component: number[] = []; const pending = [start]; visited[start] = 1
-    for (let q = 0; q < pending.length && component.length <= maxHole; q++) {
+    for (let q = 0; q < pending.length; q++) {
       const n = pending[q], x = n % width, y = Math.floor(n / width); component.push(n)
       const neighbors = [x ? n - 1 : -1, x + 1 < width ? n + 1 : -1, y ? n - width : -1, y + 1 < height ? n + width : -1]
       for (const next of neighbors) if (next >= 0 && !visited[next] && !seen[next] && distance(next * 4) < 42) { visited[next] = 1; pending.push(next) }
     }
-    if (component.length > maxHole) continue
+    const componentSize = component.length
+    if (componentSize > maxHole) continue
     for (const n of component) {
       const i = n * 4, d = distance(i)
       // A wider feather removes the light/dark JPEG fringe without eating the letter edge.
@@ -122,8 +124,7 @@ export async function logoCard(logo: Buffer, lines: string[]) {
 }
 
 export function logoCardLayout(markWidth: number, markHeight: number, lineCount: number) {
-  const textHeight = lineCount ? Math.max(64, lineCount * 52 + 16) : 0
-  return { width: Math.max(markWidth, lineCount ? 720 : 0) + 40, height: markHeight + (textHeight ? textHeight + 16 : 0) + 16 }
+  return previewLogoCardLayout(markWidth, markHeight, lineCount)
 }
 
 function textSvg(lines: string[], width: number) {

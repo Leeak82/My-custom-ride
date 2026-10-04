@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
@@ -609,7 +609,6 @@ function FleetFields({
   const [note, setNote] = useState("")
   const preview = options.logoId ? `/api/logo?id=${encodeURIComponent(options.logoId)}` : null
   const [photoSize, setPhotoSize] = useState({ width: 4, height: 3 })
-  const [logoSize, setLogoSize] = useState({ width: 1, height: 1 })
   const [markSize, setMarkSize] = useState({ width: 1, height: 1 })
   const [displayRect, setDisplayRect] = useState({ left: 0, top: 0, width: 1, height: 1 })
   const previewRef = useRef<HTMLDivElement>(null)
@@ -636,9 +635,7 @@ function FleetFields({
   const placement = normalizeLogoPlacement(options.placement)
   const transform = normalizeLogoTransform(options.logoPlacement, placement)
   const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
-  useEffect(() => {
-    setLogoSize(previewLogoCardLayout(markSize.width, markSize.height, cleanLines.length))
-  }, [cleanLines.length, markSize.width, markSize.height])
+  const logoSize = useMemo(() => previewLogoCardLayout(markSize.width, markSize.height, cleanLines.length), [markSize.width, markSize.height, cleanLines.length])
   const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
   const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
   const fittedRect = () => {

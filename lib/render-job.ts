@@ -154,6 +154,9 @@ export async function createRender(input: RenderInput) {
     return await executePrepared(prepared)
   } catch (error) {
     await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+    if (error instanceof ImageProviderError) {
+      throw new JobError(503, "provider_unavailable", "Rendering is temporarily unavailable, you weren't charged")
+    }
     if (error instanceof JobError) throw error
     if (error instanceof RenderOutputError) {
       throw new JobError(502, "bad_render_output", error.message)
