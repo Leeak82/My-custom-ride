@@ -63,6 +63,22 @@ async function keyUniformOpaqueBackground(png: Buffer) {
     decoded.data[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (d - 10) / 40)))
     if (x) seed(x - 1, y); if (x + 1 < width) seed(x + 1, y); if (y) seed(x, y - 1); if (y + 1 < height) seed(x, y + 1)
   }
+  // Remove tiny enclosed pockets that match the keyed border (letter counters such as O),
+  // while preserving larger same-colour artwork. JPEG halo pixels get a soft alpha ramp.
+  const visited = new Uint8Array(width * height)
+  const maxHole = Math.max(1, Math.floor(width * height * 0.015))
+  for (let n = 0; n < width * height; n++) {
+    if (seen[n] || visited[n] || distance(n * 4) >= 24) continue
+    const region: number[] = []; const pending = [n]; visited[n] = 1
+    for (let q = 0; q < pending.length && region.length <= maxHole; q++) {
+      const cur = pending[q], x = cur % width, y = Math.floor(cur / width)
+      region.push(cur)
+      for (const next of [x ? cur - 1 : -1, x + 1 < width ? cur + 1 : -1, y ? cur - width : -1, y + 1 < height ? cur + width : -1]) {
+        if (next >= 0 && !seen[next] && !visited[next] && distance(next * 4) < 24) { visited[next] = 1; pending.push(next) }
+      }
+    }
+    if (region.length <= maxHole) for (const cur of region) { const d = distance(cur * 4); decoded.data[cur * 4 + 3] = Math.round(255 * Math.min(1, Math.max(0, (d - 5) / 24))) }
+  }
   return sharp(decoded.data, { raw: { width, height, channels: 4 } }).png().toBuffer()
 }
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import sharp from "sharp"
 import { clampLogoScale, getProduct, normalizeOptions } from "@/lib/catalog"
-import { logoCard, logoCardLayout, rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
+import { logoCard, rasterizeLogo, stampLogo } from "@/lib/logo-stamp"
 import { logoQuadFromTransform } from "@/lib/logo-placement"
 
 async function changedArea(before: Buffer, after: Buffer) {
@@ -65,21 +65,22 @@ describe("fleet logo uploads", () => {
     expect(raw.data[(60 * raw.info.width + 80) * 4 + 3]).toBeGreaterThan(240)
   })
 
-  it.each([0, 2, 3])("preview and server card centres match within 1%% with %i text lines", async (lineCount) => {
-    const logo = await fixture(200, 100)
-    const lines = ["Company", "555-0100", "example.com"].slice(0, lineCount)
-    const card = await logoCard(logo, lines)
-    const meta = await sharp(card).metadata()
-    const expected = logoCardLayout(720, 360, lineCount)
-    expect(meta.width).toBe(expected.width)
-    expect(meta.height).toBe(expected.height)
-    const transform = { x: 0.62, y: 0.44, scale: 1, rotation: 0 }
-    const server = logoQuadFromTransform(transform, meta.width!, meta.height!, 1200, 600)
-    const preview = logoQuadFromTransform(transform, expected.width, expected.height, 1200, 600)
-    const centre = (quad: typeof server) => [quad.reduce((n, [x]) => n + x, 0) / 4, quad.reduce((n, [, y]) => n + y, 0) / 4]
-    const [sx, sy] = centre(server); const [px, py] = centre(preview)
-    expect(Math.abs(sx - px)).toBeLessThan(0.01)
-    expect(Math.abs(sy - py)).toBeLessThan(0.01)
+  it("keys a small enclosed counter on black", async () => {
+    const svg = Buffer.from(`<svg width="300" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="100" fill="black"/><circle cx="140" cy="50" r="35" fill="white"/><circle cx="140" cy="50" r="10" fill="black"/></svg>`)
+    const jpeg = await sharp(svg).jpeg({ quality: 95 }).toBuffer()
+    const keyed = await rasterizeLogo(jpeg, "image/jpeg")
+    const raw = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    expect(raw.data[(50 * raw.info.width + 140) * 4 + 3]).toBeLessThan(80)
+  })
+
+  it("preview geometry agrees with pixels produced by stampLogo", async () => {
+    const base = await sharp({ create: { width: 800, height: 400, channels: 3, background: "white" } }).jpeg().toBuffer()
+    const logo = await fixture(200, 100); const lines = ["BOLT", "555-0100"]; const transform = { x: 0.62, y: 0.44, scale: 1, rotation: 0 }
+    const card = await logoCard(logo, lines); const meta = await sharp(card).metadata(); const expected = logoQuadFromTransform(transform, meta.width!, meta.height!, 800, 400)
+    const stamped = await stampLogo(base, { logo, placement: "doors", lines, transform }); const a = await sharp(base).raw().toBuffer(); const b = await sharp(stamped).raw().toBuffer()
+    let minX=800,maxX=0,minY=400,maxY=0; for(let y=0;y<400;y++) for(let x=0;x<800;x++){const i=(y*800+x)*3;if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>30){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}}
+    const pc=[(minX+maxX)/2/800,(minY+maxY)/2/400], qc=[expected.reduce((n,[x])=>n+x,0)/4,expected.reduce((n,[,y])=>n+y,0)/4]
+    expect(Math.abs(pc[0]-qc[0])).toBeLessThan(0.01); expect(Math.abs(pc[1]-qc[1])).toBeLessThan(0.01)
   })
 
   it.each([[180, 180], [360, 90]])("stamps %ix%i logos at every scale and grows the painted area", async (width, height) => {

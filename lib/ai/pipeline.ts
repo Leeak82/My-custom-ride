@@ -11,7 +11,7 @@ import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib
 import { renderOutput } from "@/lib/plans"
 import { noteMemory } from "@/lib/render-memory"
 import { chooseProvider } from "@/lib/ai/providers"
-import { editWithOpenAI } from "@/lib/ai/openai"
+import { editWithProviderFallback } from "@/lib/ai/image-provider"
 import { editWithGemini } from "@/lib/ai/gemini"
 import { editWithFlux } from "@/lib/ai/flux"
 import { editWithDemo } from "@/lib/ai/demo"
@@ -118,7 +118,7 @@ export async function runEditPipeline(input: {
     noteMemory("generating")
     const edited =
       choice.id === "openai"
-        ? await editWithOpenAI({ ...request, maskPng })
+        ? await editWithProviderFallback({ ...request, maskPng })
         : choice.id === "gemini"
           ? await editWithGemini(request)
           : choice.id === "flux"
