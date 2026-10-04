@@ -18,25 +18,42 @@ export function quadsFor(placement: string) {
 }
 
 export async function rasterizeLogo(bytes: Buffer, mime: string) {
-  if (mime === "image/svg+xml" || looksSvg(bytes)) {
+  if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("Keep the logo under 5 MB.")
+  const isSvg = mime === "image/svg+xml" || looksSvg(bytes)
+  let source = sharp(bytes)
+  let dimensions = source
+  if (isSvg) {
     try {
-      return await sharp(bytes, { density: 300 }).resize({ width: 1200, height: 1200, fit: "inside" }).png().toBuffer()
+      source = sharp(bytes, { density: 300 })
+      dimensions = sharp(bytes)
     } catch {
       throw new Error("This SVG could not be rasterized. Export a PNG instead.")
     }
+  } else {
+    source = sharp(bytes).rotate()
   }
-  return sharp(bytes).rotate().resize({ width: 1200, height: 1200, fit: "inside" }).png().toBuffer()
+  try {
+    const meta = await dimensions.metadata()
+    if (!meta.width || !meta.height) throw new Error("missing dimensions")
+    if (meta.width > 4000 || meta.height > 4000) throw new Error("Logo dimensions must be 4000 px or smaller.")
+    // Always encode a fresh PNG. Uploaded bytes (especially active SVG content and metadata)
+    // must never be persisted or passed into the render pipeline.
+    return await source.resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).png().toBuffer()
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("4000 px")) throw error
+    throw new Error(isSvg ? "This SVG could not be rasterized. Export a PNG instead." : "Upload a valid raster logo.")
+  }
 }
 
 export async function stampLogo(
   image: Buffer,
-  input: { logo: Buffer; placement: string; lines: string[] },
+  input: { logo: Buffer; placement: string; lines: string[]; scale?: number },
 ) {
   const base = sharp(image)
   const meta = await base.metadata()
   const width = meta.width!
   const height = meta.height!
-  const card = await logoCard(input.logo, input.lines)
+  const card = await logoCard(input.logo, input.lines, input.scale)
   const quads =
     input.placement === "doors" || input.placement === "fleet"
       ? [await doorPanelQuad(image, width, height)]
@@ -81,8 +98,10 @@ function clamp01(value: number) {
   return Math.min(0.98, Math.max(0.02, value))
 }
 
-async function logoCard(logo: Buffer, lines: string[]) {
-  const mark = await sharp(logo).resize({ width: 720, height: 720, fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
+async function logoCard(logo: Buffer, lines: string[], requestedScale = 1) {
+  const scale = Math.min(1.4, Math.max(0.6, Number.isFinite(requestedScale) ? requestedScale : 1))
+  const size = Math.round(720 * scale)
+  const mark = await sharp(logo).resize({ width: size, height: size, fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
   const markMeta = await sharp(mark).metadata()
   const text = textSvg(lines.filter(Boolean), 720)
   const textPng = await sharp(Buffer.from(text)).png().toBuffer()

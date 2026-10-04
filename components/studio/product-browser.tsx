@@ -587,8 +587,19 @@ function FleetFields({
   onOptions: (options: RenderOptions, product?: Product) => void
 }) {
   const [note, setNote] = useState("")
+  const [preview, setPreview] = useState<string | null>(null)
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   async function upload(file: File) {
     setNote("")
+    if (file.size > 5 * 1024 * 1024) {
+      setNote("Keep the logo under 5 MB.")
+      return
+    }
+    const nextPreview = URL.createObjectURL(file)
+    setPreview((current) => {
+      if (current) URL.revokeObjectURL(current)
+      return nextPreview
+    })
     const body = new FormData()
     body.set("file", file)
     const response = await fetch("/api/logo", { method: "POST", body })
@@ -604,10 +615,10 @@ function FleetFields({
     <fieldset className="grid shrink-0 gap-3 border-t pt-3">
       <legend className="text-sm">Fleet logo</legend>
       <label className="grid gap-1 text-sm">
-        Logo PNG or SVG
+        Logo file
         <input
           type="file"
-          accept="image/png,image/svg+xml,.png,.svg"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
           className="text-sm"
           onChange={(event) => {
             const file = event.target.files?.[0]
@@ -615,16 +626,34 @@ function FleetFields({
           }}
         />
       </label>
+      {preview ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={preview} alt="Logo preview" className="h-28 w-full rounded-xl border bg-white object-contain p-3" />
+      ) : null}
+      <div className="grid gap-1 text-sm">
+        <span>Placement</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Logo placement">
+          {[{ id: "doors", label: "Doors" }, { id: "hood", label: "Hood" }, { id: "rear", label: "Rear" }, { id: "fleet", label: "Both doors" }].map((item) => (
+            <button key={item.id} type="button" aria-pressed={(options.placement || "doors") === item.id} className="rounded-full border px-3 py-1.5 text-xs aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => onOptions({ ...options, placement: item.id })}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="grid gap-1 text-sm">
-        Company
+        Logo size <span className="text-xs text-muted-foreground">{Math.round((options.logoScale ?? 1) * 100)}%</span>
+        <input type="range" min="60" max="140" step="5" value={Math.round((options.logoScale ?? 1) * 100)} onChange={(event) => onOptions({ ...options, logoScale: Number(event.target.value) / 100 })} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Company <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Phone
+        Phone <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Website
+        Website <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} />
       </label>
       {note ? <p className="text-xs text-muted-foreground" role="status">{note}</p> : null}

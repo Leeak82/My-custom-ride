@@ -1063,20 +1063,26 @@ export function StudioApp({
                 Save to garage
               </Button>
             ) : null}
-            <ul className="grid gap-1 text-sm text-muted-foreground" aria-label={stack.length ? "Mods applied" : "Mods in this build"}>
-              {(stack.length ? stack.map((item) => ({ id: item.id, label: item.optionLabel ? `${item.label} · ${item.optionLabel}` : item.label })) : build.slice(0, MAX_RENDER_MODS).map((item) => ({ id: item.product.id, label: productTitle(item.product) }))).map((item) => (
-                <li key={item.id}>{item.label}</li>
-              ))}
-            </ul>
+            <div className="grid gap-2" aria-label="Mod results">
+              <p className="text-sm font-medium">{stack.length} of {Math.min(build.filter((item) => !item.product.shopItemId).length, MAX_RENDER_MODS)} applied</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {stack.map((item) => (
+                  <article key={item.id} className="rounded-xl border border-primary/40 bg-primary/5 p-3">
+                    <span className="text-xs font-medium text-primary">Applied</span>
+                    <p className="mt-1 text-sm">{item.optionLabel ? `${item.label} · ${item.optionLabel}` : item.label}</p>
+                  </article>
+                ))}
+                {failedMods.map((item) => (
+                  <article key={item.id} className="rounded-xl border border-destructive/40 bg-destructive/5 p-3" role="status">
+                    <span className="text-xs font-medium text-destructive">Didn&apos;t apply</span>
+                    <p className="mt-1 text-sm">{item.label}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.message}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
             {build.filter((item) => !item.product.shopItemId).length > MAX_RENDER_MODS ? (
               <p className="text-xs text-muted-foreground">A render includes the first 4 mods.</p>
-            ) : null}
-            {failedMods.length ? (
-              <ul className="grid gap-1 text-sm" aria-label="Mods that did not apply">
-                {failedMods.map((item) => (
-                  <li key={item.id} role="status">{item.label} didn&apos;t apply. {item.message}</li>
-                ))}
-              </ul>
             ) : null}
             {active ? (
               <div className="grid gap-2">
@@ -1367,4 +1373,3 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
-

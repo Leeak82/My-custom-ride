@@ -125,6 +125,7 @@ export type RenderOptions = {
   phone?: string
   website?: string
   logoId?: string
+  logoScale?: number
   intensity?: "low" | "medium" | "high"
   night?: boolean
   visor?: boolean
@@ -316,6 +317,7 @@ function normalizeOptionFields(product: Product, input: RenderOptions = {}): Ren
       phone: clip(input.phone, 24),
       website: clip(input.website, 48),
       logoId: input.logoId?.slice(0, 40) || undefined,
+      logoScale: clampLogoScale(input.logoScale),
     }
   }
   if (product.category === "wheels") {
@@ -366,6 +368,11 @@ function normalizeOptionFields(product: Product, input: RenderOptions = {}): Ren
     return { finish }
   }
   return {}
+}
+
+export function clampLogoScale(value: number | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1
+  return Math.min(1.4, Math.max(0.6, value))
 }
 
 export function productTitle(product: Product) {
