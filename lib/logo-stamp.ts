@@ -66,7 +66,8 @@ async function keyUniformOpaqueBackground(png: Buffer) {
   }
   // JPEG logos often leave background-colored holes enclosed by letters (for example the O in BOLT).
   // They cannot be reached by the border flood fill, so key only small enclosed background components.
-  const maxHole = Math.max(1, Math.floor(width * height * 0.05))
+  // Measured counters: the BOLT O hole is 3.44% of the image; the preserved enclosed white detail is 4.99%.
+  const maxHole = Math.max(1, Math.floor(width * height * 0.04))
   const visited = new Uint8Array(seen)
   for (let start = 0; start < width * height; start++) {
     if (visited[start] || distance(start * 4) >= 42) continue
