@@ -11,7 +11,6 @@ import { changedFraction, NoVisibleChangeError, VISIBLE_CHANGE_MIN } from "@/lib
 import { renderOutput } from "@/lib/plans"
 import { noteMemory } from "@/lib/render-memory"
 import { chooseProvider } from "@/lib/ai/providers"
-import { editWithOpenAI } from "@/lib/ai/openai"
 import { editOpenAIWithGeminiFallback } from "@/lib/ai/fallback"
 import { editWithGemini } from "@/lib/ai/gemini"
 import { editWithFlux } from "@/lib/ai/flux"
