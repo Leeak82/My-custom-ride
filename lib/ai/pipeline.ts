@@ -55,7 +55,7 @@ export async function runEditPipeline(input: {
   /** Paid HD. Free and guest renders stay phone-size medium on the same model. */
   hd?: boolean
   maxEdge?: number
-  logo?: { png: Buffer; placement: string; lines: string[] }
+  logo?: { png: Buffer; placement: string; lines: string[]; scale?: number }
   provider?: string
   /** Called after every provider call with its billed cost. */
   onCall?: (call: { costUsd: number; usage?: unknown; attempt: number }) => void
@@ -177,6 +177,7 @@ export async function runEditPipeline(input: {
       logo: input.logo.png,
       placement: input.logo.placement,
       lines: input.logo.lines,
+      scale: input.logo.scale,
     })
   }
   if ((await changedFraction(normalized.jpeg, clean)) < VISIBLE_CHANGE_MIN) {

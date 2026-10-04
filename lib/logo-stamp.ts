@@ -1,51 +1,71 @@
 import sharp from "sharp"
 import { locateTires } from "@/lib/locate"
 
-export type Quad = [[number, number], [number, number], [number, number], [number, number]]
-
-const PLACEMENTS: Record<string, Quad[]> = {
-  doors: [[[0.22, 0.36], [0.5, 0.34], [0.52, 0.58], [0.24, 0.62]]],
-  hood: [[[0.32, 0.18], [0.68, 0.18], [0.64, 0.4], [0.36, 0.42]]],
-  rear: [[[0.58, 0.3], [0.9, 0.32], [0.88, 0.56], [0.56, 0.54]]],
-  fleet: [
-    [[0.22, 0.36], [0.48, 0.34], [0.5, 0.58], [0.24, 0.62]],
-    [[0.58, 0.34], [0.86, 0.36], [0.84, 0.56], [0.56, 0.54]],
-  ],
-}
+export { NORMALIZED_LOGO_QUADS, normalizeLogoPlacement, scaleQuad } from "@/lib/logo-placement"
+import { NORMALIZED_LOGO_QUADS, normalizeLogoPlacement, scaleQuad, type Quad } from "@/lib/logo-placement"
 
 export function quadsFor(placement: string) {
-  return PLACEMENTS[placement] ?? PLACEMENTS.doors
+  return [NORMALIZED_LOGO_QUADS[normalizeLogoPlacement(placement)]]
 }
 
 export async function rasterizeLogo(bytes: Buffer, mime: string) {
-  if (mime === "image/svg+xml" || looksSvg(bytes)) {
-    try {
-      return await sharp(bytes, { density: 300 }).resize({ width: 1200, height: 1200, fit: "inside" }).png().toBuffer()
-    } catch {
-      throw new Error("This SVG could not be rasterized. Export a PNG instead.")
-    }
+  if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("Keep the logo under 5 MB.")
+  void mime
+  const svgText = bytes.subarray(0, 512).toString("utf8").toLowerCase()
+  if (svgText.includes("<svg") && unsafeSvg(bytes)) throw new Error("SVG logos cannot contain external resources or entities.")
+  const probe = sharp(bytes)
+  const meta = await probe.metadata().catch(() => null)
+  const format = meta?.format
+  if (!format || !["png", "jpeg", "webp", "svg"].includes(format)) {
+    throw new Error("Upload a valid PNG, JPEG, WebP, or SVG logo.")
   }
-  return sharp(bytes).rotate().resize({ width: 1200, height: 1200, fit: "inside" }).png().toBuffer()
+  const isSvg = format === "svg"
+  if (!meta.width || !meta.height) throw new Error("Logo dimensions could not be read.")
+  if (meta.width > 4000 || meta.height > 4000) throw new Error("Logo dimensions must be 4000 px or smaller.")
+  let source = probe.rotate()
+  if (isSvg) {
+    const density = Math.max(1, Math.min(300, Math.floor((72 * 2400) / Math.max(meta.width, meta.height))))
+    source = sharp(bytes, { density })
+  }
+  try {
+    // Always encode a fresh PNG. Uploaded bytes (especially active SVG content and metadata)
+    // must never be persisted or passed into the render pipeline.
+    return await source.resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).png().toBuffer()
+  } catch {
+    throw new Error(isSvg ? "This SVG could not be rasterized. Export a PNG instead." : "Upload a valid raster logo.")
+  }
 }
 
 export async function stampLogo(
   image: Buffer,
-  input: { logo: Buffer; placement: string; lines: string[] },
+  input: { logo: Buffer; placement: string; lines: string[]; scale?: number },
 ) {
   const base = sharp(image)
   const meta = await base.metadata()
   const width = meta.width!
   const height = meta.height!
   const card = await logoCard(input.logo, input.lines)
-  const quads =
-    input.placement === "doors" || input.placement === "fleet"
-      ? [await doorPanelQuad(image, width, height)]
-      : quadsFor(input.placement)
+  const quad = scaleQuad(await placementQuadForImage(image, width, height, input.placement), input.scale)
   const layers = []
-  for (const quad of quads) {
-    layers.push({ input: await warpOnto(card, width, height, quad), top: 0, left: 0 })
-  }
+  layers.push({ input: await warpOnto(card, width, height, quad), top: 0, left: 0 })
   return sharp(image).composite(layers).jpeg({ quality: 92 }).toBuffer()
+}
+
+export async function placementQuadForImage(image: Buffer, width: number, height: number, value: string): Promise<Quad> {
+  const placement = normalizeLogoPlacement(value)
+  if (placement === "driver_door") return doorPanelQuad(image, width, height)
+  if (placement === "passenger_door") {
+    const near = await doorPanelQuad(image, width, height)
+    return near.map(([x, y]) => [clamp01(1 - x), y]) as Quad
+  }
+  const tires = [...(await locateTires(image, width, height))].sort((a, b) => a.x - b.x)
+  const left = clamp01((tires[0].x - tires[0].r * 1.5) / width)
+  const right = clamp01((tires.at(-1)!.x + tires.at(-1)!.r * 1.5) / width)
+  const top = clamp01((Math.min(...tires.map((spot) => spot.y - spot.r)) / height) - 0.32)
+  const bottom = clamp01(Math.min(...tires.map((spot) => spot.y + spot.r * 0.15)) / height)
+  const span = right - left
+  if (placement === "hood") return [[left + span * 0.28, top], [right - span * 0.28, top], [right - span * 0.18, top + (bottom - top) * 0.42], [left + span * 0.18, top + (bottom - top) * 0.42]]
+  return [[right - span * 0.32, top + (bottom - top) * 0.34], [right - span * 0.03, top + (bottom - top) * 0.37], [right - span * 0.05, top + (bottom - top) * 0.76], [right - span * 0.34, top + (bottom - top) * 0.73]]
 }
 
 /** Door skin between the wheel arches, below the window line, warped as a trapezoid. */
@@ -84,18 +104,17 @@ function clamp01(value: number) {
 async function logoCard(logo: Buffer, lines: string[]) {
   const mark = await sharp(logo).resize({ width: 720, height: 720, fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
   const markMeta = await sharp(mark).metadata()
-  const text = textSvg(lines.filter(Boolean), 720)
-  const textPng = await sharp(Buffer.from(text)).png().toBuffer()
-  const textMeta = await sharp(textPng).metadata()
-  const width = 760
-  const height = (markMeta.height ?? 720) + (textMeta.height ?? 80) + 48
+  const cleanLines = lines.filter(Boolean)
+  const textPng = cleanLines.length ? await sharp(Buffer.from(textSvg(cleanLines, 720))).png().toBuffer() : null
+  const textMeta = textPng ? await sharp(textPng).metadata() : null
+  const width = Math.max(markMeta.width ?? 1, textMeta?.width ?? 0) + 40
+  const height = (markMeta.height ?? 1) + (textMeta?.height ? textMeta.height + 16 : 0) + 16
+  const layers: Array<{ input: Buffer; top: number; left: number }> = [{ input: mark, top: 8, left: Math.round((width - (markMeta.width ?? 1)) / 2) }]
+  if (textPng && textMeta?.height) layers.push({ input: textPng, top: (markMeta.height ?? 1) + 16, left: Math.round((width - (textMeta.width ?? 1)) / 2) })
   return sharp({
     create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
   })
-    .composite([
-      { input: mark, top: 8, left: Math.round((width - (markMeta.width ?? 720)) / 2) },
-      { input: textPng, top: (markMeta.height ?? 720) + 24, left: 20 },
-    ])
+    .composite(layers)
     .png()
     .toBuffer()
 }
@@ -150,7 +169,8 @@ export async function warpOnto(card: Buffer, width: number, height: number, quad
       dest[o] = sample[0]
       dest[o + 1] = sample[1]
       dest[o + 2] = sample[2]
-      dest[o + 3] = Math.round(sample[3])
+      // Let the vehicle's paint highlights and shadows remain visible through the mark.
+      dest[o + 3] = Math.round(sample[3] * 0.82)
       void a
     }
   }
@@ -229,9 +249,9 @@ function solve(A: number[][], b: number[]) {
   return M.map((row) => row[n])
 }
 
-function looksSvg(bytes: Buffer) {
-  const head = bytes.subarray(0, 200).toString("utf8").trim().toLowerCase()
-  return head.startsWith("<svg") || head.includes("<svg")
+function unsafeSvg(bytes: Buffer) {
+  const text = bytes.toString("utf8")
+  return /<!DOCTYPE|<!ENTITY|@import|(?:href|xlink:href)\s*=\s*["']\s*(?:https?:|file:|\/\/)/i.test(text)
 }
 
 function escapeXml(value: string) {

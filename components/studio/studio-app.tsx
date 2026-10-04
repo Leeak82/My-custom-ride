@@ -17,6 +17,7 @@ import { BeforeAfter } from "@/components/studio/before-after"
 import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
+import { ModResultCards, type FailedMod } from "@/components/studio/mod-result-cards"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
@@ -120,7 +121,7 @@ export function StudioApp({
   const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
-  const [failedMods, setFailedMods] = useState<{ id: string; label: string; message: string }[]>([])
+  const [failedMods, setFailedMods] = useState<FailedMod[]>([])
   const [posting, setPosting] = useState(false)
   const [rateNote, setRateNote] = useState("")
   const [rateSharer, setRateSharer] = useState("")
@@ -565,15 +566,15 @@ export function StudioApp({
     if (!item.id.startsWith("custom-")) setGroup(null)
   }
 
-  function updateOptions(next: RenderOptions, product?: Product) {
+  function updateOptions(next: RenderOptions | ((current: RenderOptions) => RenderOptions), product?: Product) {
     const target = product ?? editing
-    if (!target) {
-      setOptions(next)
-      return
-    }
-    const clean = normalizeOptions(target, next)
-    setOptions(clean)
-    setBuild((rows) => rows.map((row) => (row.product.id === target.id ? { ...row, options: clean } : row)))
+    setOptions((current) => {
+      const resolved = typeof next === "function" ? next(current) : next
+      if (!target) return resolved
+      const clean = normalizeOptions(target, resolved)
+      setBuild((rows) => rows.map((row) => (row.product.id === target.id ? { ...row, options: clean } : row)))
+      return clean
+    })
   }
 
   function rememberJob(job: StoredRenderJob | null) {
@@ -673,10 +674,12 @@ export function StudioApp({
       setBusy(null)
       return
     }
-    const failures: { id: string; label: string; message: string }[] = []
+    const failures: FailedMod[] = []
     const noteFailure = (mod: BuildMod, message?: string) => {
       failures.push({
         id: `${mod.product.id}-${failures.length}`,
+        productId: mod.product.id,
+        options: mod.options,
         label: productTitle(mod.product),
         message: message || "This one wasn't charged.",
       })
@@ -1063,20 +1066,9 @@ export function StudioApp({
                 Save to garage
               </Button>
             ) : null}
-            <ul className="grid gap-1 text-sm text-muted-foreground" aria-label={stack.length ? "Mods applied" : "Mods in this build"}>
-              {(stack.length ? stack.map((item) => ({ id: item.id, label: item.optionLabel ? `${item.label} · ${item.optionLabel}` : item.label })) : build.slice(0, MAX_RENDER_MODS).map((item) => ({ id: item.product.id, label: productTitle(item.product) }))).map((item) => (
-                <li key={item.id}>{item.label}</li>
-              ))}
-            </ul>
+            <ModResultCards build={build} applied={stack} failed={failedMods} limit={MAX_RENDER_MODS} />
             {build.filter((item) => !item.product.shopItemId).length > MAX_RENDER_MODS ? (
               <p className="text-xs text-muted-foreground">A render includes the first 4 mods.</p>
-            ) : null}
-            {failedMods.length ? (
-              <ul className="grid gap-1 text-sm" aria-label="Mods that did not apply">
-                {failedMods.map((item) => (
-                  <li key={item.id} role="status">{item.label} didn&apos;t apply. {item.message}</li>
-                ))}
-              </ul>
             ) : null}
             {active ? (
               <div className="grid gap-2">
@@ -1198,6 +1190,9 @@ export function StudioApp({
                 focusSection={group.section ?? null}
                 pickedIds={build.map((item) => item.product.id)}
                 shopMenu={shopMenu}
+                photoUrl={active?.imageUrl || upload?.url || null}
+                signedIn={signedIn}
+                onSignIn={() => setPaywall("auth")}
               />
             ) : null}
             {editing?.id.startsWith("custom-") ? (
@@ -1367,4 +1362,3 @@ function shopKind(product: Product | null, vehicle: VehicleQuery | null) {
   if (product?.category === "paint" || product?.category === "decal" || product?.category === "fleet" || product?.category === "wrap" || product?.category === "bodykit") return "wrap"
   return "wheels"
 }
-

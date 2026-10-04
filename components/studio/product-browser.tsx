@@ -15,6 +15,9 @@ import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
 import type { FeedOffer } from "@/lib/feeds/types"
 import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
+import { NORMALIZED_LOGO_QUADS, normalizeLogoPlacement, scaleQuad } from "@/lib/logo-placement"
+
+type OptionsUpdate = RenderOptions | ((current: RenderOptions) => RenderOptions)
 
 const INTERIOR_SECTIONS = ["all", "seats", "steering", "ambient", "shifter", "trim", "headliner", "floor", "cargo"] as const
 const UPHOLSTERY_SECTIONS = ["all", "seats", "headliner", "floor"] as const
@@ -75,13 +78,16 @@ export function ProductBrowser({
   focusSection = null,
   pickedIds = [],
   shopMenu = null,
+  photoUrl = null,
+  signedIn = false,
+  onSignIn,
 }: {
   category: CategoryId
   onCategory: (id: CategoryId) => void
   product: Product | null
   onProduct: (product: Product) => void
   options: RenderOptions
-  onOptions: (options: RenderOptions, product?: Product) => void
+  onOptions: (options: OptionsUpdate, product?: Product) => void
   kind: "exterior" | "interior"
   allowed?: string[]
   showCarousel?: boolean
@@ -90,7 +96,11 @@ export function ProductBrowser({
   focusSection?: InteriorSection | null
   pickedIds?: string[]
   shopMenu?: ShopMenu | null
+  photoUrl?: string | null
+  signedIn?: boolean
+  onSignIn?: () => void
 }) {
+  void kind
   const audience = vehicle?.class === "motorcycle" ? "motorcycle" : "car"
   const unlisted = vehicle?.listed === false
   const categories = catalog.categories.filter((item) => !allowed?.length || allowed.includes(item.id))
@@ -520,7 +530,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} /> : null}
+      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
       {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>
@@ -582,13 +592,25 @@ export function PresetStrip({
 function FleetFields({
   options,
   onOptions,
+  photoUrl,
+  signedIn,
+  onSignIn,
 }: {
   options: RenderOptions
-  onOptions: (options: RenderOptions, product?: Product) => void
+  onOptions: (options: OptionsUpdate, product?: Product) => void
+  photoUrl: string | null
+  signedIn: boolean
+  onSignIn?: () => void
 }) {
   const [note, setNote] = useState("")
+  const [preview, setPreview] = useState<string | null>(null)
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   async function upload(file: File) {
     setNote("")
+    if (file.size > 5 * 1024 * 1024) {
+      setNote("Keep the logo under 5 MB.")
+      return
+    }
     const body = new FormData()
     body.set("file", file)
     const response = await fetch("/api/logo", { method: "POST", body })
@@ -597,36 +619,73 @@ function FleetFields({
       setNote(payload.error?.message || "Logo upload failed")
       return
     }
-    onOptions({ ...options, logoId: payload.id })
+    const nextPreview = URL.createObjectURL(file)
+    setPreview((current) => { if (current) URL.revokeObjectURL(current); return nextPreview })
+    onOptions((current) => ({ ...current, logoId: payload.id }))
     setNote("Logo uploaded. We will place this file on the vehicle.")
+  }
+  const placement = normalizeLogoPlacement(options.placement)
+  const previewQuad = scaleQuad(NORMALIZED_LOGO_QUADS[placement], options.logoScale)
+  const polygon = previewQuad.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")
+  const remove = () => {
+    setPreview((current) => { if (current) URL.revokeObjectURL(current); return null })
+    onOptions((current) => ({ ...current, logoId: undefined }))
+    setNote("")
   }
   return (
     <fieldset className="grid shrink-0 gap-3 border-t pt-3">
       <legend className="text-sm">Fleet logo</legend>
-      <label className="grid gap-1 text-sm">
-        Logo PNG or SVG
+      {!signedIn ? (
+        <button type="button" className="grid min-h-40 place-items-center rounded-2xl border border-dashed border-[#00E5FF]/70 bg-[#00E5FF]/5 p-6 text-center" onClick={onSignIn}>
+          <span><strong className="block text-base text-white">Sign in to add your logo</strong><span className="mt-1 block text-xs text-muted-foreground">Logo files are saved securely to your account.</span></span>
+        </button>
+      ) : <label className="grid min-h-40 cursor-pointer place-items-center rounded-2xl border border-dashed border-[#C6FF00]/70 bg-[#C6FF00]/5 p-6 text-center transition hover:bg-[#C6FF00]/10" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void upload(file) }}>
+        <span><strong className="block text-base text-white">{preview ? "Replace logo" : "Add your logo"}</strong><span className="mt-1 block text-xs text-muted-foreground">Tap to pick or drag and drop · PNG, JPEG, WebP or SVG · 5 MB max</span></span>
         <input
           type="file"
-          accept="image/png,image/svg+xml,.png,.svg"
-          className="text-sm"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+          className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0]
             if (file) void upload(file)
           }}
         />
-      </label>
+      </label>}
+      {preview && photoUrl ? <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border bg-black" aria-label="Logo placement preview">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photoUrl} alt="Your vehicle with logo preview" className="size-full object-contain" />
+        <div className="absolute inset-0" style={{ clipPath: `polygon(${polygon})` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="" className="size-full object-contain opacity-80 mix-blend-screen" />
+        </div>
+      </div> : null}
+      {preview ? <div className="flex gap-2"><button type="button" className="rounded-full border px-3 py-1.5 text-xs" onClick={() => document.querySelector<HTMLInputElement>('input[type=file][accept*="image/png"]')?.click()}>Replace</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs text-destructive" onClick={remove}>Remove</button></div> : null}
+      <div className="grid gap-1 text-sm">
+        <span>Placement</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Logo placement">
+          {[{ id: "driver_door", label: "Driver door" }, { id: "passenger_door", label: "Passenger door" }, { id: "tailgate", label: "Tailgate" }, { id: "hood", label: "Hood" }].map((item) => (
+            <button key={item.id} type="button" aria-pressed={placement === item.id} className="rounded-full border px-3 py-1.5 text-xs aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => onOptions({ ...options, placement: item.id })}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="grid gap-1 text-sm">
-        Company
+        Logo size <span className="text-xs text-muted-foreground">{Math.round((options.logoScale ?? 1) * 100)}%</span>
+        <input type="range" min="60" max="140" step="5" value={Math.round((options.logoScale ?? 1) * 100)} onChange={(event) => onOptions({ ...options, logoScale: Number(event.target.value) / 100 })} />
+      </label>
+      <fieldset className="grid gap-3 rounded-xl border p-3"><legend className="px-1 text-sm font-medium">Add text (optional)</legend><label className="grid gap-1 text-sm">
+        Company <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.company || ""} onChange={(event) => onOptions({ ...options, company: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Phone
+        Phone <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={24} value={options.phone || ""} onChange={(event) => onOptions({ ...options, phone: event.target.value })} />
       </label>
       <label className="grid gap-1 text-sm">
-        Website
+        Website <span className="text-xs text-muted-foreground">Optional</span>
         <input className="h-11 rounded-lg border bg-background px-3" maxLength={48} value={options.website || ""} onChange={(event) => onOptions({ ...options, website: event.target.value })} />
-      </label>
+      </label></fieldset>
       {note ? <p className="text-xs text-muted-foreground" role="status">{note}</p> : null}
     </fieldset>
   )

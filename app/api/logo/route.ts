@@ -23,13 +23,10 @@ export async function POST(request: Request) {
     }
     const form = await request.formData()
     const file = form.get("file")
-    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG or SVG logo.")
-    if (file.size > 8 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 8 MB.")
+    if (!(file instanceof File)) throw new JobError(400, "bad_logo", "Choose a PNG, JPEG, WebP, or SVG logo.")
+    if (file.size > 5 * 1024 * 1024) throw new JobError(400, "bad_logo", "Keep the logo under 5 MB.")
     const bytes = Buffer.from(await file.arrayBuffer())
-    const mime = file.type || (looksSvg(bytes) ? "image/svg+xml" : "image/png")
-    if (mime !== "image/png" && mime !== "image/svg+xml" && !looksSvg(bytes)) {
-      throw new JobError(400, "bad_logo", "Upload a PNG or SVG. Other formats are not accepted.")
-    }
+    const mime = file.type || "application/octet-stream"
     let png: Buffer
     try {
       png = await rasterizeLogo(bytes, mime)
@@ -66,9 +63,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return withDevice(await fail(error), actor.deviceId, actor.needsDeviceCookie)
   }
-}
-
-function looksSvg(bytes: Buffer) {
-  const head = bytes.subarray(0, 200).toString("utf8").trim().toLowerCase()
-  return head.startsWith("<svg") || head.includes("<svg")
 }
