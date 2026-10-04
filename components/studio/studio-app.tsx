@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { X } from "lucide-react"
+import { RENDER_STATUS_BANNER_ID, RenderStatusBanner, useRenderStatus } from "@/components/render-status-banner"
+import { RENDER_DEGRADED_MESSAGE } from "@/lib/ai/render-status"
 import { toast } from "sonner"
 import Link from "next/link"
 import type { CSSProperties } from "react"
@@ -81,6 +83,7 @@ export function StudioApp({
   remixId?: string
 }) {
   const [step, setStep] = useState<StudioStep>(1)
+  const { degraded: renderDegraded, setDegraded } = useRenderStatus()
   const [lockNote, setLockNote] = useState("")
   const [kind, setKind] = useState<PhotoKind>("exterior")
   const [, setCategory] = useState<CategoryId>(initialCategory || "wheels")
@@ -583,6 +586,7 @@ export function StudioApp({
   }
 
   function applyRenderFailure(code: string | undefined, message: string | undefined) {
+    if (code === "provider_unavailable") setDegraded(true)
     setBusy(null)
     setRenderStartedAt(null)
     setRenderStage("preparing")
@@ -645,6 +649,10 @@ export function StudioApp({
   }
 
   async function renderBuild() {
+    if (renderDegraded) {
+      setError(RENDER_DEGRADED_MESSAGE)
+      return
+    }
     if (!upload || !build.length) return
     if (!sessionReady) return
     if (signedIn && credits && credits.rendersRemaining <= 0) {
@@ -1162,12 +1170,13 @@ export function StudioApp({
       </div>
       </div>
 
+      <RenderStatusBanner degraded={renderDegraded} />
       <div className="studio-actions shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-3xl gap-2">
           {step > 1 ? (
             <Button type="button" variant="outline" className="h-12 px-4" onClick={() => goTo((step - 1) as StudioStep)}>Back</Button>
           ) : null}
-          <Button type="button" className="h-12 flex-1" disabled={primary.disabled || busy !== null || (step === 4 && (!active || renderFailed) && !sessionReady)} onClick={onPrimary}>
+          <Button type="button" className="h-12 flex-1" title={step === 4 && renderDegraded ? RENDER_DEGRADED_MESSAGE : undefined} aria-describedby={step === 4 && renderDegraded ? RENDER_STATUS_BANNER_ID : undefined} disabled={primary.disabled || busy !== null || (step === 4 && renderDegraded) || (step === 4 && (!active || renderFailed) && !sessionReady)} onClick={onPrimary}>
             {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : step === 4 && !signedIn && !active ? GUEST_OFFER : primary.label}
           </Button>
         </div>
@@ -1246,13 +1255,7 @@ export function StudioApp({
       </Sheet>
 
       {step === 1 && !guideStored && !guideClosed ? (
-        <PhotoGuide
-          onSkip={() => setGuideClosed(true)}
-          onDontShow={() => {
-            hidePhotoGuide()
-            setGuideClosed(true)
-          }}
-        />
+        <PhotoGuide onGotIt={() => { hidePhotoGuide(); setGuideClosed(true) }} />
       ) : null}
       <RenderSignIn
         open={paywall === "auth" || paywall === "save"}

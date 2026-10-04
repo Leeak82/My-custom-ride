@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { Wordmark } from "@/components/brand/wordmark"
-import { AccountMenu } from "@/components/shell/account-menu"
+import { AccountMenu, MobileMenuSignOut } from "@/components/shell/account-menu"
 import { FACEBOOK_PAGE_URL, SUPPORT_EMAIL } from "@/lib/brand"
 
 const LINKS = [
@@ -57,6 +57,7 @@ export function SiteHeader() {
             <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Facebook ↗</a>
             <Link href="/referrals" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">Referrals</Link>
             <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-lg px-3 text-[var(--ink)]">My Garage</Link>
+            <MobileMenuSignOut />
           </nav>
         </details>
       </div>
