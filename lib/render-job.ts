@@ -16,6 +16,7 @@ import { affiliateLinks, type AffiliateVehicle } from "@/lib/affiliates"
 import { chooseProvider } from "@/lib/ai/providers"
 import { logRenderCost, RenderQualityError, runEditPipeline } from "@/lib/ai/pipeline"
 import { openaiUsageTokens } from "@/lib/ai/openai"
+import { ImageProviderError } from "@/lib/ai/fallback"
 import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
 import { withDatabaseRetry } from "@/lib/db-retry"
@@ -376,7 +377,9 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
     }))
   } catch (error) {
     const invalid = openAIInvalidValue(error)
-    const code = invalid
+    const code = error instanceof ImageProviderError
+      ? "provider_unavailable"
+      : invalid
       ? "invalid_value"
       : error instanceof RenderOutputError
       ? "bad_render_output"
@@ -385,7 +388,9 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         : error instanceof JobError
         ? error.code
         : "render_failed"
-    const message = invalid
+    const message = error instanceof ImageProviderError
+      ? "Rendering is temporarily unavailable, you weren't charged"
+      : invalid
       ? OPENAI_INVALID_SIZE
       : error instanceof RenderOutputError
       ? error.message
