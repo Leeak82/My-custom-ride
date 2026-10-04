@@ -129,3 +129,13 @@ describe("fleet logo uploads", () => {
     expect(normalizeOptions(fleet, { placement: "rear" }).placement).toBe("tailgate")
   })
 })
+
+describe("opaque logo background keying", () => {
+  it("makes the enclosed O hole in a BOLT logo transparent", async () => {
+    const source = await sharp(Buffer.from(`<svg width="400" height="120" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="120" fill="#000"/><text x="18" y="98" font-family="Arial" font-size="104" font-weight="700" fill="#fff">BOLT</text></svg>`)).jpeg({ quality: 82 }).toBuffer()
+    const keyed = await rasterizeLogo(source, "image/jpeg")
+    const raw = await sharp(keyed).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const x = Math.round(raw.info.width * 0.36), y = Math.round(raw.info.height * 0.52)
+    expect(raw.data[(y * raw.info.width + x) * 4 + 3]).toBeLessThan(80)
+  })
+})
