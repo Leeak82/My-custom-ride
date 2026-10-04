@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { InfoTip, PartOptionRow } from "@/components/studio/part-card"
 import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
@@ -16,6 +16,7 @@ import type { FeedOffer } from "@/lib/feeds/types"
 import type { ShopMenu } from "@/lib/shop-inventory"
 import { cn } from "@/lib/utils"
 import { clampLogoTransformToBounds, logoQuadFromTransform, normalizeLogoPlacement, normalizeLogoTransform, startingLogoTransform } from "@/lib/logo-placement"
+import { previewLogoCardLayout } from "@/lib/logo-preview"
 
 type OptionsUpdate = RenderOptions | ((current: RenderOptions) => RenderOptions)
 
@@ -80,6 +81,7 @@ export function ProductBrowser({
   shopMenu = null,
   photoUrl = null,
   signedIn = false,
+  fleetAllowed = false,
   onSignIn,
 }: {
   category: CategoryId
@@ -98,6 +100,7 @@ export function ProductBrowser({
   shopMenu?: ShopMenu | null
   photoUrl?: string | null
   signedIn?: boolean
+  fleetAllowed?: boolean
   onSignIn?: () => void
 }) {
   void kind
@@ -167,13 +170,14 @@ export function ProductBrowser({
             type="button"
             role="tab"
             aria-selected={item.id === category}
-            onClick={() => onCategory(item.id)}
+            disabled={item.id === "fleet" && !fleetAllowed}
+            onClick={() => { if (item.id !== "fleet" || fleetAllowed) onCategory(item.id) }}
             className={cn(
               "min-h-11 shrink-0 rounded-full px-3 text-sm",
               item.id === category ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
             )}
           >
-            {item.label}
+            {item.label}{item.id === "fleet" && !fleetAllowed ? " · Plan" : ""}
           </button>
         ))}
       </div>
@@ -239,7 +243,7 @@ export function ProductBrowser({
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
           const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
-          const blocked = Boolean(block)
+          const blocked = Boolean(block) || (item.category === "fleet" && !fleetAllowed)
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -530,7 +534,7 @@ export function ProductBrowser({
           ) : null}
         </fieldset>
       ) : null}
-      {product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
+      {product?.category === "fleet" && !fleetAllowed ? <p className="rounded-xl border p-3 text-sm text-muted-foreground">Fleet logo renders require a plan.</p> : product?.category === "fleet" ? <FleetFields options={options} onOptions={onOptions} photoUrl={photoUrl} signedIn={signedIn} onSignIn={onSignIn} /> : null}
       {audience === "motorcycle" || (showWheelFitCopy(category) && !unlisted) ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="rounded-full border border-border px-2.5 py-1 text-xs">Fitment: estimate</span>
@@ -605,7 +609,6 @@ function FleetFields({
   const [note, setNote] = useState("")
   const preview = options.logoId ? `/api/logo?id=${encodeURIComponent(options.logoId)}` : null
   const [photoSize, setPhotoSize] = useState({ width: 4, height: 3 })
-  const [logoSize, setLogoSize] = useState({ width: 1, height: 1 })
   const [markSize, setMarkSize] = useState({ width: 1, height: 1 })
   const [displayRect, setDisplayRect] = useState({ left: 0, top: 0, width: 1, height: 1 })
   const previewRef = useRef<HTMLDivElement>(null)
@@ -632,6 +635,7 @@ function FleetFields({
   const placement = normalizeLogoPlacement(options.placement)
   const transform = normalizeLogoTransform(options.logoPlacement, placement)
   const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
+  const logoSize = useMemo(() => previewLogoCardLayout(markSize.width, markSize.height, cleanLines.length), [markSize.width, markSize.height, cleanLines.length])
   const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
   const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
   const fittedRect = () => {
@@ -706,7 +710,7 @@ function FleetFields({
             {cleanLines.map((line, index) => <text key={`${index}-${line}`} x={logoSize.width / 2} y={markSize.height + 16 + 36 + index * 50} textAnchor="middle" fill="#f4efe6" stroke="#111" strokeWidth="2" paintOrder="stroke" fontFamily="Arial, Helvetica, sans-serif" fontSize="42" fontWeight="700">{line}</text>)}
           </svg>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0; setMarkSize({ width: markW, height: markH }); setLogoSize({ width: Math.max(markW, cleanLines.length ? 720 : 0) + 40, height: markH + (textH ? textH + 16 : 0) + 16 }) }} />
+          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); setMarkSize({ width: markW, height: markH }) }} />
           <span className="absolute -right-[22px] -bottom-[22px] grid size-11 place-items-center rounded-full border border-[#C6FF00] bg-black/80 text-[#C6FF00]" aria-hidden>↘</span>
         </div>
       </div> : null}

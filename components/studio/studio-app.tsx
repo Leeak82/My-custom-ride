@@ -589,7 +589,7 @@ export function StudioApp({
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload" || code === "invalid_value" || code === "wont_fit" || code === "too_many_mods"
+    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload" || code === "invalid_value" || code === "wont_fit" || code === "provider_unavailable" || code === "too_many_mods"
     if (keepMessage) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -654,6 +654,11 @@ export function StudioApp({
     const preview = build.filter((mod) => !mod.product.shopItemId).slice(0, MAX_RENDER_MODS)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
+      return
+    }
+    const fleetWithoutLogo = preview.find((mod) => mod.product.category === "fleet" && !mod.options.logoId)
+    if (fleetWithoutLogo) {
+      setError("Add a logo before rendering Fleet.")
       return
     }
     const blocked = preview.find((mod) => selectionBlock(mod.product, vehicle, spec, mod.options.size))
@@ -726,6 +731,7 @@ export function StudioApp({
           const code = body?.error?.code as string | undefined
           const message = body?.error?.message as string | undefined
           if (stopsTheBuild(code)) {
+            noteFailure(mod, message)
             applyRenderFailure(code, message)
             rememberJob(null)
             return
@@ -744,6 +750,7 @@ export function StudioApp({
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
         if (stopsTheBuild(coded.code)) {
+          noteFailure(mod, coded.message)
           applyRenderFailure(coded.code, coded.message)
           return
         }
@@ -1192,6 +1199,7 @@ export function StudioApp({
                 shopMenu={shopMenu}
                 photoUrl={active?.imageUrl || upload?.url || null}
                 signedIn={signedIn}
+                fleetAllowed={Boolean(signedIn && credits?.logo)}
                 onSignIn={() => setPaywall("auth")}
               />
             ) : null}
@@ -1326,7 +1334,7 @@ function emptySubscribe() {
 }
 
 function stopsTheBuild(code?: string) {
-  return code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "rate_limited" || code === "missing_upload" || code === "provider_unconfigured" || code === "too_many_mods"
+  return code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "rate_limited" || code === "missing_upload" || code === "provider_unconfigured" || code === "provider_unavailable" || code === "too_many_mods"
 }
 
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {

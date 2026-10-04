@@ -3,10 +3,10 @@ import { readEnv } from "@/lib/ai/providers"
 import { referenceImages } from "@/lib/ai/openai"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
-const MODEL = "gemini-3.1-flash-image"
+export function geminiModel() { return readEnv("GEMINI_IMAGE_MODEL") || "gemini-2.5-flash-image" }
 
 export function geminiEndpoint() {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+  return `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel()}:generateContent`
 }
 
 export function buildGeminiPayload(input: EditRequest) {
@@ -14,6 +14,9 @@ export function buildGeminiPayload(input: EditRequest) {
     { text: input.prompt },
     { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
   ]
+  if (input.maskPng) {
+    parts.push({ text: "The next PNG is the edit mask. Apply the requested change inside its editable region and preserve the rest of the photo." }, { inlineData: { mimeType: "image/png", data: input.maskPng.toString("base64") } })
+  }
   for (const reference of referenceImages(input)) {
     parts.push(
       {
@@ -77,7 +80,7 @@ async function geminiEdit(input: EditRequest): Promise<EditResponse> {
   return {
     image: Buffer.from(data, "base64"),
     provider: "gemini",
-    model: MODEL,
+    model: geminiModel(),
     estimatedCostUsd: actual ?? estimateCostUsd("gemini", input.width, input.height).usd,
     usage: payload.usageMetadata,
     demo: false,

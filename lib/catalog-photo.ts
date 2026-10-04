@@ -47,6 +47,12 @@ export function groupPhotoUrl(groupId: string) {
 }
 
 /** One photograph per catalog product. The category photo is only a missing-file fallback. */
+const PRODUCT_PHOTO_FALLBACKS: Record<string, string> = {
+  "custom-fleet": "fleet-doors",
+  "custom-tint": "tint-35",
+  "generic-mwheels": "pm-revolution-touring",
+}
+
 export function productPhotoUrl(productId: string) {
-  return `/catalog/products/${productId}.jpg`
+  return `/catalog/products/${PRODUCT_PHOTO_FALLBACKS[productId] || productId}.jpg`
 }

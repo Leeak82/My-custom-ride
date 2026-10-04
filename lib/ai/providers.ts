@@ -29,7 +29,7 @@ export function readEnv(name: string): string {
 }
 
 const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
-  gemini: "gemini-3.1-flash-image",
+  gemini: "gemini-2.5-flash-image",
   flux: "fal-ai/flux-pro/kontext",
   demo: "car-modz-demo",
 }
@@ -60,7 +60,7 @@ export function chooseProvider(forced?: string): ProviderChoice {
   const modelFor = (id: ProviderId) => {
     if (id === "openai") return openaiModelName()
     if (id === "flux" && fluxTransport() === "replicate") return "black-forest-labs/flux-kontext-pro"
-    return MODELS[id]
+    return id === "gemini" ? (readEnv("GEMINI_IMAGE_MODEL") || MODELS.gemini) : MODELS[id]
   }
   if (requested === "demo") {
     return { id: "demo", model: MODELS.demo, demo: true, ready: true, reason: "IMAGE_PROVIDER=demo" }
