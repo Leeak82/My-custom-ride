@@ -39,11 +39,12 @@ async function compareImage(row: { parentRenderId: string | null; uploadId: stri
   const beforeBytes = before ? await bestStored(before) : upload ? await readMedia(upload.path) : after
   const a = await sharp(after).metadata(); const b = await sharp(beforeBytes).metadata()
   const height = Math.max(1, Math.min(a.height || 1024, b.height || 1024))
-  const left = await sharp(beforeBytes).resize({ height }).jpeg().toBuffer(); const right = await sharp(after).resize({ height }).jpeg().toBuffer()
+  const left = await sharp(beforeBytes).resize({ height }).jpeg().toBuffer()
+  let right: Buffer = await sharp(after).resize({ height }).jpeg().toBuffer()
+  if (watermark) right = await decorateDisplay(right, { watermark: true, demo: row.demo })
   const lm = await sharp(left).metadata(); const rm = await sharp(right).metadata(); const divider = 4
   const label = (text: string) => Buffer.from(`<svg width="150" height="42" xmlns="http://www.w3.org/2000/svg"><rect width="150" height="42" rx="20" fill="#000" fill-opacity=".7"/><text x="75" y="27" text-anchor="middle" fill="#fff" font-family="Arial" font-size="18">${text}</text></svg>`)
   let out: Buffer = await sharp({ create: { width: (lm.width||1)+(rm.width||1)+divider, height, channels: 3, background: "#C6FF00" } }).composite([{input:left,left:0,top:0},{input:right,left:(lm.width||1)+divider,top:0},{input:label("BEFORE"),left:16,top:16},{input:label("AFTER"),left:(lm.width||1)+divider+16,top:16}]).jpeg({quality:90}).toBuffer()
-  if (watermark) out = await decorateDisplay(out, { watermark: true, demo: row.demo })
   return out
 }
 
