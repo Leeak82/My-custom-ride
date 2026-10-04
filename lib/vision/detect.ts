@@ -18,6 +18,7 @@ export const VISION_SYSTEM_PROMPT = [
 
 export type PhotoDetection = {
   source: "openai" | "local"
+  kindSource: "model" | "fallback"
   kind: "exterior" | "interior"
   angle: "side" | "three-quarter" | "front" | "rear" | "unknown"
   headOn: boolean
@@ -38,19 +39,19 @@ export type PhotoDetection = {
   note: string
 }
 
-export async function detectPhoto(image: Buffer): Promise<PhotoDetection> {
+export async function detectPhoto(image: Buffer, fallbackKind: "exterior" | "interior" = "exterior"): Promise<PhotoDetection> {
   const key = readEnv("OPENAI_API_KEY")
   if (!key) {
-    const local = await detectLocal(image)
+    const local = await detectLocal(image, fallbackKind)
     return {
       ...local,
-      note: "No OPENAI_API_KEY, so this is a local guess of interior, exterior, and angle. Make, model, year, and cabin area are left blank. Motorcycles are not identified by this local pass.",
+      note: "No OPENAI_API_KEY, so this is a local angle check that keeps your selected photo type. Make, model, year, and cabin area are left blank. Motorcycles are not identified by this local pass.",
     }
   }
   try {
     return await detectOpenAI(image, key)
   } catch (error) {
-    const local = await detectLocal(image)
+    const local = await detectLocal(image, fallbackKind)
     return {
       ...local,
       note: `Vision call failed (${error instanceof Error ? error.message : "error"}). Showing the local angle guess only. Make, model, year, cabin area, and motorcycle-or-car are blank.`,
@@ -58,24 +59,13 @@ export async function detectPhoto(image: Buffer): Promise<PhotoDetection> {
   }
 }
 
-export async function detectLocal(image: Buffer): Promise<PhotoDetection> {
+export async function detectLocal(image: Buffer, fallbackKind: "exterior" | "interior" = "exterior"): Promise<PhotoDetection> {
   const width = 64
   const height = 48
   const gray = await sharp(image).rotate().resize(width, height, { fit: "fill" }).grayscale().raw().toBuffer()
-  const mean = (x0: number, x1: number, y0: number, y1: number) => {
-    let sum = 0
-    let count = 0
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        sum += gray[y * width + x]
-        count += 1
-      }
-    }
-    return count ? sum / count : 0
-  }
-  const top = mean(0, width, 0, Math.floor(height * 0.22))
-  const bottom = mean(0, width, Math.floor(height * 0.62), height)
-  const kind: PhotoDetection["kind"] = top > bottom + 18 ? "exterior" : "interior"
+  // Keep the user-selected photo type on fallback. Brightness is not reliable enough to classify kind.
+  void gray
+  const kind: PhotoDetection["kind"] = fallbackKind
   const framing = await looksHeadOn(image)
   let angle: PhotoDetection["angle"] = "side"
   if (kind === "interior") angle = "unknown"
@@ -83,6 +73,7 @@ export async function detectLocal(image: Buffer): Promise<PhotoDetection> {
   else if (framing.symmetry < 40) angle = "three-quarter"
   return {
     source: "local",
+    kindSource: "fallback",
     kind,
     angle,
     headOn: kind === "exterior" && framing.headOn,
@@ -142,6 +133,7 @@ async function detectOpenAI(image: Buffer, key: string): Promise<PhotoDetection>
   const parsed = detectionFromModel(JSON.parse(raw) as VisionPayload)
   return {
     source: "openai",
+    kindSource: "model",
     ...parsed,
     note: `Guess from ${model}. Confirm or edit it before the catalog is filtered.`,
   }
@@ -168,14 +160,14 @@ export function parseCachedDetection(json: string | null | undefined): PhotoDete
   try {
     const value = JSON.parse(json) as PhotoDetection
     if (value?.kind !== "exterior" && value?.kind !== "interior") return null
-    if (value.source !== "openai" && value.source !== "local") return null
-    return value
+    if (value.source !== "openai") return null
+    return { ...value, kindSource: "model" }
   } catch {
     return null
   }
 }
 
-export function detectionFromModel(parsed: VisionPayload): Omit<PhotoDetection, "source" | "note"> {
+export function detectionFromModel(parsed: VisionPayload): Omit<PhotoDetection, "source" | "kindSource" | "note"> {
   const kind = parsed.kind === "interior" ? "interior" : "exterior"
   const angle = kind === "interior" ? "unknown" : normalizeAngle(parsed.angle)
   return {

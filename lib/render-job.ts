@@ -566,7 +566,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
       charge.code === "auth_required" ? 401 : 402,
       charge.code,
       charge.code === "auth_required"
-        ? "Sign in to render. Your free intro renders are phone-size, and the saved file is not watermarked."
+        ? "Sign in to render. Your free intro renders are phone-size, and saved files include a small My Custom Ride watermark."
         : capped
           ? "Today's free renders are full. A plan or a $4.99 top-up still works. Driver is $9.99 a month, Pro is $19.99, and Business is $49."
           : "Your free renders are used. Driver is $9.99 a month, Pro is $19.99, and Business is $49. Annual is about two months free. A $4.99 top-up adds 25 renders.",

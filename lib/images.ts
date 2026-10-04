@@ -130,10 +130,17 @@ export async function decorateDisplay(
     })
   }
   if (options.watermark) {
-    const markWidth = Math.round(width * 0.32)
+    const longEdge = Math.max(width, height)
+    const margin = Math.max(8, Math.round(longEdge * 0.02))
+    const desiredFont = Math.max(12, Math.round(longEdge * 0.022))
+    const maxMarkWidth = Math.max(1, Math.round(width * 0.25))
+    const fontSize = Math.max(8, Math.min(desiredFont, Math.floor(maxMarkWidth / 9.2)))
+    const markWidth = Math.min(maxMarkWidth, Math.round(fontSize * 9.2))
+    const markHeight = Math.round(fontSize * 1.7)
     layers.push({
-      input: Buffer.from(wordmark(markWidth)),
-      gravity: "southeast",
+      input: Buffer.from(wordmark(markWidth, markHeight, fontSize)),
+      top: Math.max(0, height - markHeight - margin),
+      left: Math.max(0, width - markWidth - margin),
     })
   }
   return sharp(image).composite(layers).jpeg({ quality: 88 }).toBuffer()
@@ -207,10 +214,12 @@ export async function compositeChanged(
   return { image, changedFraction: changed / alpha.length }
 }
 
-function wordmark(width: number) {
-  const height = Math.round(width * 0.22)
-  const font = Math.round(height * 0.42)
+function wordmark(width: number, height: number, font: number) {
+  const radius = Math.round(height / 2)
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <text x="98%" y="68%" text-anchor="end" fill="#f4f7f8" fill-opacity="0.88" font-family="Arial, Helvetica, sans-serif" font-size="${font}" letter-spacing="0.4">Made with My Custom Ride</text>
+    <rect width="100%" height="100%" rx="${radius}" fill="#111" fill-opacity="0.55"/>
+    <rect x="${Math.round(font * 0.45)}" y="${Math.round(font * 0.32)}" width="${Math.round(font * 2.15)}" height="${Math.round(font * 1.06)}" rx="${Math.round(font * 0.3)}" fill="#C6FF00"/>
+    <text x="${Math.round(font * 1.525)}" y="52%" text-anchor="middle" dominant-baseline="middle" fill="#111" font-family="Arial, Helvetica, sans-serif" font-size="${Math.round(font * 0.64)}" font-weight="800">MCR</text>
+    <text x="${Math.round(font * 2.95)}" y="52%" dominant-baseline="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="${font}" font-weight="700" letter-spacing="0.25">MY CUSTOM RIDE</text>
   </svg>`
 }

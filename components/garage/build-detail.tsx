@@ -90,7 +90,7 @@ function BuildDetailView({
           )
         })}
       </ul>
-      <BuildActions build={build} versionId={selected.id} downloadUrl={selected.downloadUrl} onChanged={onChanged} />
+      <BuildActions build={build} versionId={selected.id} downloadUrl={selected.downloadUrl} onChanged={onChanged} prefetchSave />
     </div>
   )
 }

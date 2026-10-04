@@ -49,8 +49,10 @@ export async function POST(request: Request) {
     if (cached) {
       return respond(NextResponse.json({ detection: cached, cached: true }))
     }
-    const detection = await detectPhoto(await readMedia(upload.path))
-    await prisma.upload.update({ where: { id: upload.id }, data: { detectionJson: JSON.stringify(detection) } })
+    const detection = await detectPhoto(await readMedia(upload.path), upload.kind === "interior" ? "interior" : "exterior")
+    if (detection.source === "openai") {
+      await prisma.upload.update({ where: { id: upload.id }, data: { detectionJson: JSON.stringify(detection) } })
+    }
     await trackRequest(request, "photo_classified", { area: detection.kind }, actor.deviceId)
     return respond(NextResponse.json({ detection, cached: false }))
   } catch (error) {
