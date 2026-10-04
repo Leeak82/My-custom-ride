@@ -29,7 +29,7 @@ export function readEnv(name: string): string {
 }
 
 const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
-  gemini: "gemini-3.1-flash-image",
+  gemini: "gemini-2.5-flash-image",
   flux: "fal-ai/flux-pro/kontext",
   demo: "car-modz-demo",
 }
@@ -37,7 +37,7 @@ const MODELS: Record<Exclude<ProviderId, "openai">, string> = {
 export function keysPresent() {
   return {
     openai: Boolean(readEnv("OPENAI_API_KEY")),
-    gemini: Boolean(readEnv("GEMINI_API_KEY") || readEnv("GOOGLE_API_KEY")),
+    gemini: Boolean(readEnv("GEMINI_API_KEY")),
     flux: Boolean(readEnv("FAL_KEY") || readEnv("REPLICATE_API_TOKEN")),
     demo: true,
   }

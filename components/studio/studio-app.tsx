@@ -652,6 +652,8 @@ export function StudioApp({
       return
     }
     const preview = build.filter((mod) => !mod.product.shopItemId).slice(0, MAX_RENDER_MODS)
+    const fleet = preview.find((mod) => mod.product.category === "fleet")
+    if (fleet && !fleet.options.logoId) { setError("Add a logo before rendering Fleet."); return }
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
@@ -726,6 +728,7 @@ export function StudioApp({
           const code = body?.error?.code as string | undefined
           const message = body?.error?.message as string | undefined
           if (stopsTheBuild(code)) {
+            noteFailure(mod, message)
             applyRenderFailure(code, message)
             rememberJob(null)
             return
@@ -744,6 +747,7 @@ export function StudioApp({
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
         if (stopsTheBuild(coded.code)) {
+          noteFailure(mod, coded.message)
           applyRenderFailure(coded.code, coded.message)
           return
         }
@@ -1192,6 +1196,7 @@ export function StudioApp({
                 shopMenu={shopMenu}
                 photoUrl={active?.imageUrl || upload?.url || null}
                 signedIn={signedIn}
+                fleetAllowed={Boolean(credits?.logo)}
                 onSignIn={() => setPaywall("auth")}
               />
             ) : null}

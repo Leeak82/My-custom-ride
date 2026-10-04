@@ -3,7 +3,9 @@ import { readEnv } from "@/lib/ai/providers"
 import { referenceImages } from "@/lib/ai/openai"
 import type { EditRequest, EditResponse } from "@/lib/ai/types"
 
-const MODEL = "gemini-3.1-flash-image"
+export function geminiModel() {
+  return readEnv("GEMINI_IMAGE_MODEL") || "gemini-2.5-flash-image"
+}
 
 export function geminiEndpoint() {
   return `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
@@ -13,6 +15,7 @@ export function buildGeminiPayload(input: EditRequest) {
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
     { text: input.prompt },
     { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
+    ...(input.maskPng ? [{ inlineData: { mimeType: "image/png", data: input.maskPng.toString("base64") } } as const] : []),
   ]
   for (const reference of referenceImages(input)) {
     parts.push(
@@ -77,7 +80,7 @@ async function geminiEdit(input: EditRequest): Promise<EditResponse> {
   return {
     image: Buffer.from(data, "base64"),
     provider: "gemini",
-    model: MODEL,
+    model: geminiModel(),
     estimatedCostUsd: actual ?? estimateCostUsd("gemini", input.width, input.height).usd,
     usage: payload.usageMetadata,
     demo: false,

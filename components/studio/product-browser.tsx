@@ -80,6 +80,7 @@ export function ProductBrowser({
   shopMenu = null,
   photoUrl = null,
   signedIn = false,
+  fleetAllowed = false,
   onSignIn,
 }: {
   category: CategoryId
@@ -98,6 +99,7 @@ export function ProductBrowser({
   shopMenu?: ShopMenu | null
   photoUrl?: string | null
   signedIn?: boolean
+  fleetAllowed?: boolean
   onSignIn?: () => void
 }) {
   void kind
@@ -239,7 +241,8 @@ export function ProductBrowser({
           const selected = product?.id === item.id || pickedIds.includes(item.id)
           const badge = wheelOrTireBadge(item, selected ? options.size : probeSize(item, spec), spec, unlisted, audience)
           const block = selectionBlock(item, vehicle, spec ?? null, selected ? options.size : probeSize(item, spec))
-          const blocked = Boolean(block)
+          const fleetLock = item.category === "fleet" && !fleetAllowed
+          const blocked = Boolean(block) || fleetLock
           const fitted = item.category === "wheels" ? preferredFitSize(item.id, item.sizes ?? [], spec ?? null) : undefined
           const flag = compatibilityFlag(item, vehicle)
           const shopHit = !item.shopOwned ? shopMenu?.byProductId[item.id] : null
@@ -249,7 +252,7 @@ export function ProductBrowser({
             item.shopOwned && item.shopName ? `From ${item.shopName}` : "",
             item.shopOwned && item.shopInStock === false ? "Out of stock" : "",
             shopHit ? (shopHit.inStock ? `At ${shopMenu?.shopName ?? "shop"}` : "Out of stock") : "",
-            block || (badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge)),
+            (fleetLock ? (signedIn ? "Business plan required" : "Sign in required") : block) || (badge?.status === "wont" ? wontFitYour(vehicle?.make, vehicle?.model) : shortFit(badge)),
           ].filter(Boolean)
           const infoExtra = [
             flag,
@@ -632,6 +635,12 @@ function FleetFields({
   const placement = normalizeLogoPlacement(options.placement)
   const transform = normalizeLogoTransform(options.logoPlacement, placement)
   const cleanLines = [options.company, options.phone, options.website].filter((line): line is string => Boolean(line))
+  // Recompute after either the keyed mark loads or contact-line count changes.
+  useEffect(() => {
+    const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLogoSize({ width: Math.max(markSize.width, cleanLines.length ? 720 : 0) + 40, height: markSize.height + (textH ? textH + 16 : 0) + 16 })
+  }, [cleanLines.length, markSize.width, markSize.height])
   const previewQuad = logoQuadFromTransform(transform, logoSize.width, logoSize.height, photoSize.width, photoSize.height)
   const center = previewQuad.reduce((sum, point) => ({ x: sum.x + point[0] / 4, y: sum.y + point[1] / 4 }), { x: 0, y: 0 })
   const fittedRect = () => {
@@ -706,7 +715,7 @@ function FleetFields({
             {cleanLines.map((line, index) => <text key={`${index}-${line}`} x={logoSize.width / 2} y={markSize.height + 16 + 36 + index * 50} textAnchor="middle" fill="#f4efe6" stroke="#111" strokeWidth="2" paintOrder="stroke" fontFamily="Arial, Helvetica, sans-serif" fontSize="42" fontWeight="700">{line}</text>)}
           </svg>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); const textH = cleanLines.length ? Math.max(64, cleanLines.length * 52 + 16) : 0; setMarkSize({ width: markW, height: markH }); setLogoSize({ width: Math.max(markW, cleanLines.length ? 720 : 0) + 40, height: markH + (textH ? textH + 16 : 0) + 16 }) }} />
+          <img src={preview} alt="" className="invisible absolute size-px" onLoad={(event) => { const w = event.currentTarget.naturalWidth; const h = event.currentTarget.naturalHeight; const ratio = 720 / Math.max(w, h); const markW = Math.round(w * ratio); const markH = Math.round(h * ratio); setMarkSize({ width: markW, height: markH }) }} />
           <span className="absolute -right-[22px] -bottom-[22px] grid size-11 place-items-center rounded-full border border-[#C6FF00] bg-black/80 text-[#C6FF00]" aria-hidden>↘</span>
         </div>
       </div> : null}
