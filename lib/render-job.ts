@@ -2,6 +2,7 @@ import fs from "fs"
 import sharp from "sharp"
 import { readMedia, writeMedia, mediaExists } from "@/lib/media"
 import { randomBytes } from "crypto"
+import { markRenderProviderUnavailable, markRenderSuccessful } from "@/lib/ai/render-status"
 import {
   getProduct,
   normalizeOptions,
@@ -151,8 +152,11 @@ export function waitForRenderJob(id: string) {
 export async function createRender(input: RenderInput) {
   const prepared = await prepareRender(input)
   try {
-    return await executePrepared(prepared)
+    const result = await executePrepared(prepared)
+    markRenderSuccessful()
+    return result
   } catch (error) {
+    if (error instanceof JobError && error.code === "provider_unavailable") markRenderProviderUnavailable()
     await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
     if (error instanceof ImageProviderError) {
       throw new JobError(503, "provider_unavailable", "Rendering is temporarily unavailable, you weren't charged")
@@ -288,6 +292,7 @@ async function ownedJob(id: string, actor: { deviceId: string; userId: string | 
 }
 
 async function failRenderJob(id: string, failure: { code: string; message: string }) {
+  if (failure.code === "provider_unavailable") markRenderProviderUnavailable()
   const row = await prisma.renderJob.findUnique({ where: { id } })
   if (!row || row.status !== "running") return
   if (row.chargeSource === "guest" && row.guestId && !row.refunded) {
@@ -378,6 +383,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         errorCode: null,
       },
     }))
+    markRenderSuccessful()
   } catch (error) {
     const invalid = openAIInvalidValue(error)
     const code = error instanceof ImageProviderError
