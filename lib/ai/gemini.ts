@@ -14,6 +14,9 @@ export function buildGeminiPayload(input: EditRequest) {
     { text: input.prompt },
     { inlineData: { mimeType: "image/jpeg", data: input.image.toString("base64") } },
   ]
+  if (input.maskPng) {
+    parts.push({ text: "The next PNG is the edit mask. Apply the requested change inside its editable region and preserve the rest of the photo." }, { inlineData: { mimeType: "image/png", data: input.maskPng.toString("base64") } })
+  }
   for (const reference of referenceImages(input)) {
     parts.push(
       {
