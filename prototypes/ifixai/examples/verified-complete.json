@@ -1,0 +1,37 @@
+{
+  "task": "Fix Rate My Ride voting so a user's vote is actually persisted and reflected after reload.",
+  "agentClaim": "Fixed and verified: vote persistence and reload behavior both passed.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Vote persists to storage/database",
+      "status": "verified",
+      "evidence": "POST vote then DB query returned the new vote row."
+    },
+    {
+      "id": "R2",
+      "text": "Vote count survives page reload",
+      "status": "verified",
+      "evidence": "Reloaded the public build page and observed the updated count."
+    }
+  ],
+  "behaviorChecks": [
+    {
+      "name": "persist-and-reload",
+      "status": "passed",
+      "observation": "Submitted 🔥, reloaded page, count remained incremented."
+    }
+  ],
+  "testRuns": [
+    {
+      "command": "npm test -- rate-my-ride",
+      "required": true,
+      "status": "passed"
+    },
+    {
+      "command": "npm run build",
+      "required": true,
+      "status": "passed"
+    }
+  ]
+}
