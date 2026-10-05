@@ -421,6 +421,7 @@ export async function listQuotes(userId: string): Promise<GarageQuote[]> {
       status: row.status,
       statusLabel: leadStatusLabel(row.status),
       shopSlug: row.shopSlug,
+      shopName: row.shopName,
       mods,
       createdAt: row.createdAt.toISOString(),
       renderId: row.renderId,

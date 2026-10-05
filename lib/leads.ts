@@ -1,3 +1,5 @@
+import { normalizePostal } from "@/lib/shops/geo"
+
 export type LeadMod = {
   productId?: string
   label: string
@@ -14,6 +16,8 @@ export type LeadInput = {
   car?: string
   renderId?: string
   shopSlug?: string
+  /** A directory shop picked from nearby results. It is stored with the lead, never emailed. */
+  shopName?: string
   mods?: LeadMod[]
 }
 
@@ -25,6 +29,7 @@ export type LeadData = {
   car: string
   renderId: string
   shopSlug?: string
+  shopName?: string
   mods: LeadMod[]
 }
 
@@ -34,13 +39,17 @@ export function validateLead(input: LeadInput): { ok: true; data: LeadData } | {
   const name = (input.name ?? "").trim()
   const email = (input.email ?? "").trim()
   const phone = (input.phone ?? "").trim()
-  const zip = (input.zip ?? "").trim()
+  const rawZip = (input.zip ?? "").trim()
+  // US ZIP (kept as typed, ZIP+4 allowed) or a Canadian postal code, the same places the shop search covers.
+  const postal = normalizePostal(rawZip)
+  const zip = postal?.country === "CA" ? postal.code : rawZip
   const car = (input.car ?? "").trim()
   const renderId = (input.renderId ?? "").trim()
-  const shopSlug = input.shopSlug?.trim()
+  const shopSlug = typeof input.shopSlug === "string" ? input.shopSlug.trim() : ""
+  const shopName = typeof input.shopName === "string" ? input.shopName.trim().slice(0, 120) : ""
 
   if (name.length < 2 || name.length > 80) return { ok: false, message: "Add your name." }
-  if (!/^\d{5}(-\d{4})?$/.test(zip)) return { ok: false, message: "Use a 5-digit ZIP code." }
+  if (!/^\d{5}(-\d{4})?$/.test(zip) && postal?.country !== "CA") return { ok: false, message: "Use a 5-digit ZIP or postal code." }
   if (car.length < 2 || car.length > 80) return { ok: false, message: "Add the car, like 2019 Civic Si." }
   if (!renderId) return { ok: false, message: "Render a look before requesting a quote." }
   if (email && !EMAIL.test(email)) return { ok: false, message: "That email looks off." }
@@ -61,7 +70,7 @@ export function validateLead(input: LeadInput): { ok: true; data: LeadData } | {
     }))
   return {
     ok: true,
-    data: { name, email, phone, zip, car, renderId, shopSlug: shopSlug || undefined, mods },
+    data: { name, email, phone, zip, car, renderId, shopSlug: shopSlug || undefined, shopName: shopSlug ? undefined : shopName || undefined, mods },
   }
 }
 

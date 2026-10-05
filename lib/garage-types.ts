@@ -50,6 +50,7 @@ export type GarageQuote = {
   status: string
   statusLabel: string
   shopSlug: string | null
+  shopName?: string | null
   mods: string
   createdAt: string
   renderId: string | null

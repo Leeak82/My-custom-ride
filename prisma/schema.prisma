@@ -241,6 +241,8 @@ model Lead {
   userId    String?
   user      User?    @relation(fields: [userId], references: [id])
   shopSlug  String?
+  /** Name of a directory shop (not on My Custom Ride) the owner picked. Nothing is sent to it. */
+  shopName  String?
   name      String
   email     String
   phone     String

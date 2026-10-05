@@ -29,6 +29,7 @@ import { RenderSignIn } from "@/components/studio/render-sign-in"
 import { VehiclePicker, type PickedVehicle } from "@/components/studio/vehicle-picker"
 import { trackClient } from "@/lib/track-client"
 import { ShopPanel } from "@/components/studio/shop-panel"
+import type { QuoteShop } from "@/lib/quote-flow"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
 import { PickRide } from "@/components/studio/pick-ride"
@@ -127,7 +128,7 @@ export function StudioApp({
   const [zip, setZip] = useState("")
   const [compareOriginal, setCompareOriginal] = useState(true)
   const [pickedShop, setPickedShop] = useState<{ slug: string; name: string } | null>(shop ? { slug: shop.slug, name: shop.name } : null)
-  const [quoteTarget, setQuoteTarget] = useState<{ slug: string; name: string } | null>(null)
+  const [quoteTarget, setQuoteTarget] = useState<QuoteShop | null>(null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
   const [renderStage, setRenderStage] = useState("preparing")
@@ -865,10 +866,12 @@ export function StudioApp({
     await navigator.clipboard?.writeText(body.url).catch(() => undefined)
   }
 
-  function pickQuoteShop(next: { slug: string; name: string } | null) {
+  function pickQuoteShop(next: QuoteShop | null) {
     setQuoteTarget(next)
-    if (next) setPickedShop(next)
+    // Only partner shops have a menu to load. Directory shops just receive the quote target.
+    if (next?.partner) setPickedShop({ slug: next.id, name: next.name })
   }
+  const selectedQuote = quoteTarget ?? pageQuoteShop(shop)
 
   function goTo(next: StudioStep) {
     const reason = enterReason(next, flow)
@@ -1158,8 +1161,8 @@ export function StudioApp({
                 onZip={setZip}
                 onCity={setQuoteCity}
                 kind={shopKind(editing, vehicle)}
-                selectedShop={quoteTarget}
-                onPick={pickQuoteShop}
+                selected={selectedQuote}
+                onSelect={pickQuoteShop}
                 onQuote={() => goTo(5)}
               />
             ) : null}
@@ -1174,18 +1177,22 @@ export function StudioApp({
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}
             {active?.demo ? <p className="text-xs text-muted-foreground">AI preview, actual results vary</p> : null}
-            <GetThisLook render={active} mods={mods} shopName={quoteName(quoteTarget, shop)} shopSlug={quoteSlug(quoteTarget, shop)} carLabel={carLabel} city={quoteCity} defaultZip={zip} defaultEmail={accountEmail}>
-              <ShopPanel
-                zip={zip}
-                onZip={setZip}
-                onCity={setQuoteCity}
-                kind={shopKind(editing, vehicle)}
-                selectedShop={quoteTarget}
-                onPick={pickQuoteShop}
-              />
-            </GetThisLook>
+            <GetThisLook
+              render={active}
+              mods={mods}
+              carLabel={carLabel}
+              city={quoteCity}
+              zip={zip}
+              onZip={setZip}
+              onCity={setQuoteCity}
+              kind={shopKind(editing, vehicle)}
+              selected={selectedQuote}
+              onSelect={pickQuoteShop}
+              defaultName={accountName}
+              defaultEmail={accountEmail}
+            />
             <div className="flex flex-wrap gap-3 text-sm">
-              {active ? <SavePhotoButton url={active.imageUrl} className="w-full" prefetch /> : null}
+              {active ? <SavePhotoButton url={active.imageUrl} className="w-full" variant="icons" prefetch /> : null}
               {active ? (
                 <Button type="button" variant="outline" className="h-9 rounded-full px-3 text-sm" disabled={posting} onClick={() => void postRateMyRide()}>
                   {posting ? "Sending…" : "Submit build to Rate My Ride"}
@@ -1387,16 +1394,9 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   )
 }
 
-function quoteSlug(target: { slug: string } | null, pageShop?: { slug: string } | null) {
-  if (target?.slug) return target.slug
-  if (pageShop && pageShop.slug !== "northline") return pageShop.slug
-  return undefined
-}
-
-function quoteName(target: { slug: string; name: string } | null, pageShop?: { slug: string; name: string } | null) {
-  if (target?.name) return target.name
-  if (pageShop && pageShop.slug !== "northline") return pageShop.name
-  return undefined
+function pageQuoteShop(pageShop?: { slug: string; name: string } | null): QuoteShop | null {
+  if (!pageShop || pageShop.slug === "northline") return null
+  return { id: pageShop.slug, name: pageShop.name, partner: true }
 }
 
 function shopKind(product: Product | null, vehicle: VehicleQuery | null) {

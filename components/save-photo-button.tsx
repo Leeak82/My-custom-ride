@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Download } from "lucide-react"
+import { Columns2, Download } from "lucide-react"
 
-export function SavePhotoButton({ url, className = "", prefetch = false }: { url: string; className?: string; prefetch?: boolean }) {
+/** "full" is the big Save photo button. "icons" is a compact secondary row for screens where Share is the primary action. */
+export function SavePhotoButton({ url, className = "", prefetch = false, variant = "full" }: { url: string; className?: string; prefetch?: boolean; variant?: "full" | "icons" }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const prefetched = useRef<Promise<{ blob: Blob; filename: string }> | null>(null)
@@ -51,6 +52,21 @@ export function SavePhotoButton({ url, className = "", prefetch = false }: { url
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
     } catch { setNote("Couldn't save this photo. Try again."); prefetched.current = null }
     finally { setBusy(false) }
+  }
+
+  if (variant === "icons") {
+    const chip = "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-white/15 px-3 text-sm disabled:opacity-60"
+    return <div className={`grid gap-2 ${className}`}>
+      <div className="flex gap-2">
+        <button type="button" aria-label="Save photo" disabled={busy} onClick={() => void save("photo")} className={chip}>
+          <Download className="size-4 text-[#C6FF00]" aria-hidden />{busy ? "Saving…" : "Photo"}
+        </button>
+        <button type="button" aria-label="Save before/after" disabled={busy} onClick={() => void save("compare")} className={chip}>
+          <Columns2 className="size-4 text-[#22E6FF]" aria-hidden />Before/after
+        </button>
+      </div>
+      {note ? <p role="status" className="text-sm">{note}</p> : null}
+    </div>
   }
 
   return <div className={`grid gap-2 ${className}`}>
