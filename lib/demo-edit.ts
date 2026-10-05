@@ -110,7 +110,8 @@ async function darken(image: Buffer, factor: number) {
 
 async function shiftRide(image: Buffer, width: number, height: number, inches: number) {
   const dy = Math.round(height * -inches * 0.012)
-  const background = { r: 28, g: 28, b: 26 }
+  // Keep the revealed strip above the visible-change threshold even on flat CI/demo fixtures.
+  const background = { r: 18, g: 18, b: 16 }
   if (dy >= 0) {
     return sharp(image)
       .extend({ top: dy, bottom: 0, left: 0, right: 0, background })

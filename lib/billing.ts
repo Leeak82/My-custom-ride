@@ -40,6 +40,14 @@ const INTRO_FEATURES = {
   commercial: true,
 }
 
+function unlimitedRenderEmails() {
+  return new Set((process.env.UNLIMITED_RENDER_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))
+}
+
+export function isUnlimitedRenderEmail(email: string | null | undefined) {
+  return Boolean(email && unlimitedRenderEmails().has(email.toLowerCase()))
+}
+
 export async function creditSnapshot(deviceId: string, userId: string | null) {
   if (!userId) {
     return emptySnapshot(false, deviceId)
@@ -50,12 +58,14 @@ export async function creditSnapshot(deviceId: string, userId: string | null) {
   })
   if (!user) return emptySnapshot(false, deviceId)
   const sub = user.subscription ? await rollIfDue(user.subscription) : null
+  const unlimited = isUnlimitedRenderEmail(user.email)
   const plan = sub && sub.status === "active" ? getPlan(sub.planId) : null
   const introRemaining = Math.max(0, INTRO_RENDERS - user.introUsed)
   const planRemaining = plan && sub ? Math.max(0, plan.rendersPerMonth - sub.rendersUsed) : 0
   const features = introRemaining > 0 ? INTRO_FEATURES : plan ? featuresOf(plan) : driverFloor()
   return {
     signedIn: true,
+    unlimited,
     introAllowance: INTRO_RENDERS,
     introRemaining,
     planId: plan?.id ?? null,
@@ -66,7 +76,7 @@ export async function creditSnapshot(deviceId: string, userId: string | null) {
     planRemaining,
     topupRemaining: user.topupRemaining,
     bonusRemaining: user.bonusRemaining,
-    rendersRemaining: introRemaining + planRemaining + user.bonusRemaining + user.topupRemaining,
+    rendersRemaining: unlimited ? Number.MAX_SAFE_INTEGER : introRemaining + planRemaining + user.bonusRemaining + user.topupRemaining,
     variants: features.variants,
     hd: features.hd,
     priority: features.priority,
@@ -82,6 +92,7 @@ export async function creditSnapshot(deviceId: string, userId: string | null) {
 function emptySnapshot(signedIn: boolean, deviceId = "") {
   return {
     signedIn,
+    unlimited: false,
     introAllowance: INTRO_RENDERS,
     introRemaining: 0,
     planId: null,
@@ -128,8 +139,7 @@ export async function chargeForRender(input: { deviceId: string; userId: string 
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: input.userId! }, include: { subscription: true } })
     if (!user) return { source: "none" as const, code: "auth_required" as const }
-    const unlimited = new Set((process.env.UNLIMITED_RENDER_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))
-    if (user.email && unlimited.has(user.email.toLowerCase())) {
+    if (isUnlimitedRenderEmail(user.email)) {
       const activePlan = user.subscription?.status === "active" ? getPlan(user.subscription.planId) : null
       console.log(JSON.stringify({ event: "render_quota_bypass", userId: user.id }))
       return { source: "stack" as const, watermark: false as const, planId: activePlan?.id ?? null, ...(activePlan ? featuresOf(activePlan) : driverFloor()) }

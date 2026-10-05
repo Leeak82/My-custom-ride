@@ -2,6 +2,7 @@ import type { AffiliateLink } from "@/lib/affiliates"
 
 export type CreditSnapshot = {
   signedIn: boolean
+  unlimited: boolean
   introAllowance: number
   introRemaining: number
   planId: string | null

@@ -164,7 +164,7 @@ describe("stance lift visibility", () => {
     expect(customLift).toContain("Raise the whole body and frame")
     expect(prompt).toContain("hand-width")
     expect(prompt).toContain("subtle or invisible lift is a failure")
-    expect(prompt).toContain("wheels. The wheels and tires stay")
+    expect(prompt).toContain("Only the body moves vertically. The wheels and tires stay")
     expect(acceptEditQa({ inside: 1, outside: 10 }, "stance", 0.02).ok).toBe(true)
     expect(acceptEditQa({ inside: 1, outside: 2 }, "stance", 0).ok).toBe(false)
     expect(acceptEditQa({ inside: 1, outside: 30 }, "stance", 0.02).ok).toBe(false)

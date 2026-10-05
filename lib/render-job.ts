@@ -425,16 +425,36 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
 export async function reuseSignedInStackCharge(input: RenderInput): Promise<PaidCharge | null> {
   if (!input.userId || !input.parentRenderId) return null
   let current: string | null = input.parentRenderId
-  let depth = 0
-  let root: { parentRenderId: string | null; userId: string | null; deviceId: string; commercial: boolean; outputTier: string } | null = null
-  while (current && depth < MAX_RENDER_MODS) {
-    root = await prisma.render.findFirst({ where: { id: current, userId: input.userId, deviceId: input.deviceId }, select: { parentRenderId: true, userId: true, deviceId: true, commercial: true, outputTier: true } })
+  let root: { id: string; parentRenderId: string | null; commercial: boolean; outputTier: string; entitlement: string } | null = null
+  while (current) {
+    root = await prisma.render.findFirst({
+      where: { id: current, userId: input.userId, deviceId: input.deviceId, variantOfId: null },
+      select: { id: true, parentRenderId: true, commercial: true, outputTier: true, entitlement: true },
+    })
     if (!root) return null
-    depth += 1
     current = root.parentRenderId
   }
-  if (!root) return null
-  if (depth >= MAX_RENDER_MODS) throw new JobError(400, "too_many_mods", "A render includes up to 4 mods.")
+  if (!root || root.entitlement === "cache" || root.entitlement === "stack") return null
+  if (await prisma.renderJob.findFirst({ where: { renderId: root.id, refunded: true }, select: { id: true } })) return null
+
+  // One paid root funds at most MAX_RENDER_MODS logical renders across the entire tree.
+  // Count siblings as well as the direct ancestry so a shallow parent cannot be reused forever.
+  let count = 1
+  let frontier = [root.id]
+  while (frontier.length && count < MAX_RENDER_MODS) {
+    const children = await prisma.render.findMany({
+      where: { userId: input.userId, deviceId: input.deviceId, variantOfId: null, parentRenderId: { in: frontier } },
+      select: { id: true },
+    })
+    const refunded = children.length
+      ? new Set((await prisma.renderJob.findMany({ where: { renderId: { in: children.map((row) => row.id) }, refunded: true }, select: { renderId: true } })).map((job) => job.renderId).filter((id): id is string => Boolean(id)))
+      : new Set<string>()
+    const fundedChildren = children.filter((row) => !refunded.has(row.id))
+    count += fundedChildren.length
+    frontier = fundedChildren.map((row) => row.id)
+  }
+  if (count >= MAX_RENDER_MODS) return null
+
   const snap = await creditSnapshot(input.deviceId, input.userId)
   return { source: "stack", watermark: false, variants: snap.variants, hd: root.outputTier === "hd", priority: snap.priority, logo: snap.logo, commercial: root.commercial, planId: snap.planId }
 }
@@ -942,7 +962,7 @@ export function toDto(row: {
     qa: JSON.parse(row.qaJson) as { inside: number; outside: number; retried: boolean; passed: boolean },
     shareToken: row.shareToken,
     imageUrl: `/api/media/${row.id}`,
-    beforeUrl: `/api/uploads/${row.uploadId}`,
+    beforeUrl: row.parentRenderId ? `/api/media/${row.parentRenderId}` : `/api/uploads/${row.uploadId}`,
     originalUrl: `/api/uploads/${row.uploadId}`,
     createdAt: row.createdAt.toISOString(),
     carLabel: row.carLabel,

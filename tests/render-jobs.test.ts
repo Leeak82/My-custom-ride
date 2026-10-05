@@ -100,17 +100,45 @@ describe("render jobs", () => {
     const { deviceId, user, upload } = await fixture("three-mod-stack")
     let parentRenderId: string | null = null
     for (const productId of ["fox-2-lift", "enkei-rpf1", "3m-2080-m12"]) {
+      const previousParentId = parentRenderId
       const job = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId, ip: `stack-${deviceId}`, clientRequestId: crypto.randomUUID() })
       await waitForRenderJob(job.id)
       const done = await readRenderJob(job.id, { deviceId, userId: user.id })
       expect(done.status).toBe("done")
-      parentRenderId = (done.result as { render: { id: string } }).render.id
+      const rendered = (done.result as { render: { id: string; beforeUrl: string; originalUrl: string } }).render
+      expect(rendered.originalUrl).toBe(`/api/uploads/${upload.id}`)
+      expect(rendered.beforeUrl).toBe(previousParentId ? `/api/media/${previousParentId}` : `/api/uploads/${upload.id}`)
+      parentRenderId = rendered.id
       const stored = await prisma.render.findUnique({ where: { id: parentRenderId } })
       if (stored) files.push(stored.imagePath, stored.displayPath)
     }
     expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
     await refundCharge({ source: "stack", deviceId, userId: user.id })
     expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+  })
+
+  it("caps one charged root at four logical renders across sibling branches", async () => {
+    const { deviceId, user, upload } = await fixture("sibling-stack-cap")
+    const rootJob = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-g12", ip: `siblings-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(rootJob.id)
+    const rootDone = await readRenderJob(rootJob.id, { deviceId, userId: user.id })
+    expect(rootDone.status).toBe("done")
+    const rootId = (rootDone.result as { render: { id: string } }).render.id
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+
+    const siblingProducts = ["3m-2080-g10", "3m-2080-m12", "3m-2080-m22", "3m-2080-s12", "3m-2080-dm12", "3m-2080-g13"]
+    const remaining: number[] = []
+    for (const productId of siblingProducts) {
+      const job = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId: rootId, ip: `siblings-${deviceId}`, clientRequestId: crypto.randomUUID() })
+      await waitForRenderJob(job.id)
+      const done = await readRenderJob(job.id, { deviceId, userId: user.id })
+      expect(done.status).toBe("done")
+      remaining.push((await creditSnapshot(deviceId, user.id)).introRemaining)
+      const renderId = (done.result as { render: { id: string } }).render.id
+      const stored = await prisma.render.findUnique({ where: { id: renderId } })
+      if (stored) files.push(stored.imagePath, stored.displayPath)
+    }
+    expect(remaining).toEqual([3, 3, 3, 2, 1, 0])
   })
 
   it("counts a cached guest result and requires login for the next request", async () => {

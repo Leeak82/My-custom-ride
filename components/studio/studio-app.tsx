@@ -649,8 +649,6 @@ export function StudioApp({
     setStack(next)
     if (!signedInRef.current && typeof window !== "undefined") {
       window.sessionStorage.setItem(GUEST_RESULT_KEY, primaryRender.id)
-    } else if (result.credits && result.credits.rendersRemaining <= 0) {
-      setPaywall("pay")
     }
     return primaryRender.id
   }
@@ -662,7 +660,8 @@ export function StudioApp({
     }
     if (!upload || !build.length) return
     if (!sessionReady) return
-    if (signedIn && credits && credits.rendersRemaining <= 0) {
+    const eligibleStackParent = Boolean(stack.at(-1)?.id)
+    if (signedIn && credits && !credits.unlimited && credits.rendersRemaining <= 0 && !eligibleStackParent) {
       setPaywall("pay")
       return
     }
