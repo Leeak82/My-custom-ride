@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
-import { routeLead } from "@/lib/lead-route"
+import { directoryLeadRoute, routeLead } from "@/lib/lead-route"
 import { leadStatus } from "@/lib/lead-status"
 import { validateLead, type LeadInput } from "@/lib/leads"
 import { equalsFold } from "@/lib/database-url"
@@ -37,7 +37,8 @@ export async function POST(request: Request) {
       parsed.data.mods.length
         ? parsed.data.mods
         : [{ productId: render.productId, label: render.label, option: render.optionLabel }]
-    const routed = await routeLead({
+    // A picked directory shop is not a partner: save it for that shop and never auto-route the owner's contact elsewhere.
+    const routed = parsed.data.shopName && !parsed.data.shopSlug ? directoryLeadRoute(parsed.data.shopName) : await routeLead({
       shopSlug: parsed.data.shopSlug || render.shopSlug,
       category: render.category,
       zip: parsed.data.zip,
@@ -56,13 +57,14 @@ export async function POST(request: Request) {
         car: parsed.data.car,
         renderId: render.id,
         shopSlug: routed.shopSlug,
+        shopName: routed.shopSlug ? null : routed.shopName || null,
         modsJson: JSON.stringify(mods),
         userId: actor.user?.id,
         status: leadStatus(routed),
       },
     })
     return withDevice(
-      NextResponse.json({ lead: { id: lead.id }, notice: routed.notice }),
+      NextResponse.json({ lead: { id: lead.id }, notice: routed.notice, delivered: routed.emailed, shopName: routed.shopName || null }),
       actor.deviceId,
       actor.needsDeviceCookie,
     )

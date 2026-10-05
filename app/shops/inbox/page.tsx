@@ -41,7 +41,7 @@ async function Inbox() {
       {leads.map((lead) => (
         <li key={lead.id} className="rounded-2xl border bg-card p-4 text-sm">
           <div className="font-medium">{lead.name} · {lead.car} · {lead.zip}</div>
-          <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : ""}</div>
+          <div>{lead.email || lead.phone} {lead.shopSlug ? `· ${lead.shopSlug}` : lead.shopName ? `· ${lead.shopName} (not on MCR)` : ""}</div>
           <div className="mt-1 text-[var(--muted-ink)]">{formatQuoteMods(lead.modsJson) || lead.modsJson}</div>
         </li>
       ))}

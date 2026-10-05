@@ -18,8 +18,20 @@ const CATEGORY_TAGS: Record<string, string[]> = {
 
 export type LeadRoute = {
   shopSlug: string | null
+  /** Who the request is for, for the success message. */
+  shopName?: string | null
   emailed: boolean
   notice: string
+}
+
+/** A directory shop is not on My Custom Ride, so it cannot be emailed. The request is saved for it. */
+export function directoryLeadRoute(shopName: string): LeadRoute {
+  return {
+    shopSlug: null,
+    shopName,
+    emailed: false,
+    notice: `${shopName} isn't on My Custom Ride yet, so it wasn't sent to them. Contact them to book. Your request is saved.`,
+  }
 }
 
 export async function routeLead(input: {
@@ -45,6 +57,7 @@ export async function routeLead(input: {
     const emailed = await emailShop(shop.notifyEmail, shop.name, input)
     return {
       shopSlug: shop.slug,
+      shopName: shop.name,
       emailed,
       notice: emailed
         ? `Sent to ${shop.name}.`
@@ -70,6 +83,7 @@ export async function routeLead(input: {
   const names = matches.map((shop) => shop.name).join(", ")
   return {
     shopSlug: matches[0].slug,
+    shopName: names,
     emailed,
     notice: emailed
       ? `Sent to ${names}.`

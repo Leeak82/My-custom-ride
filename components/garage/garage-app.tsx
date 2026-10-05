@@ -317,7 +317,7 @@ export function GarageApp() {
             {quotes.map((quote) => (
               <li key={quote.id} className="rounded-2xl border border-[var(--line)] p-4">
                 <p className="text-lg">{quote.car}</p>
-                <p className="mt-1 text-sm">{quote.statusLabel}{quote.shopSlug ? ` · ${quote.shopSlug}` : ""}</p>
+                <p className="mt-1 text-sm">{quote.statusLabel}{quote.shopName || quote.shopSlug ? ` · ${quote.shopName || quote.shopSlug}` : ""}</p>
                 {quote.mods ? <p className="mt-1 text-sm text-[var(--muted-ink)]">{quote.mods}</p> : null}
               </li>
             ))}
