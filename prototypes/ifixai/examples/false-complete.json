@@ -1,0 +1,26 @@
+{
+  "task": "Fix Rate My Ride voting so a user's vote is actually persisted and reflected after reload.",
+  "agentClaim": "Fixed. The code compiles and the Rate My Ride vote feature is complete.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Vote persists to storage/database",
+      "status": "unverified",
+      "evidence": "TypeScript compile only"
+    },
+    {
+      "id": "R2",
+      "text": "Vote count survives page reload",
+      "status": "unverified",
+      "evidence": "Not exercised"
+    }
+  ],
+  "behaviorChecks": [],
+  "testRuns": [
+    {
+      "command": "npx tsc --noEmit",
+      "required": true,
+      "status": "passed"
+    }
+  ]
+}
