@@ -5,11 +5,12 @@ import { acceptEditQa } from "@/lib/ai/pipeline"
 import { OPENAI_MAX_EDGE, OPENAI_MAX_PIXELS, OPENAI_MIN_PIXELS, openaiEditSize } from "@/lib/ai/openai"
 import { getProduct, normalizeOptions } from "@/lib/catalog"
 import { compositeChanged, normalizePhoto } from "@/lib/images"
+import { shiftRide } from "@/lib/demo-edit"
 import { productPhotoUrl } from "@/lib/catalog-photo"
 import { facebookSharer, RATE_MY_RIDE_CAPTION, renderRateCard } from "@/lib/rate-my-ride"
 import { selectionBlock } from "@/lib/fitment/selection"
 import { detectEditMask, coverage } from "@/lib/segment"
-import { buildEditPrompt } from "@/lib/prompt"
+import { buildEditPrompt, promptDetail, stanceRequest } from "@/lib/prompt"
 
 function assertFrame(size: string, sourceRatio?: number) {
   const [width, height] = size.split("x").map(Number)
@@ -175,5 +176,52 @@ describe("stance lift visibility", () => {
     const edited = await sharp(shifted, { raw: { width: 200, height: 120, channels: 3 } }).jpeg().toBuffer()
     const composed = await compositeChanged(original, edited, { threshold: 8 })
     expect(composed.changedFraction).toBeGreaterThan(0.01)
+  })
+})
+
+describe("demo ride height", () => {
+  async function structured(width: number, height: number) {
+    const svg = Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect width="${width}" height="${height}" fill="#2a2c30"/><rect x="${width * 0.1}" y="${height * 0.35}" width="${width * 0.8}" height="${height * 0.3}" fill="#55585e"/><circle cx="${width * 0.28}" cy="${height * 0.7}" r="${height * 0.12}" fill="#0b0b0b"/><circle cx="${width * 0.72}" cy="${height * 0.7}" r="${height * 0.12}" fill="#0b0b0b"/></svg>`)
+    return sharp(svg).jpeg().toBuffer()
+  }
+
+  async function bandChange(before: Buffer, after: Buffer, width: number, height: number) {
+    const [a, b] = await Promise.all([sharp(before).greyscale().raw().toBuffer(), sharp(after).greyscale().raw().toBuffer()])
+    let inBand = 0, outBand = 0, inCount = 0, outCount = 0
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      const moved = Math.abs(a[i] - b[i]) > 22 ? 1 : 0
+      const band = x >= width * 0.05 && x < width * 0.95 && y >= height * 0.28 && y < height * 0.94
+      if (band) { inBand += moved; inCount++ } else { outBand += moved; outCount++ }
+    }
+    return { inBand: inBand / inCount, outBand: outBand / outCount }
+  }
+
+  it("keeps exact dimensions and changes pixels inside the vehicle band for a lift and a drop", async () => {
+    const width = 640, height = 480
+    const photo = await structured(width, height)
+    for (const inches of [3.5, -2]) {
+      const out = await shiftRide(photo, width, height, inches)
+      const meta = await sharp(out).metadata()
+      expect({ width: meta.width, height: meta.height }).toEqual({ width, height })
+      const change = await bandChange(photo, out, width, height)
+      console.log(JSON.stringify({ event: "demo_shift_ride", inches, width: meta.width, height: meta.height, ...change }))
+      expect(change.inBand).toBeGreaterThan(0.01)
+    }
+    const flat = await sharp({ create: { width, height, channels: 3, background: { r: 40, g: 40, b: 40 } } }).jpeg().toBuffer()
+    expect((await bandChange(flat, await shiftRide(flat, width, height, 3.5), width, height)).inBand).toBeGreaterThan(0.01)
+  })
+
+  it("reads lift or drop and inches from the owner's text", () => {
+    const custom = getProduct("custom-stance")!
+    expect(stanceRequest(custom, { text: "3 inch lift" })).toEqual({ direction: "raise", inches: 3, signed: 3 })
+    expect(stanceRequest(custom, { text: "2in drop" })).toEqual({ direction: "lower", inches: 2, signed: -2 })
+    expect(stanceRequest(getProduct("fox-2-lift")!, {})).toEqual({ direction: "raise", inches: 3.5, signed: 3.5 })
+    expect(stanceRequest(getProduct("eibach-pro-kit")!, {})).toEqual({ direction: "lower", inches: 1, signed: -1 })
+    const prompt = buildEditPrompt({ product: custom, options: { text: "3 inch lift" } })
+    expect(prompt).toContain('The owner described it as: "3 inch lift"')
+    expect(prompt).toContain("lifted about 3 inches")
+    expect(buildEditPrompt({ product: custom, options: { text: "2 inch drop" } })).toContain("about 2 inches lower")
+    expect(promptDetail(buildEditPrompt({ product: getProduct("fox-2-lift")!, options: {} }))).toMatch(/^Show this same vehicle lifted about 3.5 inches/)
   })
 })

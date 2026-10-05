@@ -21,6 +21,7 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 import { ModResultCards, type FailedMod } from "@/components/studio/mod-result-cards"
+import { stanceRequest } from "@/lib/prompt"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
@@ -660,6 +661,8 @@ export function StudioApp({
     }
     if (!upload || !build.length) return
     if (!sessionReady) return
+    // A later mod on an existing build may be free (one charged root funds up to MAX_RENDER_MODS).
+    // The server decides; if it answers 402 payment_required, applyRenderFailure opens the paywall.
     const eligibleStackParent = Boolean(stack.at(-1)?.id)
     if (signedIn && credits && !credits.unlimited && credits.rendersRemaining <= 0 && !eligibleStackParent) {
       setPaywall("pay")
@@ -695,14 +698,31 @@ export function StudioApp({
       return
     }
     const failures: FailedMod[] = []
-    const noteFailure = (mod: BuildMod, message?: string) => {
+    const noteFailure = (mod: BuildMod, message?: string, code?: string) => {
+      const stance = mod.product.category === "stance" && !stopsTheBuild(code)
+      const word = stanceRequest(mod.product, mod.options).direction === "lower" ? "Drop" : "Lift"
       failures.push({
         id: `${mod.product.id}-${failures.length}`,
         productId: mod.product.id,
         options: mod.options,
         label: productTitle(mod.product),
-        message: mod.product.category === "stance" ? "Lift didn't apply, not charged. Retry lift." : message || "This one wasn't charged.",
+        message: stance ? `${word} didn't apply, not charged. Retry ${word.toLowerCase()}.` : message || "This one wasn't charged.",
       })
+      setFailedMods([...failures])
+    }
+    // A failed ride-height change stops the build: later mods would be drawn on the wrong stance.
+    const skipAfterStance = (failedIndex: number, mod: BuildMod) => {
+      const word = stanceRequest(mod.product, mod.options).direction === "lower" ? "drop" : "lift"
+      for (const later of batch.slice(failedIndex + 1)) {
+        failures.push({
+          id: `${later.product.id}-${failures.length}`,
+          productId: later.product.id,
+          options: later.options,
+          label: productTitle(later.product),
+          message: `Not rendered: ${word} failed first.`,
+          skipped: true,
+        })
+      }
       setFailedMods([...failures])
     }
     setRenderMod({ index: 1, count: batch.length })
@@ -746,14 +766,19 @@ export function StudioApp({
           const code = body?.error?.code as string | undefined
           const message = body?.error?.message as string | undefined
           if (stopsTheBuild(code)) {
-            noteFailure(mod, message)
+            // payment_required lands here too: applyRenderFailure opens the paywall, so the
+            // eligibleStackParent preflight above never hides a real 402 from the server.
+            noteFailure(mod, message, code)
             applyRenderFailure(code, message)
             rememberJob(null)
             return
           }
-          noteFailure(mod, message)
+          noteFailure(mod, message, code)
           rememberJob(null)
-          if (mod.product.category === "stance") break
+          if (mod.product.category === "stance") {
+            skipAfterStance(offset, mod)
+            break
+          }
           continue
         }
         rememberJob({ requestId, jobId: body.job.id, startedAt: modStarted })
@@ -766,12 +791,15 @@ export function StudioApp({
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
         if (stopsTheBuild(coded.code)) {
-          noteFailure(mod, coded.message)
+          noteFailure(mod, coded.message, coded.code)
           applyRenderFailure(coded.code, coded.message)
           return
         }
-        noteFailure(mod, coded.message)
-        if (mod.product.category === "stance") break
+        noteFailure(mod, coded.message, coded.code)
+        if (mod.product.category === "stance") {
+          skipAfterStance(offset, mod)
+          break
+        }
       }
     }
     rememberJob(null)

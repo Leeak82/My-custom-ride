@@ -92,6 +92,8 @@ model RenderJob {
   photoKind       String?
   guestId         String?
   chargeSource    String?
+  /// Root render whose build allowance this job reserved (chargeSource "stack"). Released on failure.
+  stackRootId     String?
   refunded        Boolean   @default(false)
   renderId        String?
   errorCode       String?
@@ -143,6 +145,8 @@ model Render {
   commercial     Boolean  @default(false)
   /** phone for free and guest renders. hd for a paid plan that includes HD. */
   outputTier     String   @default("phone")
+  /// Free stacked mods reserved against this charged root (atomic, at most MAX_RENDER_MODS - 1).
+  stackUsed      Int      @default(0)
   createdAt      DateTime @default(now())
   leads          Lead[]
   rateMyRides    RateMyRideSubmission[]

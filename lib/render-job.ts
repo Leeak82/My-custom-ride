@@ -158,7 +158,7 @@ export async function createRender(input: RenderInput) {
     return result
   } catch (error) {
     if (error instanceof JobError && error.code === "provider_unavailable") markRenderProviderUnavailable()
-    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(prepared.charge) })
     if (error instanceof ImageProviderError) {
       throw new JobError(503, "provider_unavailable", "Rendering is temporarily unavailable, you weren't charged")
     }
@@ -225,7 +225,7 @@ export async function enqueueRender(input: RenderInput) {
   }
   await prisma.renderJob.update({
     where: { id: job.id },
-    data: { chargeSource: prepared.charge.source, photoKind: prepared.photoKind, startedAt: new Date() },
+    data: { chargeSource: prepared.charge.source, stackRootId: stackRootOf(prepared.charge) ?? null, photoKind: prepared.photoKind, startedAt: new Date() },
   })
   const work = runQueuedRender(job.id, prepared).finally(() => inflightRenders.delete(job.id))
   inflightRenders.set(job.id, work)
@@ -316,12 +316,12 @@ async function failRenderJob(id: string, failure: { code: string; message: strin
   })
   if (claimed.count !== 1 || row.refunded || !isChargeSource(row.chargeSource)) return
   if (!row.userId) return
-  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId })
+  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId, stackRootId: row.stackRootId })
   await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
 }
 
 function isChargeSource(source: string | null): source is PaidCharge["source"] {
-  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest" || source === "cache"
+  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest" || source === "cache" || source === "stack"
 }
 
 function publicJob(row: {
@@ -455,8 +455,20 @@ export async function reuseSignedInStackCharge(input: RenderInput): Promise<Paid
   }
   if (count >= MAX_RENDER_MODS) return null
 
+  // The row count above only sees finished renders. Reserve atomically so parallel requests off one root
+  // cannot all pass the count before any of them saves a row. A failed job releases its slot.
+  const reserved = await prisma.render.updateMany({
+    where: { id: root.id, stackUsed: { lt: MAX_RENDER_MODS - 1 } },
+    data: { stackUsed: { increment: 1 } },
+  })
+  if (reserved.count !== 1) return null
+
   const snap = await creditSnapshot(input.deviceId, input.userId)
-  return { source: "stack", watermark: false, variants: snap.variants, hd: root.outputTier === "hd", priority: snap.priority, logo: snap.logo, commercial: root.commercial, planId: snap.planId }
+  return { source: "stack", watermark: false, variants: snap.variants, hd: root.outputTier === "hd", priority: snap.priority, logo: snap.logo, commercial: root.commercial, planId: snap.planId, stackRootId: root.id }
+}
+
+function stackRootOf(charge: PaidCharge) {
+  return "stackRootId" in charge ? charge.stackRootId : undefined
 }
 
 function cacheChargeFromSnapshot(snap: Awaited<ReturnType<typeof creditSnapshot>>): PaidCharge {
@@ -598,11 +610,11 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     where: { userId: input.userId, deviceId: input.deviceId, uploadId: upload.id, parentRenderId: input.parentRenderId || null, productId: product.id, optionsJson: storedOptionsJson },
     select: { id: true },
   }))
-  const stackCharge = input.userId ? await reuseSignedInStackCharge(input) : null
+  // Reserve a stack slot only when this request will actually use it, so an own-cache hit never holds one.
   const charge = input.userId
     ? ownCacheHit
       ? cacheChargeFromSnapshot(snap!)
-      : stackCharge ?? await chargeForRender({ deviceId: input.deviceId, userId: input.userId, demo: choice.demo })
+      : (await reuseSignedInStackCharge(input)) ?? await chargeForRender({ deviceId: input.deviceId, userId: input.userId, demo: choice.demo })
     : input.guestId
       ? await guestChargeForRender(input)
       : ({ source: "none", code: "auth_required" } as const)
@@ -621,7 +633,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   }
   const entitled = charge
   if (product.category === "fleet" && !entitled.logo) {
-    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
     throw new JobError(
       403,
       "plan_required",
@@ -632,7 +644,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   let logo: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(400, "missing_logo", "Upload a PNG or SVG logo first.")
     }
     const asset = await prisma.logoAsset.findFirst({
@@ -645,7 +657,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
         ? fs.readFileSync(asset.path)
         : null
     if (!logoBytes) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(404, "missing_logo", "Upload the logo again.")
     }
     logo = {

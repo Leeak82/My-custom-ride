@@ -4,7 +4,7 @@ import { productTitle, type Product, type RenderOptions } from "@/lib/catalog"
 import { productPhotoUrl } from "@/lib/catalog-photo"
 import type { RenderDTO } from "@/lib/dto"
 
-export type FailedMod = { id: string; productId: string; label: string; message: string; options: RenderOptions }
+export type FailedMod = { id: string; productId: string; label: string; message: string; options: RenderOptions; skipped?: boolean }
 
 type BuildItem = { product: Product; options: RenderOptions }
 
@@ -20,8 +20,10 @@ export function ModResultCards({ build, applied, failed, limit }: { build: Build
     </div>
     <div className="grid gap-2 sm:grid-cols-2">
       {shown.map(({ product, options }) => {
-        const failure = failedByProduct.get(product.id)
-        const success = appliedIds.has(product.id) && !failure
+        const noted = failedByProduct.get(product.id)
+        const skipped = noted?.skipped ? noted : undefined
+        const failure = noted && !noted.skipped ? noted : undefined
+        const success = appliedIds.has(product.id) && !failure && !skipped
         const chips = [options.finish, options.size, options.film].filter((value): value is string => Boolean(value))
         const state = success ? "Applied" : failure ? "Didn't apply" : "Not rendered"
         const photo = product.imageUrl?.startsWith("http") || product.imageUrl?.startsWith("/api/") ? product.imageUrl : productPhotoUrl(product.id)
@@ -36,7 +38,7 @@ export function ModResultCards({ build, applied, failed, limit }: { build: Build
             {chips.length ? <div className="mt-2 flex flex-wrap gap-1">{chips.map((chip) => <span key={chip} className="rounded-full border border-white/15 px-2 py-0.5 text-[10px] text-white/70">{chip}</span>)}</div> : null}
             {options.hex ? <div className="mt-1 flex items-center gap-1.5 text-[10px] text-white/70"><span className="size-3 rounded-full border border-white/30" style={{ backgroundColor: options.hex }} />{colorName(options.hex)}</div> : null}
             {failure ? <p className="mt-2 text-xs leading-snug text-rose-200/80">{failure.message}</p> : null}
-            {!success && !failure ? <p className="mt-2 text-xs leading-snug text-white/50">Not reached in this render.</p> : null}
+            {!success && !failure ? <p className="mt-2 text-xs leading-snug text-white/50">{skipped ? skipped.message : "Not reached in this render."}</p> : null}
           </div>
         </article>
       })}

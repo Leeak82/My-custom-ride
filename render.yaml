@@ -88,6 +88,9 @@ services:
         value: https://us.i.posthog.com
       - key: ADMIN_EMAILS
         value: mycustomrideapp@gmail.com
+      # Comma-separated emails that render without spending credits. Set in the Render dashboard; never commit values.
+      - key: UNLIMITED_RENDER_EMAILS
+        sync: false
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN

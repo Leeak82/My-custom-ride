@@ -5,6 +5,7 @@ import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { decorateDisplay } from "@/lib/images"
 import { prisma } from "@/lib/db"
+import { isUnlimitedRenderEmail } from "@/lib/billing"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -17,12 +18,34 @@ export function downloadFilename(row: { id: string; optionsJson: string; carLabe
   return `${slug ? `mycustomride-${slug}` : `mycustomride-${row.id}`}${compare ? "-before-after" : ""}.jpg`
 }
 
-async function shouldWatermark(row: { entitlement: string; userId: string | null }) {
-  if (["guest", "intro", "cache"].includes(row.entitlement)) return true
-  if (row.entitlement === "plan" || row.entitlement === "topup") return false
-  if (row.entitlement === "bonus" && row.userId) {
-    const sub = await prisma.subscription.findUnique({ where: { userId: row.userId } })
-    return sub?.status !== "active"
+/** Free stacked mods ("stack") follow the entitlement of the charged render at the root of their build. */
+async function rootEntitlement(parentRenderId: string | null) {
+  let current = parentRenderId
+  for (let i = 0; i < 12 && current; i++) {
+    const parent: { entitlement: string; parentRenderId: string | null } | null = await prisma.render.findUnique({ where: { id: current }, select: { entitlement: true, parentRenderId: true } })
+    if (!parent) return null
+    if (parent.entitlement !== "stack" && parent.entitlement !== "cache") return parent.entitlement
+    current = parent.parentRenderId
+  }
+  return null
+}
+
+async function activePlan(userId: string) {
+  const sub = await prisma.subscription.findUnique({ where: { userId } })
+  return sub?.status === "active"
+}
+
+export async function shouldWatermark(row: { entitlement: string; userId: string | null; parentRenderId?: string | null }) {
+  if (row.userId) {
+    const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { email: true } })
+    if (isUnlimitedRenderEmail(user?.email)) return false
+  }
+  let entitlement = row.entitlement
+  if (entitlement === "stack") entitlement = (await rootEntitlement(row.parentRenderId ?? null)) ?? "stack"
+  if (["guest", "intro"].includes(entitlement)) return true
+  if (entitlement === "plan" || entitlement === "topup") return false
+  if ((entitlement === "bonus" || entitlement === "cache" || entitlement === "stack") && row.userId) {
+    return !(await activePlan(row.userId))
   }
   return true
 }

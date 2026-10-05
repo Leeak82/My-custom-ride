@@ -1,4 +1,4 @@
-import { buildEditPrompt } from "@/lib/prompt"
+import { buildEditPrompt, promptDetail } from "@/lib/prompt"
 import { openaiMaskPng } from "@/lib/mask"
 import { editGate } from "@/lib/change-gate"
 import { wheelReferenceJpeg } from "@/lib/wheel-reference"
@@ -104,7 +104,7 @@ export async function runEditPipeline(input: {
       logoReference: Boolean(input.logo),
     })
     if (input.product.category === "stance" || input.product.category === "wheels") {
-      console.log(JSON.stringify({ event: "render_prompt", category: input.product.category, productId: input.product.id, promptLength: lastPrompt.length, promptPreview: lastPrompt.slice(0, 300) }))
+      console.log(JSON.stringify({ event: "render_prompt", category: input.product.category, productId: input.product.id, promptLength: lastPrompt.length, promptPreview: promptDetail(lastPrompt).slice(0, 300) }))
     }
     const references = [referenceImage, input.logo?.png].filter((item): item is Buffer => Boolean(item))
     const request = {

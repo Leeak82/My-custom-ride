@@ -92,6 +92,10 @@ export function buildFallback(category: CategoryId, kind: "generic" | "custom"):
           : category === "underglow"
             ? "#F5F5F2"
             : undefined,
+    // Generic stance defaults to a 1 inch lift. buildFallback has no vehicle, and fallbackById must rebuild the
+    // same product on the server from its id alone, so it cannot flip per vehicle. Cars still see drop kits:
+    // offersForCategory only adds the generic tile when no catalog stance part matches the vehicle, and the
+    // Eibach/H&R/B14 drops match cars. Owner text on a custom stance ("2 inch drop") wins via stanceRequest.
     inches: category === "stance" ? 1 : undefined,
     code: category === "wrap" ? "GENERIC" : undefined,
     films: category === "tint" ? ["ceramic"] : undefined,

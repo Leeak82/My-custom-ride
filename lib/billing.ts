@@ -21,6 +21,8 @@ export type Charge =
       logo: boolean
       commercial: boolean
       planId: string | null
+      /** Set when source is "stack": the charged root whose build slot this render reserved. */
+      stackRootId?: string
     }
   | { source: "none"; code: "auth_required" | "payment_required" }
 
@@ -218,8 +220,16 @@ export async function refundCharge(input: {
   deviceId: string
   userId: string | null
   guestId?: string | null
+  stackRootId?: string | null
 }) {
-  if (input.source === "cache" || input.source === "stack") return
+  if (input.source === "stack") {
+    // A free stacked mod spent no credit. Give its build slot back so the next mod is still free.
+    if (input.stackRootId) {
+      await prisma.render.updateMany({ where: { id: input.stackRootId, stackUsed: { gt: 0 } }, data: { stackUsed: { decrement: 1 } } })
+    }
+    return
+  }
+  if (input.source === "cache") return
   if (input.source === "guest") {
     if (input.guestId) await releaseGuestHold(input.guestId)
     return

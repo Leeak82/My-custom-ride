@@ -146,6 +146,7 @@ function AccountUsage({ credits }: { credits?: CreditSnapshot }) {
     : "No paid plan yet"
   return (
     <div className="mt-2 grid gap-1 text-sm text-[var(--muted-ink)]">
+      {credits.unlimited ? <p>Unlimited renders on this account.</p> : null}
       <p>{credits.introRemaining} of {credits.introAllowance} intro renders left. Those are phone-size. HD download is on Pro and Business.</p>
       <p>{plan}</p>
       <p>{credits.bonusRemaining} bonus renders from referrals. They are used after the plan allowance.</p>
