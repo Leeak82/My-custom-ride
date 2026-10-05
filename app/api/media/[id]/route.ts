@@ -5,6 +5,7 @@ import { getActor } from "@/lib/actor"
 import { trackRequest } from "@/lib/analytics"
 import { decorateDisplay } from "@/lib/images"
 import { prisma } from "@/lib/db"
+import { isUnlimitedRenderEmail } from "@/lib/billing"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -17,12 +18,34 @@ export function downloadFilename(row: { id: string; optionsJson: string; carLabe
   return `${slug ? `mycustomride-${slug}` : `mycustomride-${row.id}`}${compare ? "-before-after" : ""}.jpg`
 }
 
-async function shouldWatermark(row: { entitlement: string; userId: string | null }) {
-  if (["guest", "intro", "cache"].includes(row.entitlement)) return true
-  if (row.entitlement === "plan" || row.entitlement === "topup") return false
-  if (row.entitlement === "bonus" && row.userId) {
-    const sub = await prisma.subscription.findUnique({ where: { userId: row.userId } })
-    return sub?.status !== "active"
+/** Free stacked mods ("stack") follow the entitlement of the charged render at the root of their build. */
+async function rootEntitlement(parentRenderId: string | null) {
+  let current = parentRenderId
+  for (let i = 0; i < 12 && current; i++) {
+    const parent: { entitlement: string; parentRenderId: string | null } | null = await prisma.render.findUnique({ where: { id: current }, select: { entitlement: true, parentRenderId: true } })
+    if (!parent) return null
+    if (parent.entitlement !== "stack" && parent.entitlement !== "cache") return parent.entitlement
+    current = parent.parentRenderId
+  }
+  return null
+}
+
+async function activePlan(userId: string) {
+  const sub = await prisma.subscription.findUnique({ where: { userId } })
+  return sub?.status === "active"
+}
+
+export async function shouldWatermark(row: { entitlement: string; userId: string | null; parentRenderId?: string | null }) {
+  if (row.userId) {
+    const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { email: true } })
+    if (isUnlimitedRenderEmail(user?.email)) return false
+  }
+  let entitlement = row.entitlement
+  if (entitlement === "stack") entitlement = (await rootEntitlement(row.parentRenderId ?? null)) ?? "stack"
+  if (["guest", "intro"].includes(entitlement)) return true
+  if (entitlement === "plan" || entitlement === "topup") return false
+  if ((entitlement === "bonus" || entitlement === "cache" || entitlement === "stack") && row.userId) {
+    return !(await activePlan(row.userId))
   }
   return true
 }
@@ -33,14 +56,15 @@ async function bestStored(row: { imagePath: string; displayPath: string }) {
   throw new Error("missing")
 }
 
-async function compareImage(row: { parentRenderId: string | null; uploadId: string; demo: boolean }, after: Buffer, watermark: boolean): Promise<Buffer> {
-  const before = row.parentRenderId ? await prisma.render.findUnique({ where: { id: row.parentRenderId } }) : null
-  const upload = !before ? await prisma.upload.findUnique({ where: { id: row.uploadId } }) : null
-  const beforeBytes = before ? await bestStored(before) : upload ? await readMedia(upload.path) : after
-  const a = await sharp(after).metadata(); const b = await sharp(beforeBytes).metadata()
-  const height = Math.max(1, Math.min(a.height || 1024, b.height || 1024))
+export async function compareImage(row: { parentRenderId: string | null; uploadId: string; demo: boolean }, after: Buffer, watermark: boolean): Promise<Buffer> {
+  const upload = await prisma.upload.findUnique({ where: { id: row.uploadId } })
+  if (!upload || !(await mediaExists(upload.path))) throw new Error("missing_original_upload")
+  const beforeBytes = await sharp(await readMedia(upload.path)).rotate().jpeg().toBuffer()
+  const afterBytes = await sharp(after).rotate().jpeg().toBuffer()
+  const a = await sharp(afterBytes).metadata()
+  const height = Math.max(1, a.height || 1024)
   const left = await sharp(beforeBytes).resize({ height }).jpeg().toBuffer()
-  let right: Buffer = await sharp(after).resize({ height }).jpeg().toBuffer()
+  let right: Buffer = await sharp(afterBytes).resize({ height }).jpeg().toBuffer()
   if (watermark) right = await decorateDisplay(right, { watermark: true, demo: row.demo })
   const lm = await sharp(left).metadata(); const rm = await sharp(right).metadata(); const divider = 4
   const label = (text: string) => Buffer.from(`<svg width="150" height="42" xmlns="http://www.w3.org/2000/svg"><rect width="150" height="42" rx="20" fill="#000" fill-opacity=".7"/><text x="75" y="27" text-anchor="middle" fill="#fff" font-family="Arial" font-size="18">${text}</text></svg>`)
@@ -63,7 +87,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const sharedView = Boolean(shared || childShare); let file: Buffer
   if (download && owns) {
     const watermark = await shouldWatermark(row); const after = await bestStored(row)
-    file = layout === "compare" ? await compareImage(row, after, watermark) : watermark ? await decorateDisplay(after, { watermark: true, demo: row.demo }) : after
+    if (layout === "compare") {
+      try { file = await compareImage(row, after, watermark) }
+      catch (error) {
+        if (error instanceof Error && error.message === "missing_original_upload") return NextResponse.json({ error: { code: "missing_original", message: "The original upload is no longer available for before/after." } }, { status: 409 })
+        throw error
+      }
+    } else file = watermark ? await decorateDisplay(after, { watermark: true, demo: row.demo }) : after
   } else if (sharedView) file = await decorateDisplay(await readMedia(await mediaExists(row.imagePath) ? row.imagePath : row.displayPath), { watermark: true, demo: row.demo })
   else file = await readMedia(row.displayPath)
   const headers = new Headers({ "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" })

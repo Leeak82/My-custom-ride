@@ -148,7 +148,9 @@ export function GarageApp() {
   const badge = credits?.planName || (credits && credits.introRemaining > 0 ? "Intro" : "No plan")
   const remaining = !credits
     ? ""
-    : credits.planName
+    : credits.unlimited
+      ? "Unlimited renders"
+      : credits.planName
       ? `${credits.planRemaining} of ${credits.planAllowance} renders left this month`
       : credits.introRemaining > 0
         ? `${credits.introRemaining} of ${credits.introAllowance} intro renders left`

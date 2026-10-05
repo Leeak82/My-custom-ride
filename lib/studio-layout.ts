@@ -26,10 +26,10 @@ export function compareSource(input: {
   parentRenderId: string | null
   compareOriginal: boolean
 }) {
-  const original = Boolean(input.compareOriginal && input.parentRenderId)
+  const previous = Boolean(input.parentRenderId && !input.compareOriginal)
   return {
-    url: original ? input.originalUrl : input.beforeUrl,
-    label: original ? "Original" : "Before",
+    url: previous ? input.beforeUrl : input.originalUrl,
+    label: previous ? "Previous step" : "Original",
   }
 }
 

@@ -21,6 +21,7 @@ import { GetThisLook } from "@/components/studio/get-this-look"
 import { prepareUpload } from "@/components/studio/prepare-image"
 import { ProductBrowser } from "@/components/studio/product-browser"
 import { ModResultCards, type FailedMod } from "@/components/studio/mod-result-cards"
+import { stanceRequest } from "@/lib/prompt"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { groupPhotoUrl } from "@/lib/catalog-photo"
 import { RenderProgress } from "@/components/studio/render-progress"
@@ -72,6 +73,11 @@ type UploadState = {
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
 type BuildMod = { product: Product; options: RenderOptions }
 
+function orderRenderMods(mods: BuildMod[]) {
+  const rank = (category: string) => category === "stance" ? 0 : category === "wheels" || category === "tires" ? 1 : 2
+  return mods.map((mod, index) => ({ mod, index })).sort((a, b) => rank(a.mod.product.category) - rank(b.mod.product.category) || a.index - b.index).map(({ mod }) => mod)
+}
+
 export function StudioApp({
   initialCategory,
   shop,
@@ -119,7 +125,7 @@ export function StudioApp({
   const [detecting, setDetecting] = useState(false)
   const [spec, setSpec] = useState<FitmentSpec | null>(null)
   const [zip, setZip] = useState("")
-  const [compareOriginal, setCompareOriginal] = useState(false)
+  const [compareOriginal, setCompareOriginal] = useState(true)
   const [pickedShop, setPickedShop] = useState<{ slug: string; name: string } | null>(shop ? { slug: shop.slug, name: shop.name } : null)
   const [quoteTarget, setQuoteTarget] = useState<{ slug: string; name: string } | null>(null)
   const [shopMenu, setShopMenu] = useState<ShopMenu | null>(null)
@@ -644,8 +650,6 @@ export function StudioApp({
     setStack(next)
     if (!signedInRef.current && typeof window !== "undefined") {
       window.sessionStorage.setItem(GUEST_RESULT_KEY, primaryRender.id)
-    } else if (result.credits && result.credits.rendersRemaining <= 0) {
-      setPaywall("pay")
     }
     return primaryRender.id
   }
@@ -657,11 +661,14 @@ export function StudioApp({
     }
     if (!upload || !build.length) return
     if (!sessionReady) return
-    if (signedIn && credits && credits.rendersRemaining <= 0) {
+    // A later mod on an existing build may be free (one charged root funds up to MAX_RENDER_MODS).
+    // The server decides; if it answers 402 payment_required, applyRenderFailure opens the paywall.
+    const eligibleStackParent = Boolean(stack.at(-1)?.id)
+    if (signedIn && credits && !credits.unlimited && credits.rendersRemaining <= 0 && !eligibleStackParent) {
       setPaywall("pay")
       return
     }
-    const preview = build.filter((mod) => !mod.product.shopItemId).slice(0, MAX_RENDER_MODS)
+    const preview = orderRenderMods(build.filter((mod) => !mod.product.shopItemId)).slice(0, MAX_RENDER_MODS)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
@@ -683,21 +690,39 @@ export function StudioApp({
     setFailedMods([])
     let parent: string | null = stack.at(-1)?.id ?? null
     const done: RenderDTO[] = [...stack]
-    const remaining = preview.slice(Math.min(done.length, preview.length))
+    const appliedProductIds = new Set(done.map((item) => item.productId))
+    const remaining = preview.filter((mod) => !appliedProductIds.has(mod.product.id))
     const batch = remaining.slice(0, MAX_RENDER_MODS)
     if (!batch.length) {
       setBusy(null)
       return
     }
     const failures: FailedMod[] = []
-    const noteFailure = (mod: BuildMod, message?: string) => {
+    const noteFailure = (mod: BuildMod, message?: string, code?: string) => {
+      const stance = mod.product.category === "stance" && !stopsTheBuild(code)
+      const word = stanceRequest(mod.product, mod.options).direction === "lower" ? "Drop" : "Lift"
       failures.push({
         id: `${mod.product.id}-${failures.length}`,
         productId: mod.product.id,
         options: mod.options,
         label: productTitle(mod.product),
-        message: message || "This one wasn't charged.",
+        message: stance ? `${word} didn't apply, not charged. Retry ${word.toLowerCase()}.` : message || "This one wasn't charged.",
       })
+      setFailedMods([...failures])
+    }
+    // A failed ride-height change stops the build: later mods would be drawn on the wrong stance.
+    const skipAfterStance = (failedIndex: number, mod: BuildMod) => {
+      const word = stanceRequest(mod.product, mod.options).direction === "lower" ? "drop" : "lift"
+      for (const later of batch.slice(failedIndex + 1)) {
+        failures.push({
+          id: `${later.product.id}-${failures.length}`,
+          productId: later.product.id,
+          options: later.options,
+          label: productTitle(later.product),
+          message: `Not rendered: ${word} failed first.`,
+          skipped: true,
+        })
+      }
       setFailedMods([...failures])
     }
     setRenderMod({ index: 1, count: batch.length })
@@ -741,13 +766,19 @@ export function StudioApp({
           const code = body?.error?.code as string | undefined
           const message = body?.error?.message as string | undefined
           if (stopsTheBuild(code)) {
-            noteFailure(mod, message)
+            // payment_required lands here too: applyRenderFailure opens the paywall, so the
+            // eligibleStackParent preflight above never hides a real 402 from the server.
+            noteFailure(mod, message, code)
             applyRenderFailure(code, message)
             rememberJob(null)
             return
           }
-          noteFailure(mod, message)
+          noteFailure(mod, message, code)
           rememberJob(null)
+          if (mod.product.category === "stance") {
+            skipAfterStance(offset, mod)
+            break
+          }
           continue
         }
         rememberJob({ requestId, jobId: body.job.id, startedAt: modStarted })
@@ -760,11 +791,15 @@ export function StudioApp({
         const pendingJob = parseStoredRenderJob(window.sessionStorage.getItem(RENDER_JOB_KEY))
         if (pendingJob?.jobId) rememberJob(null)
         if (stopsTheBuild(coded.code)) {
-          noteFailure(mod, coded.message)
+          noteFailure(mod, coded.message, coded.code)
           applyRenderFailure(coded.code, coded.message)
           return
         }
-        noteFailure(mod, coded.message)
+        noteFailure(mod, coded.message, coded.code)
+        if (mod.product.category === "stance") {
+          skipAfterStance(offset, mod)
+          break
+        }
       }
     }
     rememberJob(null)
@@ -1111,8 +1146,8 @@ export function StudioApp({
             ) : null}
             {active?.parentRenderId ? (
               <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" checked={compareOriginal} onChange={(event) => setCompareOriginal(event.target.checked)} />
-                Compare to the original photo
+                <input type="checkbox" checked={!compareOriginal} onChange={(event) => setCompareOriginal(!event.target.checked)} />
+                Compare to the previous step
               </label>
             ) : null}
             {photoNote && !(active?.demo && photoNote.startsWith("AI preview")) ? <p className="text-xs text-muted-foreground">{photoNote}</p> : null}

@@ -30,6 +30,22 @@ const BIKE_CATEGORIES = new Set([
   "tank",
 ])
 
+/**
+ * Lift or drop, and by how much. Owner text ("3 inch lift", "2in drop") wins over the catalog sign,
+ * so a custom or generic stance mod follows what the owner asked for.
+ */
+export function stanceRequest(product: Pick<Product, "inches">, options: Pick<RenderOptions, "text"> = {}) {
+  const text = options.text?.toLowerCase() || ""
+  const asksRaise = /\b(lift|lifted|raise|raised|level|leveling|leveled)\b/.test(text)
+  const asksLower = /\b(drop|dropped|lower|lowered|slam|slammed)\b/.test(text)
+  const catalog = product.inches ?? 0
+  const direction: "raise" | "lower" = asksRaise ? "raise" : asksLower ? "lower" : catalog < 0 ? "lower" : "raise"
+  const said = text.match(/(\d+(?:\.\d+)?)\s*(?:"|in\b|inch|inches|-inch)/)
+  const parsed = said ? Number(said[1]) : NaN
+  const inches = Number.isFinite(parsed) && parsed > 0 && parsed <= 12 ? parsed : Math.abs(catalog) || 2
+  return { direction, inches, signed: direction === "lower" ? -inches : inches }
+}
+
 export function buildEditPrompt(input: {
   product: Product
   options: RenderOptions
@@ -51,7 +67,7 @@ export function buildEditPrompt(input: {
     )
   }
 
-  if (product.id.startsWith("generic-") || product.id.startsWith("custom-") || product.category === "tires") {
+  if ((product.id.startsWith("generic-") || product.id.startsWith("custom-")) && product.category !== "stance" || product.category === "tires") {
     const note = options.text?.trim()
     lines.push(
       `Change only this requested modification: ${title}${chosen ? ` (${chosen})` : ""}.`,
@@ -66,8 +82,8 @@ export function buildEditPrompt(input: {
     lines.push(
       `Replace only the wheels with ${title}, finish ${options.finish}, size ${options.size}.`,
       `The wheel face is: ${product.visual}.`,
-      "Keep the same tire position in the arches, the same camber, and the visible brake hardware.",
-      "Do not change paint, wrap, glass, lights, stance, or the background.",
+      "Keep the current ride height and fender gap exactly, along with the same tire position in the arches, camber, and visible brake hardware.",
+      "Do not change paint, wrap, glass, lights, current stance, or the background.",
     )
   } else if (product.category === "paint") {
     lines.push(
@@ -125,15 +141,17 @@ export function buildEditPrompt(input: {
       "Keep the paint, grille shape, wheels, and plate. Do not change the car.",
     )
   } else if (product.category === "stance") {
-    const direction = (product.inches ?? 0) < 0 ? "lower" : "raise"
+    const { direction, inches } = stanceRequest(product, options)
+    const note = options.text?.trim()
     lines.push(
       direction === "lower"
-        ? `Show this same car on lowered suspension (${title}): the body sits about ${Math.abs(product.inches ?? 0)} inches lower, so the gap between the top of each tire and its wheel arch shrinks by that much.`
-        : `Show this same vehicle lifted about ${Math.abs(product.inches ?? 0)} inches (${title}): the gap between the top of each tire and its wheel arch grows by that much.`,
+        ? `Show this same car on lowered suspension (${title}): the body sits about ${inches} inches lower, so the gap between the top of each tire and its wheel arch shrinks by that much.`
+        : `Show this same vehicle lifted about ${inches} inches (${title}): the gap between the top of each tire and its wheel arch grows by that much.`,
       product.visual,
+      note ? `The owner described it as: "${note}". Follow that description.` : "",
       direction === "lower"
         ? "Move the whole body straight down relative to the wheels: doors, fenders, bumpers, side skirts, mirrors, glass and roof all shift down together while the wheels and tires stay exactly where they are. After the edit, the fender lip sits only about a finger-width (1 inch) above the top of each tire, with no large dark gap left inside the wheel arch. The front lip and side skirts sit visibly closer to the pavement, and the shadow under the car gets thinner. This change must be obvious at a glance in a side-by-side comparison; a subtle or invisible drop is a failure."
-        : "The lift must be clearly visible: more air between the tire tops and the fender lips, and more ground clearance under the body.",
+        : `Raise the whole body and frame straight up by about ${inches} inches relative to the planted wheels. Make the lift unmistakable: leave about a hand-width or more between the tire tops and fender lips, increase ground clearance under the rocker panels, bumpers and bed, reveal realistic suspension hardware such as lift spacers or coilovers, longer shocks, frame and control arms behind the tires, and make the shadow under the vehicle visibly taller. A subtle or invisible lift is a failure in a side-by-side comparison. For this stance edit, "change only the requested part / every other pixel" means preserve the vehicle identity and background, not the body's vertical position.`,
       "Only the body moves vertically. The wheels and tires stay the same design and size and stay planted in the same spots on the ground. The body shape, paint, glass, badges, and plate are unchanged.",
       "Do not replace the car with another model, and do not change the background.",
     )
@@ -267,7 +285,15 @@ export function buildEditPrompt(input: {
     )
   }
 
-  return lines.join(" ")
+  return lines.filter(Boolean).join(" ")
+}
+
+/** The category-specific part of a prompt, without the shared identity preamble. Used for log previews. */
+export function promptDetail(prompt: string) {
+  for (const preamble of [IDENTITY, BIKE_IDENTITY]) {
+    if (prompt.startsWith(preamble)) return prompt.slice(preamble.length).trim()
+  }
+  return prompt
 }
 
 function regionName(region: string) {

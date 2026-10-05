@@ -43,7 +43,7 @@ describe("render cost", () => {
     expect(payload.generationConfig.imageConfig.imageSize).toBe("2K")
   })
 
-  it("returns a saved image for the same photo and mods without another provider call while spending a render credit", async () => {
+  it("reuses the same user and device cache for free but charges a different user", async () => {
     const deviceId = crypto.randomUUID()
     await prisma.device.create({ data: { id: deviceId } })
     const user = await prisma.user.create({ data: { email: `cache-${deviceId}@example.com` } })
@@ -75,10 +75,14 @@ describe("render cost", () => {
     expect(first.variants.length).toBe(2)
     expect(again.variants).toHaveLength(1)
     expect(again.render.id).not.toBe(first.render.id)
-    expect(credits.introRemaining).toBe(2)
+    expect(credits.introRemaining).toBe(3)
+    const otherUser = await prisma.user.create({ data: { email: `cache-other-${deviceId}@example.com` } })
+    const otherResult = await createRender({ ...input, userId: otherUser.id })
+    expect(otherResult.render.id).toBeTruthy()
+    expect((await creditSnapshot(deviceId, otherUser.id)).introRemaining).toBe(3)
     const stored = await prisma.render.findUnique({ where: { id: again.render.id } })
     expect(stored?.costUsd).toBe(0)
-    expect(stored?.entitlement).toBe("intro")
+    expect(stored?.entitlement).toBe("cache")
     expect(stored?.outputTier).toBe("phone")
     const options = normalizeOptions(getProduct(input.productId)!, input.options)
     const key = renderCacheKey({
@@ -100,5 +104,26 @@ describe("render cost", () => {
     expect(other).not.toBe(key)
     expect(await prisma.renderCache.findUnique({ where: { cacheKey: key } })).toBeTruthy()
   })
+
+  it("marks only the configured signed-in account as unlimited", async () => {
+    const deviceId = crypto.randomUUID()
+    await prisma.device.create({ data: { id: deviceId } })
+    const allowed = await prisma.user.create({ data: { email: `unlimited-${deviceId}@example.com`, introUsed: 4 } })
+    const other = await prisma.user.create({ data: { email: `ordinary-${deviceId}@example.com`, introUsed: 4 } })
+    const previous = process.env.UNLIMITED_RENDER_EMAILS
+    process.env.UNLIMITED_RENDER_EMAILS = allowed.email!
+    try {
+      const allowedCredits = await creditSnapshot(deviceId, allowed.id)
+      const otherCredits = await creditSnapshot(deviceId, other.id)
+      expect(allowedCredits.unlimited).toBe(true)
+      expect(allowedCredits.rendersRemaining).toBe(Number.MAX_SAFE_INTEGER)
+      expect(otherCredits.unlimited).toBe(false)
+      expect(otherCredits.rendersRemaining).toBe(0)
+    } finally {
+      if (previous === undefined) delete process.env.UNLIMITED_RENDER_EMAILS
+      else process.env.UNLIMITED_RENDER_EMAILS = previous
+    }
+  })
+
 })
 

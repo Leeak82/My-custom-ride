@@ -2,6 +2,7 @@ import sharp from "sharp"
 import type { Product, RenderOptions } from "@/lib/catalog"
 import { locateTires } from "@/lib/locate"
 import { caliperRegions, tintMask } from "@/lib/segment"
+import { stanceRequest } from "@/lib/prompt"
 
 const BIKE_BANDS: Record<string, { hex: string; y: number; h: number }> = {
   exhaust: { hex: "#2c2c2c", y: 0.55, h: 0.32 },
@@ -36,7 +37,7 @@ export async function demoEdit(
   }
   const band = BIKE_BANDS[product.region] || BIKE_BANDS[product.category]
   if (band) return colorizeBand(image, band.hex, band.y, band.h, 0.55)
-  if (product.category === "stance") return shiftRide(image, width, height, product.inches ?? 0)
+  if (product.category === "stance") return shiftRide(image, width, height, stanceRequest(product, options).signed)
   if (product.category === "bodykit") return colorize(image, "#1c1c1c", 0.35)
   if (product.category === "lights") return colorize(image, "#f4f1ea", 0.22)
   if (product.region === "steering") return drawWheel(image, width, height)
@@ -108,22 +109,27 @@ async function darken(image: Buffer, factor: number) {
     .toBuffer()
 }
 
-async function shiftRide(image: Buffer, width: number, height: number, inches: number) {
-  const dy = Math.round(height * -inches * 0.012)
+/**
+ * Demo ride-height edit. sharp runs extract before extend inside one pipeline, so crop first and pad after.
+ * The output is always width x height. A wheel-gap stripe is drawn inside the vehicle band so the change
+ * survives the masked demo composite: lighter (more air) for a lift, darker for a drop.
+ */
+export async function shiftRide(image: Buffer, width: number, height: number, inches: number) {
+  const limit = Math.max(1, Math.floor(height / 4))
+  const dy = Math.max(-limit, Math.min(limit, Math.round(height * -inches * 0.012)))
   const background = { r: 28, g: 28, b: 26 }
-  if (dy >= 0) {
-    return sharp(image)
-      .extend({ top: dy, bottom: 0, left: 0, right: 0, background })
-      .extract({ left: 0, top: 0, width, height })
-      .jpeg({ quality: 88 })
-      .toBuffer()
-  }
-  const up = -dy
-  return sharp(image)
-    .extend({ top: 0, bottom: up, left: 0, right: 0, background })
-    .extract({ left: 0, top: up, width, height })
-    .jpeg({ quality: 88 })
-    .toBuffer()
+  const base = sharp(image).resize(width, height, { fit: "fill" })
+  const shifted = dy === 0
+    ? await base.toBuffer()
+    : dy > 0
+      ? await sharp(await base.toBuffer()).extract({ left: 0, top: 0, width, height: height - dy }).extend({ top: dy, bottom: 0, left: 0, right: 0, background }).toBuffer()
+      : await sharp(await base.toBuffer()).extract({ left: 0, top: -dy, width, height: height + dy }).extend({ top: 0, bottom: -dy, left: 0, right: 0, background }).toBuffer()
+  const gap = Math.max(2, Math.abs(dy))
+  const top = Math.min(height - gap, Math.round(height * 0.72))
+  const left = Math.round(width * 0.15)
+  const tone = inches > 0 ? "#bfbfbf" : "#050505"
+  const stripe = Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect x="${left}" y="${top}" width="${Math.round(width * 0.7)}" height="${gap}" fill="${tone}"/></svg>`)
+  return sharp(shifted).composite([{ input: stripe, left: 0, top: 0 }]).jpeg({ quality: 88 }).toBuffer()
 }
 
 async function drawWheels(

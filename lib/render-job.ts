@@ -36,6 +36,7 @@ import { selectionBlock } from "@/lib/fitment/selection"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
 import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
+import { MAX_RENDER_MODS } from "@/lib/studio-flow"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds, reuseGuestStack } from "@/lib/guest-render"
 import { OPENAI_INVALID_SIZE, openAIInvalidValue } from "@/lib/ai/openai"
@@ -157,7 +158,7 @@ export async function createRender(input: RenderInput) {
     return result
   } catch (error) {
     if (error instanceof JobError && error.code === "provider_unavailable") markRenderProviderUnavailable()
-    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(prepared.charge) })
     if (error instanceof ImageProviderError) {
       throw new JobError(503, "provider_unavailable", "Rendering is temporarily unavailable, you weren't charged")
     }
@@ -224,7 +225,7 @@ export async function enqueueRender(input: RenderInput) {
   }
   await prisma.renderJob.update({
     where: { id: job.id },
-    data: { chargeSource: prepared.charge.source, photoKind: prepared.photoKind, startedAt: new Date() },
+    data: { chargeSource: prepared.charge.source, stackRootId: stackRootOf(prepared.charge) ?? null, photoKind: prepared.photoKind, startedAt: new Date() },
   })
   const work = runQueuedRender(job.id, prepared).finally(() => inflightRenders.delete(job.id))
   inflightRenders.set(job.id, work)
@@ -315,12 +316,12 @@ async function failRenderJob(id: string, failure: { code: string; message: strin
   })
   if (claimed.count !== 1 || row.refunded || !isChargeSource(row.chargeSource)) return
   if (!row.userId) return
-  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId })
+  await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId, stackRootId: row.stackRootId })
   await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
 }
 
 function isChargeSource(source: string | null): source is PaidCharge["source"] {
-  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest" || source === "cache"
+  return source === "intro" || source === "plan" || source === "bonus" || source === "topup" || source === "guest" || source === "cache" || source === "stack"
 }
 
 function publicJob(row: {
@@ -411,6 +412,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
           ? error.message
           : UNFINISHED_RENDER
     const reported = error instanceof NoVisibleChangeError ? "no_visible_change" : code
+    if (error instanceof RenderQualityError) console.warn(JSON.stringify({ event: "render_failed", code: "visual_qa", reason: error.reason }))
     await failRenderJob(id, { code: reported, message })
     if (!(error instanceof JobError) && !(error instanceof NoVisibleChangeError) && !(error instanceof RenderQualityError) && !invalid) {
       console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
@@ -418,6 +420,59 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
   } finally {
     clearTimeout(timeout)
   }
+}
+
+export async function reuseSignedInStackCharge(input: RenderInput): Promise<PaidCharge | null> {
+  if (!input.userId || !input.parentRenderId) return null
+  let current: string | null = input.parentRenderId
+  let root: { id: string; parentRenderId: string | null; commercial: boolean; outputTier: string; entitlement: string } | null = null
+  while (current) {
+    root = await prisma.render.findFirst({
+      where: { id: current, userId: input.userId, deviceId: input.deviceId, variantOfId: null },
+      select: { id: true, parentRenderId: true, commercial: true, outputTier: true, entitlement: true },
+    })
+    if (!root) return null
+    current = root.parentRenderId
+  }
+  if (!root || root.entitlement === "cache" || root.entitlement === "stack") return null
+  if (await prisma.renderJob.findFirst({ where: { renderId: root.id, refunded: true }, select: { id: true } })) return null
+
+  // One paid root funds at most MAX_RENDER_MODS logical renders across the entire tree.
+  // Count siblings as well as the direct ancestry so a shallow parent cannot be reused forever.
+  let count = 1
+  let frontier = [root.id]
+  while (frontier.length && count < MAX_RENDER_MODS) {
+    const children = await prisma.render.findMany({
+      where: { userId: input.userId, deviceId: input.deviceId, variantOfId: null, parentRenderId: { in: frontier } },
+      select: { id: true },
+    })
+    const refunded = children.length
+      ? new Set((await prisma.renderJob.findMany({ where: { renderId: { in: children.map((row) => row.id) }, refunded: true }, select: { renderId: true } })).map((job) => job.renderId).filter((id): id is string => Boolean(id)))
+      : new Set<string>()
+    const fundedChildren = children.filter((row) => !refunded.has(row.id))
+    count += fundedChildren.length
+    frontier = fundedChildren.map((row) => row.id)
+  }
+  if (count >= MAX_RENDER_MODS) return null
+
+  // The row count above only sees finished renders. Reserve atomically so parallel requests off one root
+  // cannot all pass the count before any of them saves a row. A failed job releases its slot.
+  const reserved = await prisma.render.updateMany({
+    where: { id: root.id, stackUsed: { lt: MAX_RENDER_MODS - 1 } },
+    data: { stackUsed: { increment: 1 } },
+  })
+  if (reserved.count !== 1) return null
+
+  const snap = await creditSnapshot(input.deviceId, input.userId)
+  return { source: "stack", watermark: false, variants: snap.variants, hd: root.outputTier === "hd", priority: snap.priority, logo: snap.logo, commercial: root.commercial, planId: snap.planId, stackRootId: root.id }
+}
+
+function stackRootOf(charge: PaidCharge) {
+  return "stackRootId" in charge ? charge.stackRootId : undefined
+}
+
+function cacheChargeFromSnapshot(snap: Awaited<ReturnType<typeof creditSnapshot>>): PaidCharge {
+  return { source: "cache", watermark: false, variants: snap.variants, hd: snap.hd, priority: snap.priority, logo: snap.logo, commercial: snap.commercial, planId: snap.planId }
 }
 
 async function guestChargeForRender(input: RenderInput) {
@@ -549,13 +604,17 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     cached = await readRenderCache(cacheKey)
   }
 
-  // Cached results still require an allowance: storage reuse must not bypass the gates.
+  // A user's own identical cached result and later mods in the same <=4-mod build do not spend another render.
+  const storedOptionsJson = JSON.stringify(input.vehicle ? { ...options, _vehicle: input.vehicle } : options)
+  const ownCacheHit = Boolean(cached && input.userId && await prisma.render.findFirst({
+    where: { userId: input.userId, deviceId: input.deviceId, uploadId: upload.id, parentRenderId: input.parentRenderId || null, productId: product.id, optionsJson: storedOptionsJson },
+    select: { id: true },
+  }))
+  // Reserve a stack slot only when this request will actually use it, so an own-cache hit never holds one.
   const charge = input.userId
-    ? await chargeForRender({
-        deviceId: input.deviceId,
-        userId: input.userId,
-        demo: choice.demo,
-      })
+    ? ownCacheHit
+      ? cacheChargeFromSnapshot(snap!)
+      : (await reuseSignedInStackCharge(input)) ?? await chargeForRender({ deviceId: input.deviceId, userId: input.userId, demo: choice.demo })
     : input.guestId
       ? await guestChargeForRender(input)
       : ({ source: "none", code: "auth_required" } as const)
@@ -574,7 +633,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   }
   const entitled = charge
   if (product.category === "fleet" && !entitled.logo) {
-    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+    await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
     throw new JobError(
       403,
       "plan_required",
@@ -585,7 +644,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   let logo: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(400, "missing_logo", "Upload a PNG or SVG logo first.")
     }
     const asset = await prisma.logoAsset.findFirst({
@@ -598,7 +657,7 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
         ? fs.readFileSync(asset.path)
         : null
     if (!logoBytes) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId })
+      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(404, "missing_logo", "Upload the logo again.")
     }
     logo = {

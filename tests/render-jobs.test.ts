@@ -2,7 +2,7 @@ import crypto from "crypto"
 import fs from "fs"
 import sharp from "sharp"
 import { afterEach, describe, expect, it } from "vitest"
-import { creditSnapshot } from "@/lib/billing"
+import { creditSnapshot, refundCharge } from "@/lib/billing"
 import { prisma } from "@/lib/db"
 import { RENDER_DEADLINE_MS } from "@/lib/render-progress"
 import { enqueueRender, expireStaleRenderJobs, readRenderJob, saveUpload, waitForRenderJob } from "@/lib/render-job"
@@ -75,7 +75,7 @@ describe("render jobs", () => {
     expect(credits.introRemaining).toBe(3)
   })
 
-  it("charges cached renders and requires payment when the free allowance is used", async () => {
+  it("charges a shared cache once, then does not charge the user's own identical cache hit", async () => {
     const { deviceId, user, upload } = await fixture("cached-gates")
     const options = normalizeOptions(getProduct("enkei-rpf1")!, { finish: "Gold", size: "17x9" })
     const bytes = await readMedia(upload.path)
@@ -90,7 +90,99 @@ describe("render jobs", () => {
     const done = await readRenderJob(job.id, { deviceId, userId: user.id })
     expect(done.status).toBe("done")
     expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
-    await expect(enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })).rejects.toMatchObject({ code: "payment_required", status: 402 })
+    const repeat = await enqueueRender({ ...request, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(repeat.id)
+    expect((await readRenderJob(repeat.id, { deviceId, userId: user.id })).status).toBe("done")
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
+  })
+
+  it("charges a signed-in three-mod build only once", async () => {
+    const { deviceId, user, upload } = await fixture("three-mod-stack")
+    let parentRenderId: string | null = null
+    for (const productId of ["fox-2-lift", "enkei-rpf1", "3m-2080-m12"]) {
+      const previousParentId = parentRenderId
+      const job = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId, ip: `stack-${deviceId}`, clientRequestId: crypto.randomUUID() })
+      await waitForRenderJob(job.id)
+      const done = await readRenderJob(job.id, { deviceId, userId: user.id })
+      expect(done.status).toBe("done")
+      const rendered = (done.result as { render: { id: string; beforeUrl: string; originalUrl: string } }).render
+      expect(rendered.originalUrl).toBe(`/api/uploads/${upload.id}`)
+      expect(rendered.beforeUrl).toBe(previousParentId ? `/api/media/${previousParentId}` : `/api/uploads/${upload.id}`)
+      parentRenderId = rendered.id
+      const stored = await prisma.render.findUnique({ where: { id: parentRenderId } })
+      if (stored) files.push(stored.imagePath, stored.displayPath)
+    }
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+    await refundCharge({ source: "stack", deviceId, userId: user.id })
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+  })
+
+  it("caps one charged root at four logical renders across sibling branches", async () => {
+    const { deviceId, user, upload } = await fixture("sibling-stack-cap")
+    // Root and siblings must differ visibly from the root photo, or the demo edit fails no_visible_change.
+    const rootJob = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-g10", ip: `siblings-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(rootJob.id)
+    const rootDone = await readRenderJob(rootJob.id, { deviceId, userId: user.id })
+    expect(rootDone.status).toBe("done")
+    const rootId = (rootDone.result as { render: { id: string } }).render.id
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+
+    const siblingProducts = ["3m-2080-g12", "3m-2080-g13", "3m-2080-g54", "3m-2080-g83", "3m-2080-m12", "3m-2080-cfs12"]
+    const remaining: number[] = []
+    for (const productId of siblingProducts) {
+      const job = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId: rootId, ip: `siblings-${deviceId}`, clientRequestId: crypto.randomUUID() })
+      await waitForRenderJob(job.id)
+      const done = await readRenderJob(job.id, { deviceId, userId: user.id })
+      expect(done.status).toBe("done")
+      remaining.push((await creditSnapshot(deviceId, user.id)).introRemaining)
+      const renderId = (done.result as { render: { id: string } }).render.id
+      const stored = await prisma.render.findUnique({ where: { id: renderId } })
+      if (stored) files.push(stored.imagePath, stored.displayPath)
+    }
+    expect(remaining).toEqual([3, 3, 3, 2, 1, 0])
+  })
+
+  it("reserves stack slots atomically when siblings are requested in parallel", async () => {
+    const { deviceId, user, upload } = await fixture("parallel-stack")
+    const rootJob = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-g10", ip: `parallel-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(rootJob.id)
+    const rootId = ((await readRenderJob(rootJob.id, { deviceId, userId: user.id })).result as { render: { id: string } }).render.id
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+    const products = ["3m-2080-g12", "3m-2080-g13", "3m-2080-g54", "3m-2080-g83", "3m-2080-m12", "3m-2080-cfs12"]
+    const jobs = await Promise.all(products.map((productId) => enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId, parentRenderId: rootId, ip: `parallel-${deviceId}`, clientRequestId: crypto.randomUUID() })))
+    for (const job of jobs) await waitForRenderJob(job.id)
+    for (const job of jobs) expect((await readRenderJob(job.id, { deviceId, userId: user.id })).status).toBe("done")
+    const rows = await prisma.renderJob.findMany({ where: { id: { in: jobs.map((job) => job.id) } }, select: { chargeSource: true } })
+    const sources = rows.map((row) => row.chargeSource)
+    console.log(JSON.stringify({ event: "parallel_stack_test", sources, introRemaining: (await creditSnapshot(deviceId, user.id)).introRemaining }))
+    expect(sources.filter((source) => source === "stack")).toHaveLength(3)
+    expect(sources.filter((source) => source === "intro")).toHaveLength(3)
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(0)
+    expect((await prisma.render.findUnique({ where: { id: rootId } }))?.stackUsed).toBe(3)
+    for (const row of await prisma.render.findMany({ where: { parentRenderId: rootId } })) files.push(row.imagePath, row.displayPath)
+  })
+
+  it("releases the stack slot when a stacked mod fails, so the next mod is still free", async () => {
+    const { deviceId, user, upload } = await fixture("stack-release")
+    const rootJob = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-g12", ip: `release-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(rootJob.id)
+    const rootId = ((await readRenderJob(rootJob.id, { deviceId, userId: user.id })).result as { render: { id: string } }).render.id
+    // Matte black over gloss black makes no visible change in the demo provider, so this stacked mod fails.
+    const failing = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-m12", parentRenderId: rootId, ip: `release-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(failing.id)
+    const failed = await readRenderJob(failing.id, { deviceId, userId: user.id })
+    expect(failed.status).toBe("failed")
+    const failedRow = await prisma.renderJob.findUnique({ where: { id: failing.id } })
+    expect(failedRow?.chargeSource).toBe("stack")
+    expect(failedRow?.stackRootId).toBe(rootId)
+    expect(failedRow?.refunded).toBe(true)
+    expect((await prisma.render.findUnique({ where: { id: rootId } }))?.stackUsed).toBe(0)
+    const next = await enqueueRender({ deviceId, userId: user.id, uploadId: upload.id, productId: "3m-2080-g10", parentRenderId: rootId, ip: `release-${deviceId}`, clientRequestId: crypto.randomUUID() })
+    await waitForRenderJob(next.id)
+    expect((await readRenderJob(next.id, { deviceId, userId: user.id })).status).toBe("done")
+    expect((await prisma.renderJob.findUnique({ where: { id: next.id } }))?.chargeSource).toBe("stack")
+    expect((await creditSnapshot(deviceId, user.id)).introRemaining).toBe(3)
+    for (const row of await prisma.render.findMany({ where: { OR: [{ id: rootId }, { parentRenderId: rootId }] } })) files.push(row.imagePath, row.displayPath)
   })
 
   it("counts a cached guest result and requires login for the next request", async () => {
