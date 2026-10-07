@@ -35,7 +35,7 @@ import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
 import { selectionBlock } from "@/lib/fitment/selection"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
-import { RENDER_DEADLINE_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
+import { RENDER_DEADLINE_MS, RENDER_HEARTBEAT_MS, STALE_RENDER_MS, UNFINISHED_RENDER } from "@/lib/render-progress"
 import { MAX_RENDER_MODS } from "@/lib/studio-flow"
 import { refundStrandedRenderCredits } from "@/lib/stranded-credit"
 import { finishGuestRender, holdGuestRender, releaseStaleGuestHolds, reuseGuestStack } from "@/lib/guest-render"
@@ -223,10 +223,21 @@ export async function enqueueRender(input: RenderInput) {
     })
     throw error
   }
-  await prisma.renderJob.update({
-    where: { id: job.id },
-    data: { chargeSource: prepared.charge.source, stackRootId: stackRootOf(prepared.charge) ?? null, photoKind: prepared.photoKind, startedAt: new Date() },
-  })
+  try {
+    await prisma.renderJob.update({
+      where: { id: job.id },
+      data: { chargeSource: prepared.charge.source, stackRootId: stackRootOf(prepared.charge) ?? null, photoKind: prepared.photoKind, startedAt: new Date() },
+    })
+  } catch (error) {
+    // The job row does not know what was charged, so no later sweep could refund it. Return it now.
+    await refundCharge({ source: prepared.charge.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(prepared.charge) })
+    await prisma.renderJob.updateMany({
+      where: { id: job.id, status: "running" },
+      data: { status: "failed", stage: "failed", errorCode: "render_failed", error: UNFINISHED_RENDER, refunded: true },
+    }).catch(() => undefined)
+    console.error(JSON.stringify({ event: "render_failed", message: error instanceof Error ? error.message : String(error) }))
+    throw new JobError(502, "render_failed", UNFINISHED_RENDER)
+  }
   const work = runQueuedRender(job.id, prepared).finally(() => inflightRenders.delete(job.id))
   inflightRenders.set(job.id, work)
   const queued = await prisma.renderJob.findUnique({ where: { id: job.id } })
@@ -249,7 +260,7 @@ export async function readRenderJob(id: string, actor: { deviceId: string; userI
 async function readRenderJobOnce(id: string, actor: { deviceId: string; userId: string | null }) {
   const row = await ownedJob(id, actor)
   if (!row) throw new JobError(404, "missing_job", "That render is not on this account.")
-  if (row.status === "running" && row.startedAt && Date.now() - row.startedAt.getTime() >= RENDER_DEADLINE_MS) {
+  if (row.status === "running" && isStaleJob(row, Date.now())) {
     await failRenderJob(row.id, { code: "render_timeout", message: UNFINISHED_RENDER })
   }
   const next = await prisma.renderJob.findUnique({ where: { id: row.id } })
@@ -264,10 +275,18 @@ export async function cancelRenderJob(id: string, actor: { deviceId: string; use
   return publicJob(next ?? row)
 }
 
-export async function expireStaleRenderJobs(now = Date.now(), options?: { allRunning?: boolean }) {
-  const cutoff = new Date(now - RENDER_DEADLINE_MS)
+/** Orphaned (no heartbeat for STALE_RENDER_MS) or past the hard RENDER_DEADLINE_MS. */
+function isStaleJob(row: { startedAt: Date | null; updatedAt: Date }, now: number) {
+  if (now - row.updatedAt.getTime() >= STALE_RENDER_MS) return true
+  return Boolean(row.startedAt && now - row.startedAt.getTime() >= RENDER_DEADLINE_MS)
+}
+
+export async function expireStaleRenderJobs(now = Date.now()) {
   const rows = await prisma.renderJob.findMany({
-    where: options?.allRunning ? { status: "running" } : { status: "running", startedAt: { lt: cutoff } },
+    where: {
+      status: "running",
+      OR: [{ updatedAt: { lt: new Date(now - STALE_RENDER_MS) } }, { startedAt: { lt: new Date(now - RENDER_DEADLINE_MS) } }],
+    },
     select: { id: true },
   })
   for (const row of rows) {
@@ -277,7 +296,8 @@ export async function expireStaleRenderJobs(now = Date.now(), options?: { allRun
 }
 
 export async function recoverInterruptedRenders() {
-  const expired = await expireStaleRenderJobs(Date.now(), { allRunning: true })
+  // Only stale jobs: during a zero-downtime deploy the old instance may still be finishing a live render.
+  const expired = await expireStaleRenderJobs(Date.now())
   await releaseStaleGuestHolds()
   const refunded = await refundStrandedRenderCredits()
   return { expired, refunded: refunded.length }
@@ -366,6 +386,10 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
   const timeout = setTimeout(() => {
     void failRenderJob(id, { code: "render_timeout", message: UNFINISHED_RENDER })
   }, RENDER_DEADLINE_MS)
+  // A single provider call can outlast STALE_RENDER_MS without a stage change, so keep the heartbeat fresh.
+  const heartbeat = setInterval(() => {
+    void prisma.renderJob.updateMany({ where: { id, status: "running" }, data: { updatedAt: new Date() } }).catch(() => undefined)
+  }, RENDER_HEARTBEAT_MS)
   try {
     noteMemory("preparing")
     await touchStage(id, "preparing")
@@ -419,6 +443,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
     }
   } finally {
     clearTimeout(timeout)
+    clearInterval(heartbeat)
   }
 }
 
@@ -632,8 +657,30 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
     )
   }
   const entitled = charge
-  if (product.category === "fleet" && !entitled.logo) {
+  try {
+    return await finishPrepare(input, entitled, { product, upload, parent, options, cacheKey, cached, lookupHd })
+  } catch (error) {
+    // Every failure after the charge (fleet gates, a DB blip in chainLabels, ...) gives the reservation back.
     await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
+    throw error
+  }
+}
+
+async function finishPrepare(
+  input: RenderInput,
+  entitled: PaidCharge,
+  ctx: {
+    product: NonNullable<ReturnType<typeof getProduct>>
+    upload: { id: string; path: string; kind: string }
+    parent: { id: string; imagePath: string } | null
+    options: RenderOptions
+    cacheKey: string | null
+    cached: PreparedRender["cached"]
+    lookupHd: boolean
+  },
+): Promise<PreparedRender> {
+  const { product, upload, parent, options, cacheKey, cached, lookupHd } = ctx
+  if (product.category === "fleet" && !entitled.logo) {
     throw new JobError(
       403,
       "plan_required",
@@ -644,7 +691,6 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   let logo: { png: Buffer; placement: string; lines: string[]; scale?: number; transform?: LogoTransform } | undefined
   if (product.category === "fleet") {
     if (!options.logoId) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(400, "missing_logo", "Upload a PNG or SVG logo first.")
     }
     const asset = await prisma.logoAsset.findFirst({
@@ -657,7 +703,6 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
         ? fs.readFileSync(asset.path)
         : null
     if (!logoBytes) {
-      await refundCharge({ source: entitled.source, deviceId: input.deviceId, userId: input.userId, guestId: input.guestId, stackRootId: stackRootOf(entitled) })
       throw new JobError(404, "missing_logo", "Upload the logo again.")
     }
     logo = {

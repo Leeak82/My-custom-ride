@@ -38,7 +38,8 @@ import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
 import { compareSource, sliderIdentity } from "@/lib/studio-layout"
 import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
-import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
+import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, retryableRenderFailure, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
+import { RenderRetryNotice } from "@/components/studio/render-retry-notice"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
 import { preferredFitSize } from "@/lib/fitment/badge"
 import { selectionBlock } from "@/lib/fitment/selection"
@@ -133,6 +134,7 @@ export function StudioApp({
   const [renderStartedAt, setRenderStartedAt] = useState<number | null>(null)
   const [renderStage, setRenderStage] = useState("preparing")
   const [renderFailed, setRenderFailed] = useState(false)
+  const [renderFailMessage, setRenderFailMessage] = useState("")
   const [renderMod, setRenderMod] = useState({ index: 1, count: 1 })
   const [failedMods, setFailedMods] = useState<FailedMod[]>([])
   const [posting, setPosting] = useState(false)
@@ -602,13 +604,13 @@ export function StudioApp({
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
     if (code === "payment_required" || code === "plan_required") setPaywall("pay")
-    const keepMessage = code === "auth_required" || code === "guest_used" || code === "guest_limited" || code === "payment_required" || code === "plan_required" || code === "no_visible_change" || code === "visual_qa" || code === "bad_render_output" || code === "wrong_photo" || code === "rate_limited" || code === "missing_upload" || code === "invalid_value" || code === "wont_fit" || code === "provider_unavailable" || code === "too_many_mods"
-    if (keepMessage) {
+    if (!retryableRenderFailure(code)) {
       setRenderFailed(false)
       setError(message || "Render failed")
       return
     }
     setError("")
+    setRenderFailMessage(message || UNFINISHED_RENDER)
     setRenderFailed(true)
   }, [setDegraded])
 
@@ -806,6 +808,11 @@ export function StudioApp({
     rememberJob(null)
     setBusy(null)
     setRenderStartedAt(null)
+    if (failures.length && done.length === stack.length) {
+      // Nothing in this batch rendered: show the failure with a Retry button, never a bare screen.
+      setRenderFailMessage(failures[0].message)
+      setRenderFailed(true)
+    }
   }
 
   useEffect(() => {
@@ -1112,9 +1119,7 @@ export function StudioApp({
               <img src={upload.url} alt="Your uploaded vehicle" className="aspect-[4/3] w-full rounded-2xl bg-black object-contain" />
             ) : null}
             {renderFailed ? (
-              <div data-render-state="retry" className="rounded-2xl border px-3 py-3">
-                <p role="alert">That render didn&apos;t finish. Try again</p>
-              </div>
+              <RenderRetryNotice message={renderFailMessage} disabled={busy !== null || !sessionReady || renderDegraded} onRetry={() => void renderBuild()} />
             ) : null}
             {active ? <SavePhotoButton url={active.imageUrl} prefetch /> : null}
             {active && !signedIn ? (
