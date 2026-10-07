@@ -1,5 +1,9 @@
 /** Two sequential edits. Each provider call can run for minutes, so 120s cancelled a live 2-variant render. */
 export const RENDER_DEADLINE_MS = 360_000
+/** A running job whose heartbeat is older than this was orphaned (restart, cold start, crash) and is failed + refunded. */
+export const STALE_RENDER_MS = 180_000
+/** How often a live job refreshes its heartbeat. Must stay well under STALE_RENDER_MS. */
+export const RENDER_HEARTBEAT_MS = 30_000
 export const RENDER_JOB_KEY = "mcr-render-job"
 export const UNFINISHED_RENDER = "That render didn't finish. Try again"
 
@@ -55,4 +59,17 @@ export function parseStoredRenderJob(raw: string | null): StoredRenderJob | null
   } catch {
     return null
   }
+}
+
+/**
+ * Failures the user must act on (sign in, pay, change photo/part) keep their message and open the right gate.
+ * Everything else (timeouts, provider blips, QA misses, orphaned jobs) shows the inline Retry notice.
+ */
+const NEEDS_ACTION_CODES = new Set([
+  "auth_required", "guest_used", "guest_limited", "payment_required", "plan_required", "wrong_photo", "rate_limited",
+  "missing_upload", "invalid_value", "wont_fit", "provider_unavailable", "too_many_mods",
+])
+
+export function retryableRenderFailure(code: string | undefined) {
+  return !code || !NEEDS_ACTION_CODES.has(code)
 }

@@ -127,7 +127,8 @@ async function request(input: EditRequest, key: string, quality: string, withMas
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
     body: form,
-    signal: AbortSignal.timeout(240_000),
+    // Two tries plus a Gemini fallback must fit inside RENDER_DEADLINE_MS.
+    signal: AbortSignal.timeout(120_000),
   })
   const payload = await readOpenAIEditBody(response.body)
   if (!response.ok || !payload.image?.byteLength) {
