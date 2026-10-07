@@ -40,6 +40,8 @@ import { FREE_THEN_SIGN_IN, GUEST_OFFER } from "@/lib/guest-copy"
 import { parseStudioDraft, serializeStudioDraft, STUDIO_DRAFT_KEY } from "@/lib/studio-draft"
 import { clockNow, parseStoredRenderJob, RENDER_DEADLINE_MS, RENDER_JOB_KEY, retryableRenderFailure, UNFINISHED_RENDER, type StoredRenderJob } from "@/lib/render-progress"
 import { RenderRetryNotice } from "@/components/studio/render-retry-notice"
+import { UpgradeCard } from "@/components/studio/upgrade-card"
+import { freeRendersLeftLabel, justUsedLastFreeRender, upgradeOfferFor, type UpgradeMoment } from "@/lib/upgrade-offer"
 import { buildShopMenu, quoteLines, type InventoryItemDto, type ShopMenu } from "@/lib/shop-inventory"
 import { preferredFitSize } from "@/lib/fitment/badge"
 import { selectionBlock } from "@/lib/fitment/selection"
@@ -107,6 +109,8 @@ export function StudioApp({
   const [active, setActive] = useState<RenderDTO | null>(null)
   const [variants, setVariants] = useState<RenderDTO[]>([])
   const [credits, setCredits] = useState<CreditSnapshot | null>(null)
+  const creditsRef = useRef<CreditSnapshot | null>(null)
+  const [upgrade, setUpgrade] = useState<UpgradeMoment | null>(null)
   const [busy, setBusy] = useState<"upload" | "render" | null>(null)
   const [error, setError] = useState("")
   const [paywall, setPaywall] = useState<null | "auth" | "pay" | "save">(null)
@@ -284,6 +288,7 @@ export function StudioApp({
           email: Boolean(body.auth?.email),
           google: Boolean(body.auth?.google),
         })
+        creditsRef.current = body.credits
         setCredits(body.credits)
         setSessionReady(true)
         const savedId = window.sessionStorage.getItem(GUEST_RESULT_KEY)
@@ -603,7 +608,10 @@ export function StudioApp({
     setRenderStage("preparing")
     if (code === "auth_required") setPaywall("auth")
     if (code === "guest_used" || code === "guest_limited") setPaywall("save")
-    if (code === "payment_required" || code === "plan_required") setPaywall("pay")
+    if (code === "payment_required" || code === "plan_required") {
+      if (code === "payment_required" && upgradeOfferFor(creditsRef.current, "out_of_renders")?.kind === "upgrade") setUpgrade("out_of_renders")
+      else setPaywall("pay")
+    }
     if (!retryableRenderFailure(code)) {
       setRenderFailed(false)
       setError(message || "Render failed")
@@ -644,7 +652,11 @@ export function StudioApp({
   }
 
   function showRenderResult(result: { render: RenderDTO; variants?: RenderDTO[]; credits?: CreditSnapshot }, done: RenderDTO[]) {
-    if (result.credits) setCredits(result.credits)
+    if (result.credits) {
+      if (justUsedLastFreeRender(creditsRef.current, result.credits)) setUpgrade("last_render")
+      creditsRef.current = result.credits
+      setCredits(result.credits)
+    }
     const pair = (Array.isArray(result.variants) && result.variants.length ? result.variants : [result.render]) as RenderDTO[]
     setVariants(pair)
     const primaryRender = pair[0] ?? result.render
@@ -668,7 +680,8 @@ export function StudioApp({
     // The server decides; if it answers 402 payment_required, applyRenderFailure opens the paywall.
     const eligibleStackParent = Boolean(stack.at(-1)?.id)
     if (signedIn && credits && !credits.unlimited && credits.rendersRemaining <= 0 && !eligibleStackParent) {
-      setPaywall("pay")
+      if (upgradeOfferFor(credits, "out_of_renders")?.kind === "upgrade") setUpgrade("out_of_renders")
+      else setPaywall("pay")
       return
     }
     const preview = orderRenderMods(build.filter((mod) => !mod.product.shopItemId)).slice(0, MAX_RENDER_MODS)
@@ -1230,6 +1243,9 @@ export function StudioApp({
             {busy === "render" ? "Rendering…" : renderFailed && step === 4 ? "Try again" : step === 4 && !signedIn && !active ? GUEST_OFFER : primary.label}
           </Button>
         </div>
+        {step === 4 && freeRendersLeftLabel(credits) ? (
+          <p data-free-renders-left className="mx-auto mt-2 max-w-3xl text-center text-xs font-bold uppercase tracking-wide text-[#C6FF00]">{freeRendersLeftLabel(credits)}</p>
+        ) : null}
         {primary.reason ? <p className="mx-auto mt-2 max-w-3xl text-sm text-muted-foreground" role="status">{primary.reason}</p> : null}
       </div>
 
@@ -1314,6 +1330,12 @@ export function StudioApp({
         email={authMethods.email}
         google={authMethods.google}
       />
+      <Dialog open={upgrade !== null} onOpenChange={(open) => { if (!open) setUpgrade(null) }}>
+        <DialogContent className="max-h-[100dvh] w-[calc(100vw-1rem)] max-w-[412px] overflow-y-auto border-0 bg-black p-0 text-white">
+          <DialogTitle className="sr-only">Upgrade</DialogTitle>
+          {upgrade ? <UpgradeCard moment={upgrade} render={active ?? stack.at(-1) ?? null} onLater={() => setUpgrade(null)} /> : null}
+        </DialogContent>
+      </Dialog>
       <Dialog open={paywall === "pay"} onOpenChange={(open) => setPaywall(open ? "pay" : null)}>
         <DialogContent>
           <DialogHeader>
