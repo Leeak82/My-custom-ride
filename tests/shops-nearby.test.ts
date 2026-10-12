@@ -8,12 +8,12 @@ import { parseOverpass } from "@/lib/shops/overpass"
 import { parsePhoton } from "@/lib/shops/photon"
 import type { ShopHit } from "@/lib/shops/types"
 
-const TACOMA = { lat: 47.1464, lon: -122.4572, city: "Tacoma", state: "WA" }
+const DENVER = { lat: 39.7392, lon: -104.9903, city: "Denver", state: "CO" }
 const AUSTIN = { lat: 30.2672, lon: -97.7431, city: "Austin", state: "TX" }
 const SLUG = "harbor-nearby"
 
 function geocode(zip: string) {
-  if (zip === "98444") return Promise.resolve({ ...TACOMA })
+  if (zip === "80202") return Promise.resolve({ ...DENVER })
   return Promise.resolve(null)
 }
 
@@ -22,11 +22,11 @@ describe("nearby shops", () => {
     await prisma.shop.deleteMany({ where: { OR: [{ slug: SLUG }, { slug: { startsWith: "review-shop-" } }] } })
   })
 
-  it("keeps Tacoma and Austin far apart and reads a shop category", () => {
-    expect(milesBetween(TACOMA, AUSTIN)).toBeGreaterThan(25)
-    expect(sameState("Washington", "WA")).toBe(true)
+  it("keeps Denver and Austin far apart and reads a shop category", () => {
+    expect(milesBetween(DENVER, AUSTIN)).toBeGreaterThan(25)
+    expect(sameState("Colorado", "CO")).toBe(true)
     expect(sameState("Ontario", "ON")).toBe(true)
-    expect(sameState("TX", "WA")).toBe(false)
+    expect(sameState("TX", "CO")).toBe(false)
     expect(normalizePostal("10001-1234")).toEqual({ country: "US", code: "10001" })
     expect(normalizePostal("m5v2t6")).toEqual({ country: "CA", code: "M5V 2T6" })
     expect(normalizePostal("abc")).toBeNull()
@@ -40,23 +40,23 @@ describe("nearby shops", () => {
   it("drops unnamed dealers and keeps a named repair shop", () => {
     const places = parseOverpass({
       elements: [
-        { type: "node", id: 1, lat: 47.15, lon: -122.45, tags: { shop: "car", name: "City Motors" } },
-        { type: "node", id: 2, lat: 47.15, lon: -122.45, tags: { shop: "car_repair" } },
-        { type: "node", id: 3, lat: 47.16, lon: -122.46, tags: { shop: "car_repair", name: "Paulson's Auto Repair", "addr:city": "Tacoma", "addr:state": "WA", phone: "+1-253-555-0100" } },
+        { type: "node", id: 1, lat: 39.7428, lon: -104.9831, tags: { shop: "car", name: "City Motors" } },
+        { type: "node", id: 2, lat: 39.7428, lon: -104.9831, tags: { shop: "car_repair" } },
+        { type: "node", id: 3, lat: 39.7528, lon: -104.9931, tags: { shop: "car_repair", name: "Paulson's Auto Repair", "addr:city": "Denver", "addr:state": "CO", phone: "+1-303-555-0100" } },
       ],
     })
     expect(places.map((place) => place.name)).toEqual(["Paulson's Auto Repair"])
     expect(places[0]?.category).toBe("Repair")
-    expect(places[0]?.city).toBe("Tacoma")
+    expect(places[0]?.city).toBe("Denver")
     const photon = parsePhoton({
       features: [
-        { geometry: { coordinates: [-122.45, 47.159] }, properties: { name: "Paulson's Auto Repair", city: "Tacoma", state: "Washington", osm_id: 9, osm_key: "shop", osm_value: "car_repair" } },
+        { geometry: { coordinates: [-104.9831, 39.7518] }, properties: { name: "Paulson's Auto Repair", city: "Denver", state: "Colorado", osm_id: 9, osm_key: "shop", osm_value: "car_repair" } },
         { geometry: { coordinates: [-97.74, 30.27] }, properties: { name: "Austin Motors", city: "Austin", state: "Texas", osm_id: 10, osm_key: "shop", osm_value: "car_repair" } },
-        { geometry: { coordinates: [-122.45, 47.16] }, properties: { name: "City Motors", city: "Tacoma", state: "WA", osm_id: 11, osm_key: "shop", osm_value: "car" } },
+        { geometry: { coordinates: [-104.9831, 39.7528] }, properties: { name: "City Motors", city: "Denver", state: "CO", osm_id: 11, osm_key: "shop", osm_value: "car" } },
       ],
-    }, TACOMA)
+    }, DENVER)
     expect(photon.map((place) => place.name)).toEqual(["Paulson's Auto Repair"])
-    expect(photon[0]?.state).toBe("WA")
+    expect(photon[0]?.state).toBe("CO")
   })
 
   it("ranks a nearby partner first and hides out-of-state and demo shops", () => {
@@ -64,48 +64,48 @@ describe("nearby shops", () => {
       id: "harbor",
       name: "Harbor Tint",
       address: null,
-      city: "Tacoma",
-      zip: "98402",
+      city: "Denver",
+      zip: "80203",
       kinds: ["tint"],
       partner: true,
       source: "partner",
       mapsUrl: null,
-      lat: TACOMA.lat,
-      lon: TACOMA.lon,
-      state: "WA",
+      lat: DENVER.lat,
+      lon: DENVER.lon,
+      state: "CO",
       demo: false,
     }
-    const demo: ShopHit = { ...partner, id: "northline", name: "Northline Tint & Wrap", demo: true, zip: "98444" }
+    const demo: ShopHit = { ...partner, id: "northline", name: "Northline Tint & Wrap", demo: true, zip: "80202" }
     const austinPartner: ShopHit = { ...partner, id: "austin-wrap", name: "Austin Wrap", city: "Austin", state: "TX", lat: AUSTIN.lat, lon: AUSTIN.lon, zip: "78701" }
     const ranked = assembleNearby({
-      origin: TACOMA,
+      origin: DENVER,
       kind: "wheels",
       partners: [demo, austinPartner, partner],
       places: [
-        { id: "tire", name: "S & S Tire", lat: 47.19, lon: -122.46, city: "Tacoma", state: "WA", phone: null, category: "Wheels", address: null },
-        { id: "parts", name: "NAPA", lat: 47.16, lon: -122.45, city: "Tacoma", state: "WA", phone: null, category: "Parts", address: null },
-        { id: "repair", name: "Paulson's Auto Repair", lat: 47.17, lon: -122.45, city: "Tacoma", state: "WA", phone: null, category: "Repair", address: null },
-        { id: "tx", name: "Lone Star Tint", lat: 47.15, lon: -122.45, city: "Austin", state: "TX", phone: null, category: "Tint", address: null },
-        { id: "far", name: "Far Repair", lat: 47.7, lon: -122.45, city: "Tacoma", state: "WA", phone: null, category: "Repair", address: null },
+        { id: "tire", name: "S & S Tire", lat: 39.7828, lon: -104.9931, city: "Denver", state: "CO", phone: null, category: "Wheels", address: null },
+        { id: "parts", name: "NAPA", lat: 39.7528, lon: -104.9831, city: "Denver", state: "CO", phone: null, category: "Parts", address: null },
+        { id: "repair", name: "Paulson's Auto Repair", lat: 39.7628, lon: -104.9831, city: "Denver", state: "CO", phone: null, category: "Repair", address: null },
+        { id: "tx", name: "Lone Star Tint", lat: 39.7428, lon: -104.9831, city: "Austin", state: "TX", phone: null, category: "Tint", address: null },
+        { id: "far", name: "Far Repair", lat: 40.2928, lon: -104.9831, city: "Denver", state: "CO", phone: null, category: "Repair", address: null },
       ],
     })
     expect(ranked.map((shop) => shop.name)).toEqual(["Harbor Tint", "NAPA", "Paulson's Auto Repair", "S & S Tire"])
     expect(ranked[0]?.partner).toBe(true)
     expect(ranked[0]?.distanceMiles).toBeLessThan(1)
     expect(ranked.every((shop) => (shop.distanceMiles ?? 99) <= 25)).toBe(true)
-    expect(ranked.every((shop) => shop.state === "WA")).toBe(true)
+    expect(ranked.every((shop) => shop.state === "CO")).toBe(true)
     expect(ranked[1]?.mapsUrl).toContain("google.com/maps")
   })
 
-  it("returns Tacoma shops for 98444 and never the Austin demo shop", async () => {
+  it("returns Denver shops for 80202 and never the Austin demo shop", async () => {
     await prisma.shop.upsert({
       where: { slug: SLUG },
-      update: { demo: false, active: true, zip: "98444", city: "Tacoma, WA" },
+      update: { demo: false, active: true, zip: "80202", city: "Denver, CO" },
       create: {
         slug: SLUG,
         name: "Harbor Tint",
-        city: "Tacoma, WA",
-        zip: "98444",
+        city: "Denver, CO",
+        zip: "80202",
         accent: "#111111",
         tagline: "Real shop",
         categories: "tint,wrap",
@@ -115,31 +115,31 @@ describe("nearby shops", () => {
       },
     })
     const found = await findShops(
-      { zip: "98444", kind: "wheels" },
+      { zip: "80202", kind: "wheels" },
       {
         geocode,
         nearby: async () => [
-          { id: "tire", name: "S & S Tire", lat: 47.16, lon: -122.45, city: "Tacoma", state: "WA", phone: "+1-253-555-0199", category: "Wheels", address: "1 Main" },
+          { id: "tire", name: "S & S Tire", lat: 39.7528, lon: -104.9831, city: "Denver", state: "CO", phone: "+1-303-555-0199", category: "Wheels", address: "1 Main" },
         ],
       },
     )
-    expect(found.place).toEqual({ city: "Tacoma", state: "WA" })
-    expect(found.note).toContain("Tacoma")
+    expect(found.place).toEqual({ city: "Denver", state: "CO" })
+    expect(found.note).toContain("Denver")
     expect(found.note.toLowerCase()).not.toContain("not available")
     expect(found.shops.map((shop) => shop.name)).toEqual(["Harbor Tint", "S & S Tire"])
     expect(found.shops[0]?.partner).toBe(true)
     expect(found.shops.some((shop) => /northline/i.test(shop.name) || /austin/i.test(shop.city || ""))).toBe(false)
 
-    const empty = await findShops({ zip: "98444", kind: "wheels" }, { geocode, nearby: async () => [] })
+    const empty = await findShops({ zip: "80202", kind: "wheels" }, { geocode, nearby: async () => [] })
     const names = empty.shops.map((shop) => shop.name)
     expect(names).toContain("Harbor Tint")
     expect(names).not.toContain("Northline Tint & Wrap")
     expect(empty.note.toLowerCase()).not.toContain("not available")
 
     await prisma.shop.delete({ where: { slug: SLUG } })
-    const none = await findShops({ zip: "98444", kind: "audio" }, { geocode, nearby: async () => [] })
+    const none = await findShops({ zip: "80202", kind: "audio" }, { geocode, nearby: async () => [] })
     expect(none.shops).toEqual([])
-    expect(none.note).toBe("No shops within 100 miles of Tacoma yet.")
+    expect(none.note).toBe("No shops within 100 miles of Denver yet.")
     expect(none.radiusMiles).toBe(100)
   })
 
@@ -197,8 +197,8 @@ describe("nearby shops", () => {
       create: {
         slug: SLUG,
         name: "Harbor Tint",
-        city: "Tacoma, WA",
-        zip: "98444",
+        city: "Denver, CO",
+        zip: "80202",
         accent: "#111111",
         tagline: "Real shop",
         categories: "tint",
@@ -212,7 +212,7 @@ describe("nearby shops", () => {
     const real = await routeLead({
       shopSlug: SLUG,
       category: "tint",
-      zip: "98444",
+      zip: "80202",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
@@ -224,7 +224,7 @@ describe("nearby shops", () => {
     const demo = await routeLead({
       shopSlug: "northline",
       category: "tint",
-      zip: "98444",
+      zip: "80202",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
@@ -237,15 +237,15 @@ describe("nearby shops", () => {
   })
 
   it("uses a saved partner point and limits live geocodes", async () => {
-    await saveShop("review-shop-stored", "99999", TACOMA.lat, TACOMA.lon)
+    await saveShop("review-shop-stored", "99999", DENVER.lat, DENVER.lon)
     await saveShop("review-shop-hook", "44444")
     let storedLookups = 0
     const found = await findShops(
-      { zip: "98444", kind: "wheels" },
+      { zip: "80202", kind: "wheels" },
       {
         geocode: async (zip) => {
           if (zip === "99999") storedLookups += 1
-          if (zip === "98444" || zip === "44444") return { ...TACOMA }
+          if (zip === "80202" || zip === "44444") return { ...DENVER }
           return null
         },
         nearby: async () => [],
@@ -257,26 +257,26 @@ describe("nearby shops", () => {
     expect(hooked?.lat).toBeNull()
 
     await saveShop("review-shop-save", "33333")
-    await rememberShopPoint("review-shop-save", 47.2, -122.4)
+    await rememberShopPoint("review-shop-save", 39.7928, -104.9331)
     const saved = await prisma.shop.findUnique({ where: { slug: "review-shop-save" } })
-    expect(saved?.lat).toBeCloseTo(47.2)
-    expect(saved?.lon).toBeCloseTo(-122.4)
+    expect(saved?.lat).toBeCloseTo(39.7928)
+    expect(saved?.lon).toBeCloseTo(-104.9331)
 
     const slugs = Array.from({ length: 6 }, (_, index) => `review-shop-pool-${index}`)
     for (const [index, slug] of slugs.entries()) await saveShop(slug, `1111${index}`)
     let current = 0
     let peak = 0
     const pooled = await findShops(
-      { zip: "98444", kind: "wheels" },
+      { zip: "80202", kind: "wheels" },
       {
         geocode: async (zip) => {
-          if (zip === "98444") return { ...TACOMA }
+          if (zip === "80202") return { ...DENVER }
           if (!zip.startsWith("1111")) return null
           current += 1
           peak = Math.max(peak, current)
           await new Promise((resolve) => setTimeout(resolve, 40))
           current -= 1
-          return { lat: 47.2, lon: -122.4, city: "Tacoma", state: "WA" }
+          return { lat: 39.7928, lon: -104.9331, city: "Denver", state: "CO" }
         },
         nearby: async () => [],
       },
@@ -290,11 +290,11 @@ describe("nearby shops", () => {
 async function saveShop(slug: string, zip: string, lat?: number, lon?: number) {
   await prisma.shop.upsert({
     where: { slug },
-    update: { zip, city: "Tacoma, WA", lat: lat ?? null, lon: lon ?? null, demo: false, active: true },
+    update: { zip, city: "Denver, CO", lat: lat ?? null, lon: lon ?? null, demo: false, active: true },
     create: {
       slug,
       name: slug,
-      city: "Tacoma, WA",
+      city: "Denver, CO",
       zip,
       lat: lat ?? null,
       lon: lon ?? null,

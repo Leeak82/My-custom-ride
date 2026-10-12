@@ -23,10 +23,10 @@ const PARTNER = "quote-flow-partner"
 const AUSTIN_PARTNER = "quote-flow-austin"
 
 function hit(id: string, name: string, partner = false): ShopHit {
-  return { id, name, address: null, city: "Tacoma", zip: null, kinds: [], partner, source: partner ? "partner" : "overpass", mapsUrl: `https://maps.example/${id}`, category: "Repair", distanceMiles: 5.9 }
+  return { id, name, address: null, city: "Denver", zip: null, kinds: [], partner, source: partner ? "partner" : "overpass", mapsUrl: `https://maps.example/${id}`, category: "Repair", distanceMiles: 5.9 }
 }
 
-const contact = { name: "Ada Driver", email: "ada@example.com", phone: "", zip: "98444", car: "2024 Ram 1500" }
+const contact = { name: "Ada Driver", email: "ada@example.com", phone: "", zip: "80202", car: "2024 Ram 1500" }
 
 async function renderFor() {
   const deviceId = crypto.randomUUID()
@@ -70,14 +70,14 @@ describe("quote selection", () => {
     expect(quoteProblem(saylors, contact)).toBeNull()
     expect(quoteProblem(saylors, { ...contact, name: "" })).toBe("Add your name.")
     expect(quoteProblem(saylors, { ...contact, email: "", phone: "" })).toBe("Add an email or a phone number.")
-    expect(quoteProblem(saylors, { ...contact, email: "", phone: "253-555-0100" })).toBeNull()
+    expect(quoteProblem(saylors, { ...contact, email: "", phone: "303-555-0100" })).toBeNull()
     expect(quoteProblem(saylors, { ...contact, zip: "" })).toBe("Use a 5-digit ZIP or postal code.")
     expect(quoteProblem(saylors, { ...contact, zip: "M5V 2T6" })).toBeNull()
   })
 
   it("reuses the search ZIP or postal code and asks for one after a location search", () => {
-    expect(quoteZip("98444")).toBe("98444")
-    expect(quoteZip(" 98444-1234 ")).toBe("98444-1234")
+    expect(quoteZip("80202")).toBe("80202")
+    expect(quoteZip(" 80202-1234 ")).toBe("80202-1234")
     expect(quoteZip("m5v2t6")).toBe("M5V 2T6")
     expect(quoteZip("")).toBe("")
     expect(quoteZip("12")).toBe("")
@@ -99,7 +99,7 @@ describe("quote API", () => {
     await prisma.shop.upsert({
       where: { slug: PARTNER },
       update: { active: true },
-      create: { slug: PARTNER, name: "Harbor Wraps", city: "Tacoma, WA", zip: "98402", accent: "#111111", tagline: "Real shop", categories: "wrap", notifyEmail: "harbor@example.com", active: true, demo: false },
+      create: { slug: PARTNER, name: "Harbor Wraps", city: "Denver, CO", zip: "80203", accent: "#111111", tagline: "Real shop", categories: "wrap", notifyEmail: "harbor@example.com", active: true, demo: false },
     })
     await prisma.shop.upsert({
       where: { slug: AUSTIN_PARTNER },
@@ -123,7 +123,7 @@ describe("quote API", () => {
     expect(mail.sent[0].to).toBe("harbor@example.com")
     expect(mail.sent[0].text).toContain("Ada Driver")
     const lead = await prisma.lead.findUniqueOrThrow({ where: { id: body.lead.id } })
-    expect(lead).toMatchObject({ shopSlug: PARTNER, shopName: null, status: "sent", zip: "98444", car: "2024 Ram 1500" })
+    expect(lead).toMatchObject({ shopSlug: PARTNER, shopName: null, status: "sent", zip: "80202", car: "2024 Ram 1500" })
   })
 
   it("saves a directory shop quote for that shop, emails no one, and never reroutes it to a partner", async () => {

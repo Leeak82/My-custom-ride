@@ -147,8 +147,8 @@ describe("qa pass", () => {
       data: {
         slug: "harbor-tint",
         name: "Harbor Tint",
-        city: "Tacoma, WA",
-        zip: "98402",
+        city: "Denver, CO",
+        zip: "80203",
         accent: "#111111",
         tagline: "Real shop",
         categories: "tint,wrap",
@@ -160,7 +160,7 @@ describe("qa pass", () => {
     const named = await routeLead({
       shopSlug: "harbor-tint",
       category: "tint",
-      zip: "98444",
+      zip: "80202",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
@@ -174,7 +174,7 @@ describe("qa pass", () => {
     const demo = await routeLead({
       shopSlug: "northline",
       category: "tint",
-      zip: "98444",
+      zip: "80202",
       name: "Ada",
       email: "ada@example.com",
       phone: "",
