@@ -187,3 +187,7 @@ Shops use Google Places text search when `GOOGLE_PLACES_API_KEY` is set. Partner
 - Caliper paint changes only the visible caliper behind the spokes. Wheels and rotors stay pixel-locked. A head-on photo, or a photo with no readable tire, warns you to use a side shot. The G2 kit is $84 and includes Red, Yellow, and Gold; G2 says those standard colors do not match Brembo gold. Brembo-style gold and a custom hex are screen colors. G2's custom page lists $129.99, and G2's FAQ says a color-code match is $99.99 plus shipping. MGP covers are $249.99–$299.99 for many front-and-rear sets on a listed vehicle (Classics $249, MGP logo $259, licensed $299), not a universal cover. A typed word is preview lettering, not a licensed badge.
 - Underglow is a glow under the car and a reflection on the ground. You pick a color and an intensity. Night mode darkens the scene to dusk and keeps the car the same. Laws vary by state. OPT7 AURA aluminum is list $229.99 and page sale $114.99. XKmax underbody (MX-CAR-STA) is $341.99. Night mode and intensity are preview controls, not those SKUs. Same credit cost as any other render.
 
+
+## Support
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anthonyleebuilds)
