@@ -17,7 +17,12 @@ export default async function InsightsPage() {
       <SiteHeader />
       <main id="content" className="mx-auto max-w-6xl px-4 py-12">
         <h1 className="text-5xl">Insights</h1>
-        {allowed ? <p className="mt-3"><Link href="/admin/rate-my-ride" className="underline">Rate My Ride queue</Link></p> : null}
+        {allowed ? (
+          <p className="mt-3 flex gap-4">
+            <Link href="/admin/rate-my-ride" className="underline">Rate My Ride queue</Link>
+            <Link href="/admin/shops" className="underline">Shop sign-ups</Link>
+          </p>
+        ) : null}
         <p className="mt-3 max-w-2xl text-[var(--muted-ink)]">
           Aggregated product counts from browsers that allowed analytics. No photos, no exact locations, and no personal data for sale.
         </p>

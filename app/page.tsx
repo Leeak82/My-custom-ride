@@ -55,6 +55,19 @@ export default function HomePage() {
             </div>
           </aside>
         </section>
+        <section className="border-t border-[var(--line)]">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-3xl">Trending builds</h2>
+              <p className="mt-2 max-w-xl text-[var(--muted-ink)]">
+                Renders from riders who chose to share them. Everything else stays private.
+              </p>
+            </div>
+            <Link href="/trending" className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] bg-card px-5 text-[var(--ink)]">
+              See trending builds
+            </Link>
+          </div>
+        </section>
         <section className="border-t border-[var(--line)] bg-card">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:flex-row sm:items-center sm:justify-between">
             <div>

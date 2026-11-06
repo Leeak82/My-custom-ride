@@ -14,6 +14,7 @@ import {
   publicInventory,
   updateInventoryItem,
 } from "@/lib/shop-inventory-db"
+import { reviewShopSignup } from "@/lib/shop-quotes"
 import {
   INVENTORY_TEMPLATE,
   buildShopMenu,
@@ -25,6 +26,7 @@ import {
 const createdUsers: string[] = []
 
 afterEach(async () => {
+  delete process.env.ADMIN_EMAILS
   for (const id of createdUsers.splice(0)) {
     const still = await prisma.user.findUnique({ where: { id } })
     if (still) await deleteUserAccount(id)
@@ -129,6 +131,10 @@ describe("shop inventory records", () => {
       notifyEmail: owner.email,
     })
     expect(shop.slug).toBe("bayline-wheels")
+    expect(shop.approvalStatus).toBe("pending")
+    expect((await publicInventory({ slug: shop.slug })).shops).toEqual([])
+    process.env.ADMIN_EMAILS = "admin@example.com"
+    await reviewShopSignup({ email: "admin@example.com", slug: shop.slug, decision: "approved" })
     const item = await createInventoryItem(owner.id, {
       category: "wheels",
       brand: "Bayline",

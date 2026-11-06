@@ -28,6 +28,8 @@ export const renderRequestSchema = z.object({
     .optional(),
   shopSlug: z.string().trim().max(80).nullable().optional(),
   photoKind: z.enum(["exterior", "interior"]).optional(),
+  quality: z.enum(["sd", "hd"]).optional(),
+  sharePublic: z.boolean().optional(),
   stack: z.boolean().optional(),
   clientRequestId: z.string().trim().min(8).max(80).optional(),
 })

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { decodeVin, groupMakes, listMakes, listModels, listTrims, normalizeVin } from "@/lib/vehicles/vpic"
+import { decodeVin, groupMakes, listBrandCatalog, listBrandMakes, listMakes, listModels, listTrims, normalizeVin } from "@/lib/vehicles/vpic"
 import { bodyStyleFor, sampleFor } from "@/lib/vehicles/samples"
 
 export const runtime = "nodejs"
@@ -32,7 +32,25 @@ export async function GET(request: Request) {
   const make = url.searchParams.get("make")?.trim()
   const model = url.searchParams.get("model")?.trim()
   const vehicleClass = url.searchParams.get("class") === "motorcycle" ? "motorcycle" : "car"
+  const brandOrder = url.searchParams.get("order") === "brand"
   try {
+    if (brandOrder) {
+      if (make) {
+        const models = await listBrandCatalog(make)
+        return NextResponse.json({
+          order: "brand",
+          models: models.map((item) => {
+            const body = bodyStyleFor({ vehicleType: item.vehicleType, model: item.name })
+            return { ...item, body, sample: sampleFor(body, "exterior", item.name) }
+          }),
+        }, { headers: { "Cache-Control": "public, max-age=3600" } })
+      }
+      const grouped = groupMakes(await listBrandMakes())
+      return NextResponse.json(
+        { order: "brand", makes: grouped.makes, popular: grouped.popular, class: "car" },
+        { headers: { "Cache-Control": "public, max-age=3600" } },
+      )
+    }
     if (make && Number.isFinite(year) && model) {
       const trims = vehicleClass === "motorcycle" ? [] : await listTrims(year, make, model)
       return NextResponse.json({ trims })

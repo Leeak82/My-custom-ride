@@ -18,6 +18,9 @@ export type PickerAction =
   | { type: "year"; year: string }
   | { type: "make"; make: string }
   | { type: "model"; model: string }
+  | { type: "brand"; make: string }
+  | { type: "brand-model"; model: string }
+  | { type: "brand-year"; year: string }
   | { type: "trim"; trim: string }
   | { type: "decoded"; year: string; make: string; model: string; trim: string }
   | { type: "trims-ready" }
@@ -28,6 +31,12 @@ export function pickerReducer(state: PickerFields, action: PickerAction): Picker
   switch (action.type) {
     case "year":
       return { ...state, year: action.year, model: "", trim: "", trimsLoading: false }
+    case "brand":
+      return { ...state, make: action.make, model: "", year: "", trim: "", trimsLoading: false }
+    case "brand-model":
+      return { ...state, model: action.model, year: "", trim: "", trimsLoading: false }
+    case "brand-year":
+      return { ...state, year: action.year, trim: "", trimsLoading: Boolean(action.year) }
     case "make":
       return { ...state, make: action.make, model: "", trim: "", trimsLoading: false }
     case "model":
