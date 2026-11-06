@@ -62,6 +62,10 @@ export type Product = {
   films?: string[]
   finishes?: string[]
   sizes?: string[]
+  /** Published wheel center bore, in millimeters, when the catalog lists one. */
+  centerBore?: number | null
+  /** Published wheel offset, in millimeters, when the catalog lists one. */
+  offset?: number | null
   priceNote?: string
   searchQuery: string
   retailers: Retailer[]

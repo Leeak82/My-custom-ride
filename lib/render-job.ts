@@ -411,13 +411,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
       const current = await withDatabaseRetry(() => prisma.renderJob.findUnique({ where: { id }, select: { status: true } }))
       return current?.status !== "running"
     }, (stage) => touchStage(id, stage))
-    await trackOptedInDevice({
-      deviceId: prepared.input.deviceId,
-      userId: prepared.input.userId,
-      name: "render_succeeded",
-      props: { category: prepared.product.category, part: prepared.product.id },
-    })
-    await withDatabaseRetry(() => prisma.renderJob.updateMany({
+    const saved = await withDatabaseRetry(() => prisma.renderJob.updateMany({
       where: { id, status: "running" },
       data: {
         status: "done",
@@ -428,6 +422,14 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         errorCode: null,
       },
     }))
+    if (saved.count === 1) {
+      await trackOptedInDevice({
+        deviceId: prepared.input.deviceId,
+        userId: prepared.input.userId,
+        name: "render_succeeded",
+        props: { category: prepared.product.category, part: prepared.product.id },
+      })
+    }
     noteRenderResult(result.providerProduced)
   } catch (error) {
     const invalid = openAIInvalidValue(error)

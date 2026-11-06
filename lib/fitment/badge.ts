@@ -40,6 +40,22 @@ export function fitSortRank(status: FitmentBadge["status"] | null | undefined) {
 /** Hub-centric rings cover a wheel bore this many millimeters above the hub. */
 const HUB_RING_MM = 15
 
+type Checked = FitmentCheck & { hard: boolean }
+
+/** Center bore and offset published on the catalog wheel, the same fields the product browser sends. */
+export function catalogWheelFit(product: { centerBore?: number | null; offset?: number | null } | null | undefined): WheelFitInput | undefined {
+  if (!product) return undefined
+  const centerBore = typeof product.centerBore === "number" ? product.centerBore : null
+  const offset = typeof product.offset === "number" ? product.offset : null
+  if (centerBore == null && offset == null) return undefined
+  return { centerBore, offset }
+}
+
+function asCheck(check: Checked): FitmentCheck {
+  const { hard: _hard, ...rest } = check
+  return rest
+}
+
 export function fitmentBadge(input: {
   productId: string
   size?: string | null
@@ -62,8 +78,9 @@ function wheelBadge(productId: string, size: string | null | undefined, spec: Fi
   const width = widthCheck(parts.width, spec)
   const bore = boreCheck(spec.centerBore, wheel?.centerBore)
   const offset = offsetCheck(spec, wheel?.offset)
-  const checks = [bolt, bore, diameter, width, offset]
-  const hardWont = bolt.state === "mismatch" || diameter.note.startsWith("more than 2") || bore.note.startsWith("smaller than")
+  const checked = [bolt, bore, diameter, width, offset]
+  const hardWont = bolt.state === "mismatch" || diameter.hard || bore.hard
+  const checks = checked.map(asCheck)
   const allPass = checks.every((check) => check.state === "pass")
   const status = hardWont ? "wont" : allPass ? "fits" : "partial"
   return {
@@ -85,12 +102,13 @@ function wheelLabel(status: FitmentBadge["status"], checks: FitmentCheck[]) {
   return "Clearance not verified"
 }
 
-function boltCheck(patterns: string[], boltPattern: string): FitmentCheck {
+function boltCheck(patterns: string[], boltPattern: string): Checked {
   if (!patterns.length) {
     return {
       id: "bolt",
       label: "Bolt pattern",
       state: "missing",
+      hard: false,
       note: `not listed for this wheel. This vehicle is ${boltPattern}.`,
     }
   }
@@ -99,29 +117,31 @@ function boltCheck(patterns: string[], boltPattern: string): FitmentCheck {
       id: "bolt",
       label: "Bolt pattern",
       state: "mismatch",
+      hard: true,
       note: `listed as ${patterns.join(", ")}. This vehicle is ${boltPattern}.`,
     }
   }
-  return { id: "bolt", label: "Bolt pattern", state: "pass", note: `${boltPattern} is a listed drilling.` }
+  return { id: "bolt", label: "Bolt pattern", state: "pass", hard: false, note: `${boltPattern} is a listed drilling.` }
 }
 
-function diameterCheck(diameter: number | null, spec: FitmentSpec): FitmentCheck {
+function diameterCheck(diameter: number | null, spec: FitmentSpec): Checked {
   if (diameter == null) {
-    return { id: "diameter", label: "Diameter", state: "missing", note: "pick a size to compare with the recorded diameters." }
+    return { id: "diameter", label: "Diameter", state: "missing", hard: false, note: "pick a size to compare with the recorded diameters." }
   }
   const known = [...spec.diameters, ...spec.plusDiameters]
   if (spec.diameters.includes(diameter) || spec.plusDiameters.includes(diameter)) {
     const kind = spec.diameters.includes(diameter) ? "factory" : "plus-size"
-    return { id: "diameter", label: "Diameter", state: "pass", note: `${diameter} in is a recorded ${kind} diameter.` }
+    return { id: "diameter", label: "Diameter", state: "pass", hard: false, note: `${diameter} in is a recorded ${kind} diameter.` }
   }
   if (!known.length) {
-    return { id: "diameter", label: "Diameter", state: "missing", note: `${diameter} in has no recorded diameter to compare with.` }
+    return { id: "diameter", label: "Diameter", state: "missing", hard: false, note: `${diameter} in has no recorded diameter to compare with.` }
   }
   if (known.every((item) => Math.abs(item - diameter) > 2)) {
     return {
       id: "diameter",
       label: "Diameter",
       state: "mismatch",
+      hard: true,
       note: `more than 2 inches from every recorded diameter (${known.join(", ")}).`,
     }
   }
@@ -129,64 +149,69 @@ function diameterCheck(diameter: number | null, spec: FitmentSpec): FitmentCheck
     id: "diameter",
     label: "Diameter",
     state: "mismatch",
+    hard: false,
     note: `${diameter} in is not a recorded diameter (${known.join(", ")}).`,
   }
 }
 
-function widthCheck(width: number | null, spec: FitmentSpec): FitmentCheck {
+function widthCheck(width: number | null, spec: FitmentSpec): Checked {
   if (width == null) {
-    return { id: "width", label: "Width", state: "missing", note: "the size does not include a rim width." }
+    return { id: "width", label: "Width", state: "missing", hard: false, note: "the size does not include a rim width." }
   }
   if (spec.widthMin == null || spec.widthMax == null) {
-    return { id: "width", label: "Width", state: "missing", note: `${width} in has no recorded width range to compare with.` }
+    return { id: "width", label: "Width", state: "missing", hard: false, note: `${width} in has no recorded width range to compare with.` }
   }
   if (width + 0.05 < spec.widthMin || width - 0.05 > spec.widthMax) {
     return {
       id: "width",
       label: "Width",
       state: "mismatch",
+      hard: false,
       note: `${width} in is outside the recorded width range (${spec.widthMin}–${spec.widthMax}).`,
     }
   }
-  return { id: "width", label: "Width", state: "pass", note: `${width} in is inside ${spec.widthMin}–${spec.widthMax}.` }
+  return { id: "width", label: "Width", state: "pass", hard: false, note: `${width} in is inside ${spec.widthMin}–${spec.widthMax}.` }
 }
 
-function boreCheck(hub: number | null, wheelBore: number | null | undefined): FitmentCheck {
+function boreCheck(hub: number | null, wheelBore: number | null | undefined): Checked {
   if (hub == null || wheelBore == null) {
-    return { id: "bore", label: "Center bore", state: "missing", note: "the wheel center bore or the hub bore is not in the record." }
+    return { id: "bore", label: "Center bore", state: "missing", hard: false, note: "the wheel center bore or the hub bore is not in the record." }
   }
   if (wheelBore + 0.05 < hub) {
     return {
       id: "bore",
       label: "Center bore",
       state: "mismatch",
+      hard: true,
       note: `smaller than the hub (${wheelBore} mm wheel, ${hub} mm hub).`,
     }
   }
   if (wheelBore - hub <= HUB_RING_MM) {
-    return { id: "bore", label: "Center bore", state: "pass", note: `${wheelBore} mm clears the ${hub} mm hub.` }
+    return { id: "bore", label: "Center bore", state: "pass", hard: false, note: `${wheelBore} mm clears the ${hub} mm hub.` }
   }
   return {
     id: "bore",
     label: "Center bore",
     state: "mismatch",
+    hard: false,
     note: `${wheelBore} mm is more than ${HUB_RING_MM} mm above the ${hub} mm hub.`,
   }
 }
 
-function offsetCheck(spec: FitmentSpec, offset: number | null | undefined): FitmentCheck {
+function offsetCheck(spec: FitmentSpec, offset: number | null | undefined): Checked {
   if (spec.offsetMin == null || spec.offsetMax == null || offset == null) {
-    return { id: "offset", label: "Offset", state: "missing", note: "the wheel offset or the recorded offset range is missing." }
+    return { id: "offset", label: "Offset", state: "missing", hard: false, note: "the wheel offset or the recorded offset range is missing." }
   }
   if (offset < spec.offsetMin || offset > spec.offsetMax) {
     return {
       id: "offset",
       label: "Offset",
       state: "mismatch",
+      hard: false,
       note: `${offset} mm is outside the recorded range (${spec.offsetMin}–${spec.offsetMax}).`,
     }
   }
-  return { id: "offset", label: "Offset", state: "pass", note: `${offset} mm is inside ${spec.offsetMin}–${spec.offsetMax}.` }
+  return { id: "offset", label: "Offset", state: "pass", hard: false, note: `${offset} mm is inside ${spec.offsetMin}–${spec.offsetMax}.` }
 }
 
 function tireBadge(tire: string, spec: FitmentSpec): FitmentBadge {

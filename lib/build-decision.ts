@@ -1,5 +1,5 @@
-import { getProduct } from "@/lib/catalog"
-import { fitmentBadge } from "@/lib/fitment/badge"
+import { getProduct, type Product } from "@/lib/catalog"
+import { catalogWheelFit, fitmentBadge } from "@/lib/fitment/badge"
 import type { FitmentCheck, FitmentSpec } from "@/lib/fitment/types"
 
 export const PREVIEW_FITMENT_DISCLAIMER =
@@ -44,12 +44,16 @@ export function modsForLook(id: string, renders: DecisionRender[]) {
   }))
 }
 
-export type UnresolvedCheck = FitmentCheck & { productId: string }
+export type UnresolvedCheck = FitmentCheck & { productId: string; verdict?: "wont" }
 
-export function unresolvedFitment(mods: { productId: string; size: string | null }[], spec: FitmentSpec | null) {
+export function unresolvedFitment(
+  mods: { productId: string; size: string | null }[],
+  spec: FitmentSpec | null,
+  lookup: (id: string) => Product | null = getProduct,
+) {
   const rows: UnresolvedCheck[] = []
   for (const mod of mods) {
-    const product = getProduct(mod.productId)
+    const product = lookup(mod.productId)
     if (!product || product.category !== "wheels") continue
     if (!spec || spec.source === "none" || !spec.boltPattern) {
       rows.push({
@@ -61,14 +65,30 @@ export function unresolvedFitment(mods: { productId: string; size: string | null
       })
       continue
     }
-    const badge = fitmentBadge({ productId: product.id, size: mod.size, spec })
+    const badge = fitmentBadge({ productId: product.id, size: mod.size, spec, wheel: catalogWheelFit(product) })
     if (!badge) continue
+    if (badge.status === "wont") {
+      rows.push({
+        id: "bore",
+        label: "Won't fit",
+        state: "mismatch",
+        note: badge.detail,
+        productId: product.id,
+        verdict: "wont",
+      })
+    }
     for (const check of badge.checks) {
       if (check.state === "pass") continue
       rows.push({ ...check, productId: product.id })
     }
   }
   return rows
+}
+
+export function fitmentCheckLine(check: UnresolvedCheck) {
+  if (check.verdict === "wont") return "Won't fit"
+  if (check.state === "missing") return `Missing: ${check.label}`
+  return `Does not match: ${check.label}`
 }
 
 export type DecisionSummaryLook = {

@@ -6,7 +6,7 @@ import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
-import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { catalogWheelFit, fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
 import { selectionBlock } from "@/lib/fitment/selection"
 import type { FitmentBadge, FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
@@ -132,7 +132,7 @@ export function ProductBrowser({
     const stock = stockRank(a) - stockRank(b)
     if (stock) return stock
     if (category !== "wheels") return 0
-    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: probeSize(item, spec), spec: spec ?? null })?.status)
+    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: probeSize(item, spec), spec: spec ?? null, wheel: catalogWheelFit(item) })?.status)
     return rank(a) - rank(b)
   })
   const [feedOffers, setFeedOffers] = useState<FeedOffer[]>([])
@@ -552,7 +552,7 @@ export function ProductBrowser({
       ) : null}
       {audience !== "motorcycle" && showWheelFitCopy(category) && !unlisted ? <TireSizeList spec={spec} /> : null}
       {audience !== "motorcycle" && showWheelFitCopy(category) && !unlisted && product ? (
-        <FitmentCheckList badge={fitmentBadge({ productId: product.id, size: options.size || product.sizes?.[0], spec: spec ?? null })} />
+        <FitmentCheckList badge={fitmentBadge({ productId: product.id, size: options.size || product.sizes?.[0], spec: spec ?? null, wheel: catalogWheelFit(product) })} />
       ) : null}
     </div>
   )
@@ -807,7 +807,7 @@ function wheelOrTireBadge(
   audience: string,
 ) {
   if (unlisted || audience !== "car" || item.category !== "wheels") return null
-  return fitmentBadge({ productId: item.id, size, spec: spec ?? null })
+  return fitmentBadge({ productId: item.id, size, spec: spec ?? null, wheel: catalogWheelFit(item) })
 }
 
 function badgeClass(status: FitmentBadge["status"]) {

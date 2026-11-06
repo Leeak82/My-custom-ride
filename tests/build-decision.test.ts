@@ -3,7 +3,9 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BuildDecision } from "@/components/studio/build-decision"
-import { decisionSummaryLines, modsForLook, samePhotoLooks, unresolvedFitment, type DecisionRender } from "@/lib/build-decision"
+import { decisionSummaryLines, fitmentCheckLine, modsForLook, samePhotoLooks, unresolvedFitment, type DecisionRender } from "@/lib/build-decision"
+import { getProduct } from "@/lib/catalog"
+import { catalogWheelFit } from "@/lib/fitment/badge"
 import { lookupLocalFitment } from "@/lib/fitment"
 import type { RenderDTO } from "@/lib/dto"
 
@@ -79,5 +81,18 @@ describe("build decision", () => {
     expect(page).toContain("Placeholder")
     expect(page).toContain("TODO: licensed car before/after")
     expect(page).not.toMatch(/https?:\/\/upload\.wikimedia/)
+  })
+
+  it("shows Won't fit when the catalog center bore is smaller than the hub", () => {
+    const spec = lookupLocalFitment({ year: 2018, make: "Honda", model: "Civic" })
+    const listed = getProduct("enkei-rpf1")
+    expect(listed?.category).toBe("wheels")
+    const wheel = { ...listed!, centerBore: 60, offset: 45 }
+    expect(catalogWheelFit(wheel)).toEqual({ centerBore: 60, offset: 45 })
+    const rows = unresolvedFitment([{ productId: wheel.id, size: "16x8" }], spec, () => wheel)
+    const verdict = rows.find((row) => row.verdict === "wont")
+    expect(verdict?.label).toBe("Won't fit")
+    expect(fitmentCheckLine(verdict!)).toBe("Won't fit")
+    expect(rows.find((row) => row.id === "bore" && row.verdict !== "wont")?.state).toBe("mismatch")
   })
 })

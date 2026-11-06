@@ -7,6 +7,7 @@ import {
   PREVIEW_FITMENT_DISCLAIMER,
   decisionSummaryLines,
   escapeSummary,
+  fitmentCheckLine,
   modsForLook,
   samePhotoLooks,
   unresolvedFitment,
@@ -148,8 +149,8 @@ export function BuildDecision({
               {card.unresolved.length ? (
                 <ul className="grid gap-1 text-xs text-muted-foreground" aria-label={`Unresolved fitment for ${card.look.label}`}>
                   {card.unresolved.map((check) => (
-                    <li key={`${card.look.id}-${check.productId}-${check.id}`}>
-                      {check.state === "missing" ? "Missing" : "Does not match"}: {check.label}
+                    <li key={`${card.look.id}-${check.productId}-${check.id}-${check.label}`}>
+                      {fitmentCheckLine(check)}
                     </li>
                   ))}
                 </ul>
