@@ -148,8 +148,9 @@ export function partInfo(product: Product) {
   return bits.join(" ")
 }
 
-export function fitStatusChip(status: "fits" | "mods" | "wont") {
+export function fitStatusChip(status: "fits" | "partial" | "mods" | "wont") {
   if (status === "wont") return "Won't fit"
+  if (status === "partial") return "Not verified"
   if (status === "mods") return "Spacers"
   return "Fits"
 }

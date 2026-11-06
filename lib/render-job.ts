@@ -22,6 +22,7 @@ import { NoVisibleChangeError } from "@/lib/visible"
 import { settleVariants } from "@/lib/render-variants"
 import { withDatabaseRetry } from "@/lib/db-retry"
 import { noteMemory, peakRenderRss } from "@/lib/render-memory"
+import { trackOptedInDevice } from "@/lib/analytics"
 import { chargeForRender, creditSnapshot, guestRenderCharge, refundCharge } from "@/lib/billing"
 import { settleUserReferral } from "@/lib/referrals"
 import { prisma } from "@/lib/db"
@@ -317,27 +318,40 @@ async function failRenderJob(id: string, failure: { code: string; message: strin
   const row = await prisma.renderJob.findUnique({ where: { id } })
   if (!row || row.status !== "running") return
   if (row.chargeSource === "guest" && row.guestId && !row.refunded) {
-    await prisma.$transaction(async (tx) => {
-      const claimed = await tx.renderJob.updateMany({
+    const claimed = await prisma.$transaction(async (tx) => {
+      const updated = await tx.renderJob.updateMany({
         where: { id, status: "running" },
         data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message, refunded: true },
       })
-      if (claimed.count !== 1) return
+      if (updated.count !== 1) return false
       await tx.guestClaim.updateMany({
         where: { id: row.guestId!, status: "held", renderId: null },
         data: { status: "released" },
       })
+      return true
     })
+    if (claimed) await trackRenderOutcome(row, failure.code)
     return
   }
   const claimed = await prisma.renderJob.updateMany({
     where: { id, status: "running" },
     data: { status: "failed", stage: "failed", errorCode: failure.code, error: failure.message },
   })
-  if (claimed.count !== 1 || row.refunded || !isChargeSource(row.chargeSource)) return
-  if (!row.userId) return
+  if (claimed.count !== 1) return
+  await trackRenderOutcome(row, failure.code)
+  if (row.refunded || !isChargeSource(row.chargeSource) || !row.userId) return
   await refundCharge({ source: row.chargeSource, deviceId: row.deviceId, userId: row.userId, guestId: row.guestId, stackRootId: row.stackRootId })
   await prisma.renderJob.update({ where: { id }, data: { refunded: true } })
+}
+
+async function trackRenderOutcome(row: { deviceId: string; userId: string | null; productId: string }, reason: string) {
+  const product = getProduct(row.productId)
+  await trackOptedInDevice({
+    deviceId: row.deviceId,
+    userId: row.userId,
+    name: "render_failed",
+    props: { category: product?.category ?? "unknown", part: row.productId, reason },
+  })
 }
 
 function isChargeSource(source: string | null): source is PaidCharge["source"] {
@@ -397,7 +411,7 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
       const current = await withDatabaseRetry(() => prisma.renderJob.findUnique({ where: { id }, select: { status: true } }))
       return current?.status !== "running"
     }, (stage) => touchStage(id, stage))
-    await withDatabaseRetry(() => prisma.renderJob.updateMany({
+    const saved = await withDatabaseRetry(() => prisma.renderJob.updateMany({
       where: { id, status: "running" },
       data: {
         status: "done",
@@ -408,6 +422,14 @@ async function runQueuedRender(id: string, prepared: PreparedRender) {
         errorCode: null,
       },
     }))
+    if (saved.count === 1) {
+      await trackOptedInDevice({
+        deviceId: prepared.input.deviceId,
+        userId: prepared.input.userId,
+        name: "render_succeeded",
+        props: { category: prepared.product.category, part: prepared.product.id },
+      })
+    }
     noteRenderResult(result.providerProduced)
   } catch (error) {
     const invalid = openAIInvalidValue(error)

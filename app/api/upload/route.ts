@@ -23,7 +23,6 @@ export async function POST(request: Request) {
       )
     }
     const bytes = Buffer.from(await file.arrayBuffer())
-    await trackRequest(request, "upload", { area: kind }, actor.deviceId)
     const upload = await saveUpload({
       deviceId: actor.deviceId,
       userId: actor.user?.id ?? null,
@@ -32,6 +31,7 @@ export async function POST(request: Request) {
       kind: kind as PhotoKind,
       ip: clientIp(request),
     })
+    await trackRequest(request, "photo_uploaded", { area: kind }, actor.deviceId)
     return withDevice(
       NextResponse.json({
         upload: {

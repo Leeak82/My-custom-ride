@@ -14,6 +14,8 @@ const ram: FitmentSpec = {
   plusDiameters: [],
   offsetMin: null,
   offsetMax: null,
+  widthMin: null,
+  widthMax: null,
   tireSizes: [],
   plusTireSizes: [],
   trim: null,
@@ -27,7 +29,8 @@ describe("wheel sizes for a Ram 1500", () => {
     expect(fitmentBadge({ productId: "method-mr305", size: "15x8", spec: ram })?.status).toBe("wont")
     expect(offeredWheelSizes("method-mr305", ["17x8.5", "18x9", "20x9"], ram)).toEqual(["17x8.5", "18x9", "20x9"])
     expect(preferredFitSize("method-mr305", ["17x8.5", "18x9", "20x9"], ram)).toBe("20x9")
-    expect(fitmentBadge({ productId: "method-mr305", size: "20x9", spec: ram })?.status).toBe("fits")
+    expect(fitmentBadge({ productId: "method-mr305", size: "20x9", spec: ram })?.status).toBe("partial")
+    expect(fitmentBadge({ productId: "method-mr305", size: "20x9", spec: ram })?.label).toBe("Bolt pattern and size match, clearance not verified")
     expect(wontFitYour("Ram", "1500")).toBe("Won't fit your Ram 1500")
   })
 

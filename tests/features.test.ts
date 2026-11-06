@@ -36,7 +36,7 @@ describe("vehicle catalog and fitment", () => {
     expect(civic?.source).toBe("estimated")
     expect(civic?.boltPattern).toBe("5x114.3")
     expect(fitmentBadge({ productId: "method-mr305", size: "18x9", spec: civic })?.status).toBe("wont")
-    expect(fitmentBadge({ productId: "enkei-rpf1", size: "17x9", spec: civic })?.status).toBe("fits")
+    expect(fitmentBadge({ productId: "enkei-rpf1", size: "17x9", spec: civic })?.status).toBe("partial")
     expect(lookupLocalFitment({ year: 2018, make: "Honda", model: "S2000" })).toBeNull()
     const exhaust = getProduct("akrapovic-mt07-racing")!
     expect(productMatchesVehicle(exhaust, { year: 2022, make: "Yamaha", model: "MT-07", class: "motorcycle", listed: true })).toBe(true)

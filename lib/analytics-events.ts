@@ -3,9 +3,11 @@ export const ANALYTICS_EVENTS = [
   "vehicle_selected",
   "photo_classified",
   "upload",
+  "photo_uploaded",
   "part_chosen",
   "render_started",
   "render_completed",
+  "render_succeeded",
   "render_failed",
   "variant_picked",
   "before_after_shared",
@@ -13,6 +15,7 @@ export const ANALYTICS_EVENTS = [
   "buy_link_clicked",
   "fitment_checked",
   "shop_quote_requested",
+  "quote_requested",
   "assistant_used",
   "referral_sent",
   "referral_redeemed",
@@ -73,8 +76,8 @@ export function sanitizeAnalyticsProps(name: string, props: Record<string, unkno
     take("year", year(props.year))
     take("type", token(props.type, ["car", "truck", "motorcycle"]))
   }
-  if (name === "photo_classified" || name === "upload") take("area", token(props.area, ["exterior", "interior"]))
-  if (name === "part_chosen" || name === "render_started" || name === "render_completed" || name === "render_failed" || name === "variant_picked" || name === "before_after_shared" || name === "before_after_downloaded") {
+  if (name === "photo_classified" || name === "upload" || name === "photo_uploaded") take("area", token(props.area, ["exterior", "interior"]))
+  if (name === "part_chosen" || name === "render_started" || name === "render_completed" || name === "render_succeeded" || name === "render_failed" || name === "variant_picked" || name === "before_after_shared" || name === "before_after_downloaded") {
     take("category", label(props.category, 32))
     take("part", label(props.part, 64))
   }
@@ -85,7 +88,7 @@ export function sanitizeAnalyticsProps(name: string, props: Record<string, unkno
     take("retailer", label(props.retailer, 40))
   }
   if (name === "fitment_checked") take("result", token(props.result, ["found", "none", "fits", "mods", "check", "wont"]))
-  if (name === "shop_quote_requested") {
+  if (name === "shop_quote_requested" || name === "quote_requested") {
     take("category", label(props.category, 32))
     take("city", cleanCity(props.city))
   }

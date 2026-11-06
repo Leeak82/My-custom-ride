@@ -11,6 +11,20 @@ export type StudioStep = 1 | 2 | 3 | 4 | 5
 /** One render applies at most this many selected mods. */
 export const MAX_RENDER_MODS = 4
 
+/** Stance first, then wheels and tires, then everything else in the order they were picked. */
+export function orderRenderMods<T extends { product: { category: string } }>(mods: T[]) {
+  const rank = (category: string) => (category === "stance" ? 0 : category === "wheels" || category === "tires" ? 1 : 2)
+  return mods
+    .map((mod, index) => ({ mod, index }))
+    .sort((a, b) => rank(a.mod.product.category) - rank(b.mod.product.category) || a.index - b.index)
+    .map(({ mod }) => mod)
+}
+
+/** Catalog mods a render will actually apply. Shop-only lines are quoted, not rendered. */
+export function modsIncludedInRender<T extends { product: { category: string; shopItemId?: string } }>(mods: T[]) {
+  return orderRenderMods(mods.filter((mod) => !mod.product.shopItemId)).slice(0, MAX_RENDER_MODS)
+}
+
 export type FlowState = {
   hasPhoto: boolean
   vehicleConfirmed: boolean

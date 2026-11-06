@@ -30,11 +30,29 @@ export default function HomePage() {
               </Link>
             </div>
           </Reveal>
-          <aside className="overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-3 sm:p-4">
-            <BeforeAfter before="/samples/motorcycle-mt07.jpg" after="/samples/motorcycle-mt07-after.jpg" />
-            <p className="mt-3 px-1 text-xs leading-relaxed text-[var(--muted-ink)]">
-              Yamaha MT-07 by Trougnouf, CC BY 4.0, via Wikimedia Commons. After: black wheels and a lower ride height. AI preview.
-            </p>
+          <aside className="grid gap-4">
+            <div className="overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-3 sm:p-4">
+              <BeforeAfter before="/samples/motorcycle-mt07.jpg" after="/samples/motorcycle-mt07-after.jpg" />
+              <p className="mt-3 px-1 text-xs leading-relaxed text-[var(--muted-ink)]">
+                Yamaha MT-07 by Trougnouf, CC BY 4.0, via Wikimedia Commons. After: black wheels and a lower ride height. AI preview.
+              </p>
+            </div>
+            <div className="overflow-hidden rounded-[1.7rem] border border-[var(--line)] bg-card p-3 sm:p-4">
+              {/* TODO: replace this placeholder with a licensed exterior car before/after pair already in the repo. Do not generate or download an image. */}
+              <div
+                role="img"
+                aria-label="Car before and after placeholder"
+                className="grid aspect-[4/3] place-items-center rounded-[1.4rem] border border-dashed border-[var(--line)] bg-neutral-800/40 px-6 text-center"
+              >
+                <div>
+                  <p className="text-sm font-medium text-[var(--ink)]">Car before / after</p>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--muted-ink)]">Placeholder. No licensed exterior car photo is in this repo yet.</p>
+                </div>
+              </div>
+              <p className="mt-3 px-1 text-xs leading-relaxed text-[var(--muted-ink)]">
+                TODO: licensed car before/after. The motorcycle example above stays.
+              </p>
+            </div>
           </aside>
         </section>
         <section className="border-t border-[var(--line)] bg-card">

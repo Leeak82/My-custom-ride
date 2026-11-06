@@ -6,9 +6,9 @@ import { fitStatusChip } from "@/lib/part-copy"
 import { brandsForSection, caliperFinishHex, catalog, interiorSection, normalizeOptions, productMatchesVehicle, productTitle, showWheelFitCopy, type CategoryId, type InteriorSection, type Product, type RenderOptions, type VehicleQuery } from "@/lib/catalog"
 import { offersForCategory } from "@/lib/mod-offers"
 import { compatibilityFlag } from "@/lib/compatibility"
-import { fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
+import { catalogWheelFit, fitmentBadge, fitSortRank, offeredWheelSizes, preferredFitSize, wontFitYour } from "@/lib/fitment/badge"
 import { selectionBlock } from "@/lib/fitment/selection"
-import type { FitmentSpec } from "@/lib/fitment/types"
+import type { FitmentBadge, FitmentSpec } from "@/lib/fitment/types"
 import { AudioFitPanel } from "@/components/studio/audio-fit"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { applyOffers, matchOffer, applyOffer } from "@/lib/feeds/apply"
@@ -132,7 +132,7 @@ export function ProductBrowser({
     const stock = stockRank(a) - stockRank(b)
     if (stock) return stock
     if (category !== "wheels") return 0
-    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: probeSize(item, spec), spec: spec ?? null })?.status)
+    const rank = (item: Product) => fitSortRank(fitmentBadge({ productId: item.id, size: probeSize(item, spec), spec: spec ?? null, wheel: catalogWheelFit(item) })?.status)
     return rank(a) - rank(b)
   })
   const [feedOffers, setFeedOffers] = useState<FeedOffer[]>([])
@@ -543,7 +543,7 @@ export function ProductBrowser({
             text={
               audience === "motorcycle"
                 ? "Motorcycle edits use the same plan as a car. Live wheel fitment does not cover motorcycles, so bolt-pattern badges stay hidden."
-                : [spec?.note, "Wheel and tire badges use the fitment record for the confirmed vehicle. They show before you render. Fits still means the shop should confirm offset and that this size is drilled for the car. Tire sizes in the list are not a tire for sale here."]
+                : [spec?.note, "Fits means bolt pattern, center bore, diameter, width, and offset are all known and in range. Anything else stays unverified. A shop still confirms the install. Tire sizes in the list are not a tire for sale here."]
                     .filter(Boolean)
                     .join(" ")
             }
@@ -551,6 +551,9 @@ export function ProductBrowser({
         </div>
       ) : null}
       {audience !== "motorcycle" && showWheelFitCopy(category) && !unlisted ? <TireSizeList spec={spec} /> : null}
+      {audience !== "motorcycle" && showWheelFitCopy(category) && !unlisted && product ? (
+        <FitmentCheckList badge={fitmentBadge({ productId: product.id, size: options.size || product.sizes?.[0], spec: spec ?? null, wheel: catalogWheelFit(product) })} />
+      ) : null}
     </div>
   )
 }
@@ -792,7 +795,7 @@ function fitChip(
   return shortFit(badge)
 }
 
-function shortFit(badge: { status: "fits" | "mods" | "wont" } | null) {
+function shortFit(badge: { status: FitmentBadge["status"] } | null) {
   return badge ? fitStatusChip(badge.status) : ""
 }
 
@@ -804,13 +807,29 @@ function wheelOrTireBadge(
   audience: string,
 ) {
   if (unlisted || audience !== "car" || item.category !== "wheels") return null
-  return fitmentBadge({ productId: item.id, size, spec: spec ?? null })
+  return fitmentBadge({ productId: item.id, size, spec: spec ?? null, wheel: catalogWheelFit(item) })
 }
 
-function badgeClass(status: "fits" | "mods" | "wont") {
+function badgeClass(status: FitmentBadge["status"]) {
   if (status === "wont") return "text-destructive"
-  if (status === "mods") return "text-[#FFB020]"
+  if (status === "mods" || status === "partial") return "text-[#FFB020]"
   return "text-primary"
+}
+
+function FitmentCheckList({ badge }: { badge: FitmentBadge | null }) {
+  if (!badge?.checks.length) return null
+  return (
+    <div className="grid shrink-0 gap-1">
+      <span className={badgeClass(badge.status)}>{badge.label}</span>
+      <ul className="grid gap-1" aria-label="Fitment checks">
+        {badge.checks.map((check) => (
+          <li key={check.id} className="text-xs text-muted-foreground">
+            {check.state === "pass" ? "Passed" : check.state === "mismatch" ? "Does not match" : "Missing"}: {check.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 function TireSizeList({ spec }: { spec: FitmentSpec | null | undefined }) {
