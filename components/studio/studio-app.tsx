@@ -52,6 +52,7 @@ import {
   addedLine,
   confidenceLabel,
   enterReason,
+  modsIncludedInRender,
   partChip,
   prefillFromDetection,
   primaryAction,
@@ -61,6 +62,7 @@ import {
   type StudioStep,
   type VehicleGuess,
 } from "@/lib/studio-flow"
+import { BuildDecision } from "@/components/studio/build-decision"
 
 const sheetClass = "dark h-[86dvh]! max-h-[86dvh]! gap-0 overflow-hidden border border-white/10 bg-[#0c0d0f]! text-foreground shadow-2xl"
 const GUEST_RESULT_KEY = "mcr-guest-render"
@@ -76,11 +78,6 @@ type UploadState = {
 }
 type ShopTheme = { slug: string; name: string; accent: string; tagline: string; categories: string[] }
 type BuildMod = { product: Product; options: RenderOptions }
-
-function orderRenderMods(mods: BuildMod[]) {
-  const rank = (category: string) => category === "stance" ? 0 : category === "wheels" || category === "tires" ? 1 : 2
-  return mods.map((mod, index) => ({ mod, index })).sort((a, b) => rank(a.mod.product.category) - rank(b.mod.product.category) || a.index - b.index).map(({ mod }) => mod)
-}
 
 export function StudioApp({
   initialCategory,
@@ -684,7 +681,7 @@ export function StudioApp({
       else setPaywall("pay")
       return
     }
-    const preview = orderRenderMods(build.filter((mod) => !mod.product.shopItemId)).slice(0, MAX_RENDER_MODS)
+    const preview = modsIncludedInRender(build)
     if (!preview.length) {
       setError("Add a catalog part to preview this look. Parts from the shop are included on the quote.")
       return
@@ -1141,6 +1138,7 @@ export function StudioApp({
               </Button>
             ) : null}
             <ModResultCards build={build} applied={stack} failed={failedMods} limit={MAX_RENDER_MODS} />
+            {upload ? <BuildDecision renders={[...stack, ...variants]} uploadId={upload.id} spec={spec} /> : null}
             {build.filter((item) => !item.product.shopItemId).length > MAX_RENDER_MODS ? (
               <p className="text-xs text-muted-foreground">A render includes the first 4 mods.</p>
             ) : null}

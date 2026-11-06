@@ -167,6 +167,7 @@ export function parseWheelSizePayload(body: unknown, input: VehicleFitmentInput)
   const diameters = new Set<number>()
   const plusDiameters = new Set<number>()
   const offsets: number[] = []
+  const widths: number[] = []
   const tireSizes = new Set<string>()
   const plusTireSizes = new Set<string>()
   for (const row of rows) {
@@ -178,6 +179,7 @@ export function parseWheelSizePayload(body: unknown, input: VehicleFitmentInput)
           if (stock) diameters.add(face.rim_diameter)
           else plusDiameters.add(face.rim_diameter)
         }
+        if (typeof face.rim_width === "number") widths.push(face.rim_width)
         if (stock && typeof face.rim_offset === "number") offsets.push(face.rim_offset)
         const tire = tireToken(face.tire) || tireToken(face.tire_full)
         if (!tire) continue
@@ -198,6 +200,8 @@ export function parseWheelSizePayload(body: unknown, input: VehicleFitmentInput)
     plusDiameters: [...plusDiameters].sort((a, b) => a - b),
     offsetMin: offsets.length ? Math.min(...offsets) : null,
     offsetMax: offsets.length ? Math.max(...offsets) : null,
+    widthMin: widths.length ? Math.min(...widths) : null,
+    widthMax: widths.length ? Math.max(...widths) : null,
     tireSizes: [...tireSizes].sort(),
     plusTireSizes: [...plusTireSizes].sort(),
     trim: wanted && matched.length ? wanted : null,

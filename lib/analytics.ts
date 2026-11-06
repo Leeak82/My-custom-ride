@@ -58,6 +58,23 @@ export async function trackRequest(request: Request, name: string, props: Record
   }
 }
 
+/** Records only when this browser or account already opted in. No-op otherwise, and when PostHog has no key. */
+export async function trackOptedInDevice(input: { deviceId: string; userId?: string | null; name: string; props: Record<string, unknown> }) {
+  try {
+    const device = await prisma.device.findUnique({ where: { id: input.deviceId }, select: { analyticsOptIn: true } })
+    let opted = Boolean(device?.analyticsOptIn)
+    if (!opted && input.userId) {
+      const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { analyticsOptIn: true } })
+      opted = Boolean(user?.analyticsOptIn)
+    }
+    if (!opted) return { recorded: false as const }
+    return await recordEvent({ name: input.name, props: input.props, subject: input.deviceId })
+  } catch (error) {
+    console.error(JSON.stringify({ event: "analytics_failed", message: error instanceof Error ? error.message : "error" }))
+    return { recorded: false as const }
+  }
+}
+
 export async function trackOptedInUser(userId: string, name: string, props: Record<string, unknown>) {
   try {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { analyticsOptIn: true } })
@@ -95,7 +112,9 @@ export async function insightsReport() {
     createdAt: row.createdAt,
   }))
   const count = (name: string) => parsed.filter((row) => row.name === name).length
+  const countAny = (names: string[]) => names.reduce((sum, name) => sum + count(name), 0)
   const people = (name: string) => new Set(parsed.filter((row) => row.name === name).map((row) => row.subject)).size
+  const peopleAny = (names: string[]) => new Set(parsed.filter((row) => names.includes(row.name)).map((row) => row.subject)).size
   const top = (name: string, key: string) => rank(parsed.filter((row) => row.name === name).map((row) => String(row.props[key] || "")).filter(Boolean))
   const vehicles = rank(
     parsed
@@ -105,12 +124,13 @@ export async function insightsReport() {
   )
   const signedUp = people("sign_up")
   const purchased = people("plan_purchased")
-  const funnel = [
-    ["Upload", "upload"],
-    ["Render", "render_completed"],
-    ["Buy click", "buy_link_clicked"],
-    ["Quote", "shop_quote_requested"],
-  ].map(([step, name]) => ({ step, events: count(name), people: people(name) }))
+  const funnelSteps: { step: string; names: string[] }[] = [
+    { step: "Upload", names: ["upload", "photo_uploaded"] },
+    { step: "Render", names: ["render_completed", "render_succeeded"] },
+    { step: "Buy click", names: ["buy_link_clicked"] },
+    { step: "Quote", names: ["shop_quote_requested", "quote_requested"] },
+  ]
+  const funnel = funnelSteps.map((item) => ({ step: item.step, events: countAny(item.names), people: peopleAny(item.names) }))
   const weekMap = new Map<string, Map<string, number>>()
   for (const row of parsed) {
     if (row.name !== "part_chosen") continue
@@ -146,7 +166,8 @@ export async function insightsReport() {
     retailers: top("buy_link_clicked", "retailer"),
     totals: {
       rendersStarted: count("render_started"),
-      rendersCompleted: count("render_completed"),
+      rendersCompleted: countAny(["render_completed", "render_succeeded"]),
+      rendersSucceeded: count("render_succeeded"),
       rendersFailed: count("render_failed"),
       churn: count("churn"),
     },

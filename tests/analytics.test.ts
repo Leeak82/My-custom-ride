@@ -38,6 +38,15 @@ describe("analytics privacy", () => {
       city: "Austin",
     })
     expect(sanitizeAnalyticsProps("not_an_event", { part: "x" })).toBeNull()
+    expect(sanitizeAnalyticsProps("photo_uploaded", { area: "exterior", photo: "/uploads/a.jpg", email: "a@b.com" })).toEqual({ area: "exterior" })
+    expect(sanitizeAnalyticsProps("render_succeeded", { category: "wheels", part: "enkei-rpf1", imageUrl: "https://example.com/a.jpg" })).toEqual({
+      category: "wheels",
+      part: "enkei-rpf1",
+    })
+    expect(sanitizeAnalyticsProps("quote_requested", { category: "wheels", city: "Austin", email: "a@b.com", name: "Ada", phone: "+1555" })).toEqual({
+      category: "wheels",
+      city: "Austin",
+    })
   })
 
   it("records opted-in aggregates and skips a declined browser", async () => {

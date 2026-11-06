@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     }
     await trackRequest(
       request,
-      "shop_quote_requested",
+      "quote_requested",
       { category: render.category, city: typeof raw.city === "string" ? raw.city : "" },
       actor.deviceId,
     )
