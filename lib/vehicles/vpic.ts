@@ -63,10 +63,12 @@ export const POPULAR_MAKES = [
 
 type CacheEntry<T> = { at: number; value: T }
 const cache = new Map<string, CacheEntry<unknown>>()
+const inflight = new Map<string, Promise<unknown>>()
 const TTL = 24 * 60 * 60 * 1000
 
 export function clearVpicCache() {
   cache.clear()
+  inflight.clear()
 }
 
 function vpicTimeout() {
@@ -78,6 +80,16 @@ function vpicTimeout() {
 async function getJson<T>(path: string): Promise<T> {
   const hit = cache.get(path)
   if (hit && Date.now() - hit.at < TTL) return hit.value as T
+  const pending = inflight.get(path)
+  if (pending) return pending as Promise<T>
+  const work = loadJson<T>(path).finally(() => {
+    inflight.delete(path)
+  })
+  inflight.set(path, work)
+  return work
+}
+
+async function loadJson<T>(path: string): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}format=json`, {

@@ -89,6 +89,54 @@ describe("brand, model, then year", () => {
     expect(catalogFailureMessage()).toMatch(/type the year, make, and model/i)
   })
 
+  it("fetches each year once, shares an in-flight load, and does not cache a failed response", async () => {
+    const years = [2020, 2019, 2018, 2017, 2016, 2015]
+    const seen: number[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const year = Number(String(input).match(/modelyear\/(\d+)/)?.[1])
+      seen.push(year)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return Response.json({ Results: [{ Model_Name: "Civic" }] })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const catalog = await listBrandCatalog("Honda", years)
+    expect([...seen].sort((a, b) => a - b)).toEqual([...years].sort((a, b) => a - b))
+    expect(catalog.find((model) => model.name === "Civic")?.years.filter((year, index, all) => all.indexOf(year) !== index)).toEqual([])
+
+    clearVpicCache()
+    let calls = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        return Response.json({ Results: [{ Model_Name: "Civic" }] })
+      }),
+    )
+    const [left, right] = await Promise.all([
+      listBrandCatalog("Honda", [2020, 2019]),
+      listBrandCatalog("Honda", [2020, 2019]),
+    ])
+    expect(calls).toBe(2)
+    expect(left.find((model) => model.name === "Civic")?.years).toEqual([2020, 2019])
+    expect(right.find((model) => model.name === "Civic")?.years).toEqual([2020, 2019])
+
+    clearVpicCache()
+    let attempts = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        attempts += 1
+        if (attempts === 1) return new Response("down", { status: 503 })
+        return Response.json({ Results: [{ Model_Name: "Accord" }] })
+      }),
+    )
+    await expect(listBrandCatalog("Honda", [2024])).rejects.toThrow(/unavailable/i)
+    const recovered = await listBrandCatalog("Honda", [2024])
+    expect(attempts).toBe(2)
+    expect(recovered.map((model) => model.name)).toEqual(["Accord"])
+  })
+
   it("proxies the brand list and falls back with a 502 when vPIC fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("down", { status: 503 })))
     const response = await GET(new Request("http://localhost/api/vehicles?order=brand"))
