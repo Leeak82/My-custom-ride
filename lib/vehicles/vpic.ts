@@ -1,4 +1,7 @@
+import { brandYearSpan, catalogFromYearPages, type BrandModel } from "@/lib/vehicles/brand-catalog"
+
 const BASE = "https://vpic.nhtsa.dot.gov/api/vehicles"
+export const VPIC_TIMEOUT_MS = 8_000
 
 export type VpicMake = { id: number; name: string }
 export type VpicModel = { name: string; vehicleType: "passenger car" | "truck" | "mpv" | "motorcycle" }
@@ -60,14 +63,45 @@ export const POPULAR_MAKES = [
 
 type CacheEntry<T> = { at: number; value: T }
 const cache = new Map<string, CacheEntry<unknown>>()
+const inflight = new Map<string, Promise<unknown>>()
 const TTL = 24 * 60 * 60 * 1000
+
+export function clearVpicCache() {
+  cache.clear()
+  inflight.clear()
+}
+
+function vpicTimeout() {
+  const raw = Number(process.env.VPIC_TIMEOUT_MS)
+  if (Number.isFinite(raw) && raw >= 20 && raw <= 20_000) return raw
+  return VPIC_TIMEOUT_MS
+}
 
 async function getJson<T>(path: string): Promise<T> {
   const hit = cache.get(path)
   if (hit && Date.now() - hit.at < TTL) return hit.value as T
-  const response = await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}format=json`, {
-    headers: { accept: "application/json" },
+  const pending = inflight.get(path)
+  if (pending) return pending as Promise<T>
+  const work = loadJson<T>(path).finally(() => {
+    inflight.delete(path)
   })
+  inflight.set(path, work)
+  return work
+}
+
+async function loadJson<T>(path: string): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}format=json`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(vpicTimeout()),
+    })
+  } catch (error) {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new Error("NHTSA vPIC timed out.")
+    }
+    throw new Error("NHTSA vPIC is unavailable.")
+  }
   if (!response.ok) throw new Error(`NHTSA vPIC returned ${response.status}`)
   const body = (await response.json()) as T
   cache.set(path, { at: Date.now(), value: body })
@@ -261,6 +295,48 @@ export function filterTrimsForModel(model: string, trims: VpicTrim[]) {
   return trims.filter((trim) => !isVanBodyTrim(trim))
 }
 
+/** Brands for the car/truck picker. Uses GetMakesForVehicleType/car and /truck. */
+export async function listBrandMakes(): Promise<VpicMake[]> {
+  const settled = await Promise.allSettled([
+    getJson<{ Results?: { MakeId?: number; MakeName?: string }[] }>("/GetMakesForVehicleType/car"),
+    getJson<{ Results?: { MakeId?: number; MakeName?: string }[] }>("/GetMakesForVehicleType/truck"),
+  ])
+  const merged = new Map<number, string>()
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue
+    for (const make of parseMakes(result.value)) merged.set(make.id, make.name)
+  }
+  if (!merged.size) throw new Error("NHTSA vPIC is unavailable.")
+  return [...merged.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Models and the years each one was offered. Each year is one GetModelsForMakeYear call. */
+export async function listBrandCatalog(make: string, years = brandYearSpan()): Promise<BrandModel[]> {
+  const pages: { year: number; names: string[] }[] = []
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(6, Math.max(years.length, 1)) }, async () => {
+    while (cursor < years.length) {
+      const year = years[cursor]
+      cursor += 1
+      if (year == null) return
+      try {
+        const payload = await getJson<{ Results?: { Model_Name?: string }[] }>(
+          `/GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${year}`,
+        )
+        pages.push({ year, names: (payload.Results ?? []).map((row) => row.Model_Name || "").filter(Boolean) })
+      } catch {
+        // Skip a year that vPIC did not answer. An empty catalog still fails closed.
+      }
+    }
+  })
+  await Promise.all(workers)
+  const catalog = catalogFromYearPages(pages)
+  if (!catalog.length) throw new Error("NHTSA vPIC is unavailable.")
+  return catalog
+}
+
 export async function listMakes(vehicleClass: VehicleListClass = "car"): Promise<VpicMake[]> {
   const types = vehicleClass === "motorcycle" ? ([["motorcycle", "motorcycle"]] as const) : TYPES
   const pages = await Promise.all(
@@ -350,9 +426,15 @@ export function bodyFromVinClass(bodyClass?: string | null): string | null {
 }
 
 export async function decodeVin(vin: string): Promise<{ vehicle: VinVehicle } | { error: string }> {
-  const response = await fetch(`${BASE}/DecodeVinValues/${encodeURIComponent(vin)}?format=json`, {
-    headers: { accept: "application/json" },
-  })
+  let response: Response
+  try {
+    response = await fetch(`${BASE}/DecodeVinValues/${encodeURIComponent(vin)}?format=json`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(vpicTimeout()),
+    })
+  } catch {
+    return { error: "The VIN lookup is not available right now. You can still pick the year, make, and model." }
+  }
   if (!response.ok) return { error: "The VIN lookup is not available right now. You can still pick the year, make, and model." }
   return parseVinValues((await response.json()) as { Results?: Record<string, string>[] })
 }

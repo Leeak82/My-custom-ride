@@ -33,6 +33,7 @@ import { assertRenderOutput, normalizePhoto, RenderOutputError } from "@/lib/ima
 import { calipersHidden, looksHeadOn } from "@/lib/framing"
 import { validateUploadMeta } from "@/lib/uploads"
 import { renderOutput, UPLOAD_EDGE, type OutputTier } from "@/lib/plans"
+import { cacheUsesHd, resolveRenderHd, withHdFallback, type RenderQualityChoice } from "@/lib/render-quality"
 import { selectionBlock } from "@/lib/fitment/selection"
 import { lookupLocalFitment } from "@/lib/fitment"
 import { withRenderSlot } from "@/lib/render-slot"
@@ -121,6 +122,8 @@ type RenderInput = {
   vehicle?: AffiliateVehicle | null
   shopSlug?: string | null
   photoKind?: PhotoKind
+  quality?: RenderQualityChoice | null
+  sharePublic?: boolean
   ip: string
   userAgent?: string
   guestId?: string | null
@@ -143,6 +146,7 @@ type PreparedRender = {
   cacheTier: OutputTier
   cached: { bytes: Buffer; width: number; height: number; provider: string; model: string; demo: boolean } | null
   outputTier: OutputTier
+  requestedHd: boolean
 }
 
 const inflightRenders = new Map<string, Promise<void>>()
@@ -635,7 +639,9 @@ async function prepareRender(input: RenderInput): Promise<PreparedRender> {
   }
 
   const snap = input.userId ? await creditSnapshot(input.deviceId, input.userId) : null
-  const lookupHd = Boolean(snap && snap.introRemaining <= 0 && snap.hd)
+  const lookupHd = snap
+    ? cacheUsesHd({ planHd: snap.hd, introRemaining: snap.introRemaining, choice: input.quality })
+    : false
   const sourcePath = parent ? parent.imagePath : upload.path
   let cacheKey: string | null = null
   let cached: PreparedRender["cached"] = null
@@ -749,7 +755,8 @@ async function finishPrepare(
     cacheKey: product.category === "fleet" ? null : cacheKey,
     cacheTier: renderOutput(lookupHd).tier,
     cached,
-    outputTier: renderOutput(entitled.hd).tier,
+    outputTier: renderOutput(resolveRenderHd({ entitledHd: entitled.hd, choice: input.quality })).tier,
+    requestedHd: resolveRenderHd({ entitledHd: entitled.hd, choice: input.quality }),
   }
 }
 
@@ -785,6 +792,7 @@ async function writeCachedRender(prepared: PreparedRender) {
       carLabel: input.carLabel?.slice(0, 80) || null,
       title: (input.carLabel?.trim() || productTitle(part)).slice(0, 80),
       photoKind: photo.kind,
+      sharePublic: input.sharePublic === true ? true : null,
     },
   })
   const clean = renderPath(row.id, "clean")
@@ -827,30 +835,33 @@ async function executePrepared(
 
   async function persistOne() {
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
-    let result: Awaited<ReturnType<typeof runEditPipeline>>
-    let outputAttempt = 0
-    while (true) {
-      outputAttempt += 1
-      try {
-        result = await runEditPipeline({
-          image: source,
-          product: part,
-          options,
-          priorLabels: prior,
-          watermark,
-          hd: entitled.hd,
-          logo,
-          onStage,
-        })
-        const rawMeta = await sharp(result.raw).metadata()
-        await assertRenderOutput(result.raw, rawMeta.width!, rawMeta.height!)
-        await assertRenderOutput(result.clean, result.width, result.height)
-        await assertRenderOutput(result.display, result.width, result.height)
-        break
-      } catch (error) {
-        if (!(error instanceof RenderOutputError) || outputAttempt >= 2) throw error
+    const produced = await withHdFallback(prepared.requestedHd, async (hd) => {
+      let outputAttempt = 0
+      while (true) {
+        outputAttempt += 1
+        try {
+          const result = await runEditPipeline({
+            image: source,
+            product: part,
+            options,
+            priorLabels: prior,
+            watermark,
+            hd,
+            logo,
+            onStage,
+          })
+          const rawMeta = await sharp(result.raw).metadata()
+          await assertRenderOutput(result.raw, rawMeta.width!, rawMeta.height!)
+          await assertRenderOutput(result.clean, result.width, result.height)
+          await assertRenderOutput(result.display, result.width, result.height)
+          return result
+        } catch (error) {
+          if (!(error instanceof RenderOutputError) || outputAttempt >= 2) throw error
+        }
       }
-    }
+    }, aborted)
+    if (produced.fellBack) prepared.outputTier = renderOutput(false).tier
+    const result = produced.value
     if (await aborted?.()) throw new JobError(504, "render_timeout", UNFINISHED_RENDER)
     const clean = result.clean
     const display = result.display
@@ -885,6 +896,7 @@ async function executePrepared(
         carLabel: input.carLabel?.slice(0, 80) || null,
         title: (input.carLabel?.trim() || productTitle(part)).slice(0, 80),
         photoKind: photo.kind,
+        sharePublic: input.sharePublic === true ? true : null,
       },
     })
     const cleanPath = renderPath(row.id, "clean")
@@ -1023,6 +1035,7 @@ export function toDto(row: {
   parentRenderId: string | null
   uploadId: string
   optionsJson: string
+  outputTier?: string | null
 }) {
   const product = getProduct(row.productId)
   const stored = readStoredOptions(row.optionsJson)
@@ -1052,6 +1065,7 @@ export function toDto(row: {
     phase: product?.phase ?? 1,
     priceNote: product?.priceNote ?? null,
     about: product?.about ?? "",
+    outputTier: row.outputTier === "hd" ? "hd" : row.outputTier === "phone" ? "phone" : null,
   }
 }
 

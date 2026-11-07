@@ -3,13 +3,14 @@
 import { useEffect, useId, useReducer, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { bodyStyleFor, sampleFor, type BodyStyle } from "@/lib/vehicles/samples"
+import { catalogFailureMessage } from "@/lib/vehicles/brand-catalog"
 import { catalogReady, missingSampleCopy, parseVehicleYear, pickerReducer, trimMenuLabel, type PickerFields } from "@/lib/vehicles/picker-state"
 import type { PhotoKind, VehicleClass } from "@/lib/catalog"
 import { vehicleAnalyticsType } from "@/lib/analytics-events"
 import { trackClient } from "@/lib/track-client"
 
 type Make = { id: number; name: string }
-type Model = { name: string; vehicleType: string; body: BodyStyle; sample: { src: string; label: string; note: string } | null }
+type Model = { name: string; vehicleType: string; body: BodyStyle; years?: number[]; sample: { src: string; label: string; note: string } | null }
 type Trim = { name: string; body: string | null }
 
 export type PickedVehicle = {
@@ -71,6 +72,7 @@ export function VehiclePicker({
     })
   }, [seedKey])
 
+  const brandFirst = vehicleClass === "car"
   const [loadedClass, setLoadedClass] = useState(vehicleClass)
   if (vehicleClass !== loadedClass) {
     setLoadedClass(vehicleClass)
@@ -80,26 +82,30 @@ export function VehiclePicker({
 
   useEffect(() => {
     let cancel = false
-    void fetch(`/api/vehicles?class=${vehicleClass}`)
+    const url = brandFirst ? "/api/vehicles?order=brand" : `/api/vehicles?class=${vehicleClass}`
+    void fetch(url)
       .then((response) => response.json())
       .then((body) => {
         if (cancel) return
         if (body.error) throw new Error(body.error.message)
-        setYears(body.years)
+        setYears(brandFirst ? [] : body.years)
         setPopular(body.popular ?? [])
         setMakes(body.makes)
         setLoading("")
       })
-      .catch((caught) => {
-        if (!cancel) setError(caught instanceof Error ? caught.message : "Could not load makes.")
+      .catch(() => {
+        if (!cancel) {
+          setError(catalogFailureMessage())
+          setUnlisted(true)
+        }
         setLoading("")
       })
     return () => {
       cancel = true
     }
-  }, [vehicleClass])
+  }, [vehicleClass, brandFirst])
 
-  const modelKey = year && make ? `${vehicleClass}|${year}|${make}` : ""
+  const modelKey = brandFirst ? (make ? `brand|${make}` : "") : year && make ? `${vehicleClass}|${year}|${make}` : ""
   const [loadedModelKey, setLoadedModelKey] = useState(modelKey)
   if (modelKey !== loadedModelKey) {
     setLoadedModelKey(modelKey)
@@ -110,7 +116,10 @@ export function VehiclePicker({
   useEffect(() => {
     if (!modelKey) return
     let cancel = false
-    void fetch(`/api/vehicles?class=${vehicleClass}&year=${year}&make=${encodeURIComponent(make)}`)
+    const url = brandFirst
+      ? `/api/vehicles?order=brand&make=${encodeURIComponent(make)}`
+      : `/api/vehicles?class=${vehicleClass}&year=${year}&make=${encodeURIComponent(make)}`
+    void fetch(url)
       .then((response) => response.json())
       .then((body) => {
         if (cancel) return
@@ -118,14 +127,17 @@ export function VehiclePicker({
         setModels(body.models)
         setLoading("")
       })
-      .catch((caught) => {
-        if (!cancel) setError(caught instanceof Error ? caught.message : "Could not load models.")
+      .catch(() => {
+        if (!cancel) {
+          setError(catalogFailureMessage())
+          setUnlisted(true)
+        }
         setLoading("")
       })
     return () => {
       cancel = true
     }
-  }, [modelKey, vehicleClass, year, make])
+  }, [modelKey, vehicleClass, year, make, brandFirst])
 
   const trimKey = year && make && model && vehicleClass !== "motorcycle" ? `${vehicleClass}|${year}|${make}|${model}` : ""
   const [loadedTrimKey, setLoadedTrimKey] = useState(trimKey)
@@ -254,7 +266,9 @@ export function VehiclePicker({
       <div>
         <p className="font-heading text-xl">Pick a vehicle</p>
         <p className="text-sm text-muted-foreground">
-          Pick a year, make, and model. Cars, trucks, and motorcycles are all in the list.
+          {brandFirst
+            ? "Pick a brand, then a model, then a year. Cars and trucks come from the NHTSA list."
+            : "Pick a year, make, and model. Motorcycles stay on the year list."}
         </p>
       </div>
       <div className="flex gap-2" role="group" aria-label="Vehicle type">
@@ -285,20 +299,48 @@ export function VehiclePicker({
       </div>
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        <Select
-          label="Year"
-          value={year}
-          onChange={(value) => {
-            const next = pickerReducer(picker, { type: "year", year: value })
-            dispatch({ type: "year", year: value })
-            publish(next)
-          }}
-          disabled={!years.length}
-        >
-          <option value="">{loading === "makes" ? "Loading…" : "Select"}</option>
-          {year && !years.includes(Number(year)) ? <option value={year}>{year}</option> : null}
-          {years.map((item) => <option key={item} value={item}>{item}</option>)}
-        </Select>
+        {brandFirst ? (
+          <Select
+            label="Brand"
+            value={make}
+            onChange={(value) => {
+              const next = pickerReducer(picker, { type: "brand", make: value })
+              dispatch({ type: "brand", make: value })
+              setYears([])
+              publish(next)
+            }}
+            disabled={loading === "makes" || !makes.length && !popular.length}
+          >
+            <option value="">{loading === "makes" ? "Loading…" : "Select"}</option>
+            {vinMake && vinMake.name === make && !popular.some((item) => item.name === vinMake.name) && !makes.some((item) => item.name === vinMake.name) ? (
+              <option value={vinMake.name}>{vinMake.name}</option>
+            ) : null}
+            {popular.length ? (
+              <optgroup label="Popular">
+                {popular.map((item) => <option key={`popular-${item.id}`} value={item.name}>{item.name}</option>)}
+              </optgroup>
+            ) : null}
+            <optgroup label="All brands">
+              {makes.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+            </optgroup>
+          </Select>
+        ) : (
+          <Select
+            label="Year"
+            value={year}
+            onChange={(value) => {
+              const next = pickerReducer(picker, { type: "year", year: value })
+              dispatch({ type: "year", year: value })
+              publish(next)
+            }}
+            disabled={!years.length}
+          >
+            <option value="">{loading === "makes" ? "Loading…" : "Select"}</option>
+            {year && !years.includes(Number(year)) ? <option value={year}>{year}</option> : null}
+            {years.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+        )}
+        {brandFirst ? null : (
         <Select
           label="Make"
           value={make}
@@ -322,16 +364,18 @@ export function VehiclePicker({
             {makes.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
           </optgroup>
         </Select>
+        )}
         <Select
           label="Model"
           value={model}
           onChange={(value) => {
-            const next = pickerReducer(picker, { type: "model", model: value })
-            dispatch({ type: "model", model: value })
+            const next = pickerReducer(picker, brandFirst ? { type: "brand-model", model: value } : { type: "model", model: value })
+            dispatch(brandFirst ? { type: "brand-model", model: value } : { type: "model", model: value })
             setTrims([])
+            if (brandFirst) setYears(models.find((item) => item.name === value)?.years ?? [])
             publish(next)
           }}
-          disabled={!make || loading === "models"}
+          disabled={!make || loading === "models" || (brandFirst ? false : !year)}
         >
           <option value="">{loading === "models" ? "Loading models…" : "Select"}</option>
           {vinModel && vinModel.name === model && !models.some((item) => item.name === vinModel.name) ? (
@@ -339,6 +383,22 @@ export function VehiclePicker({
           ) : null}
           {models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
         </Select>
+        {brandFirst ? (
+          <Select
+            label="Year"
+            value={year}
+            onChange={(value) => {
+              const next = pickerReducer(picker, { type: "brand-year", year: value })
+              dispatch({ type: "brand-year", year: value })
+              publish(next)
+            }}
+            disabled={!model}
+          >
+            <option value="">{model ? "Select" : "Select a model first"}</option>
+            {year && !years.includes(Number(year)) ? <option value={year}>{year}</option> : null}
+            {years.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+        ) : null}
         {vehicleClass === "car" ? (
           <Select
             label="Trim"
@@ -348,7 +408,7 @@ export function VehiclePicker({
               dispatch({ type: "trim", trim: value })
               publish(next)
             }}
-            disabled={!model}
+            disabled={!model || !year}
           >
             <option value="">{trimMenuLabel({ loading: picker.trimsLoading, count: trims.length })}</option>
             {vinTrim && vinTrim.name === trim && !trims.some((item) => item.name === vinTrim.name) ? (

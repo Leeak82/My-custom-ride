@@ -46,6 +46,8 @@ export async function POST(request: Request) {
       vehicle: body.vehicle,
       shopSlug: body.shopSlug,
       photoKind: body.photoKind,
+      quality: body.quality,
+      sharePublic: body.sharePublic === true,
       ip: clientIp(request),
       clientRequestId: body.clientRequestId,
     })

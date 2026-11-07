@@ -11,6 +11,7 @@ const LINKS = [
   ["Stance", "/stance"],
   ["Interior", "/interior"],
   ["Shops", "/shops"],
+  ["Trending", "/trending"],
   ["Pricing", "/pricing"],
 ]
 

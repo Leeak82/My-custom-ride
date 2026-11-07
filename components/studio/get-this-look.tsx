@@ -14,6 +14,7 @@ import { PartThumb } from "@/components/studio/part-illustration"
 import { ShopPanel } from "@/components/studio/shop-panel"
 import { phoneHref } from "@/lib/shops/geo"
 import { quoteProblem, quoteSuccess, quoteTarget, quoteZip, type QuoteFields, type QuoteShop } from "@/lib/quote-flow"
+import { customerQuoteStatus } from "@/lib/quote-status"
 import { trackClient } from "@/lib/track-client"
 
 export function GetThisLook({
@@ -161,6 +162,8 @@ function QuoteForm({
   const [fields, setFields] = useState<QuoteFields>({ name: defaultName, email: defaultEmail, phone: "", zip: knownZip, car: carLabel })
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle")
   const [result, setResult] = useState<{ title: string; note: string } | null>(null)
+  const [leadId, setLeadId] = useState("")
+  const [quoteView, setQuoteView] = useState<{ status: string; quote: { notes: string; eta: string; priceLabel?: string } | null } | null>(null)
   const [error, setError] = useState("")
   const [prefilled, setPrefilled] = useState({ name: defaultName, email: defaultEmail, zip: knownZip, car: carLabel })
   // The account loads after the first paint: fill blanks once it arrives, without overwriting typing.
@@ -198,6 +201,12 @@ function QuoteForm({
       }
       setResult({ title: quoteSuccess(shop.name, Boolean(body.delivered)), note: body.delivered ? "" : body.notice || "" })
       setStatus("sent")
+      if (typeof body.lead?.id === "string") {
+        setLeadId(body.lead.id)
+        const statusResponse = await fetch(`/api/leads/${body.lead.id}`)
+        const statusBody = await statusResponse.json().catch(() => null)
+        if (statusResponse.ok && statusBody?.quote) setQuoteView(statusBody.quote)
+      }
     } catch {
       setStatus("error")
       setError("No connection. Try again.")
@@ -210,6 +219,23 @@ function QuoteForm({
       <div role="status" className="grid gap-2 rounded-xl border border-[#C6FF00] bg-[#C6FF00]/10 p-3">
         <p className="font-heading text-lg leading-tight tracking-wide break-words text-[#C6FF00] uppercase">{result.title}</p>
         {result.note ? <p className="text-xs text-muted-foreground">{result.note}</p> : null}
+        {quoteView ? <p className="text-sm">{customerQuoteStatus(quoteView).label}{quoteView.quote ? ` · ${quoteView.quote.priceLabel} · ${quoteView.quote.eta}` : ""}</p> : null}
+        {quoteView?.quote?.notes ? <p className="text-xs text-muted-foreground">{quoteView.quote.notes}</p> : null}
+        {leadId ? (
+          <button
+            type="button"
+            className="min-h-11 text-left text-sm underline"
+            onClick={() => {
+              void fetch(`/api/leads/${leadId}`)
+                .then((response) => response.json())
+                .then((body) => {
+                  if (body?.quote) setQuoteView(body.quote)
+                })
+            }}
+          >
+            Refresh quote status
+          </button>
+        ) : null}
         {call || shop.mapsUrl ? (
           <div className="flex gap-2">
             {call ? <a href={call} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 px-3 text-sm"><Phone className="size-4" aria-hidden />Call</a> : null}

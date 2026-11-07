@@ -32,6 +32,7 @@ import { ShopPanel } from "@/components/studio/shop-panel"
 import type { QuoteShop } from "@/lib/quote-flow"
 import type { PhotoDetection } from "@/lib/vision/detect"
 import { parseVehicleYear } from "@/lib/vehicles/picker-state"
+import { readDeviceQuality, type RenderQualityChoice } from "@/lib/render-quality"
 import { PickRide } from "@/components/studio/pick-ride"
 import { bodyStyleFor, STUDIO_SAMPLES } from "@/lib/vehicles/samples"
 import { clampRideYear, type RidePick } from "@/lib/vehicles/popular"
@@ -141,6 +142,10 @@ export function StudioApp({
   const [posting, setPosting] = useState(false)
   const [rateNote, setRateNote] = useState("")
   const [rateSharer, setRateSharer] = useState("")
+  const [qualityChoice, setQualityChoice] = useState<RenderQualityChoice | null>(null)
+  const detectedQuality = useSyncExternalStore(emptySubscribe, readNavigatorQuality, () => "sd" as const)
+  const quality: RenderQualityChoice = resolveShownQuality(qualityChoice, detectedQuality, Boolean(credits?.hd))
+  const [shareBuild, setShareBuild] = useState(false)
   const [guideClosed, setGuideClosed] = useState(false)
   const guideStored = useSyncExternalStore(emptySubscribe, photoGuideHidden, () => true)
   const [photoNote, setPhotoNote] = useState("")
@@ -771,6 +776,8 @@ export function StudioApp({
               : undefined,
             shopSlug: shop?.slug,
             photoKind: kindOf(mod.product.category),
+            quality,
+            sharePublic: shareBuild,
             clientRequestId: requestId,
           }),
         })
@@ -1114,6 +1121,55 @@ export function StudioApp({
 
         {step === 4 ? (
           <div className="mt-4 grid gap-3">
+            <fieldset className="grid gap-2 rounded-2xl border p-3">
+              <legend className="px-1 text-sm">Render quality</legend>
+              <div className="flex gap-2" role="group" aria-label="Render quality">
+                <button
+                  type="button"
+                  aria-pressed={quality === "sd"}
+                  className="min-h-11 flex-1 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  onClick={() => setQualityChoice("sd")}
+                >
+                  SD
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={quality === "hd"}
+                  className="min-h-11 flex-1 rounded-full border px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-50"
+                  disabled={!credits?.hd}
+                  onClick={() => setQualityChoice("hd")}
+                >
+                  HD
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {credits?.hd
+                  ? "SD is the default on a small device or a slow connection. HD uses the same render credit."
+                  : "HD stays on Pro and Business. SD and HD use the same render credit."}
+              </p>
+              {active && quality === "hd" && active.outputTier === "phone" ? (
+                <p className="text-sm" role="status">HD did not finish, so this render was saved as SD.</p>
+              ) : null}
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={shareBuild}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                    setShareBuild(next)
+                    if (!active) return
+                    void fetch(`/api/renders/${active.id}/community`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ share: next }),
+                    }).then((response) => {
+                      if (!response.ok) setShareBuild(!next)
+                    })
+                  }}
+                />
+                Share this build on Trending
+              </label>
+            </fieldset>
             {busy === "render" && upload && renderStartedAt ? (
               <RenderProgress
                 photoUrl={active?.imageUrl || upload.url}
@@ -1404,6 +1460,20 @@ function SampleButton({ label, credit, src, onClick }: { label: string; credit: 
 
 function emptySubscribe() {
   return () => {}
+}
+
+function readNavigatorQuality(): RenderQualityChoice {
+  const nav = navigator as Navigator & {
+    deviceMemory?: number
+    connection?: { effectiveType?: string; saveData?: boolean; downlink?: number }
+  }
+  return readDeviceQuality(nav)
+}
+
+function resolveShownQuality(choice: RenderQualityChoice | null, detected: RenderQualityChoice, hdAllowed: boolean): RenderQualityChoice {
+  const picked = choice ?? detected
+  if (!hdAllowed && picked === "hd") return "sd"
+  return picked
 }
 
 function stopsTheBuild(code?: string) {

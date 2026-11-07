@@ -140,6 +140,8 @@ model Render {
   shopSlug       String?
   carLabel       String?
   title          String?
+  /// Explicit opt-in for the public trending feed. Null and false stay private.
+  sharePublic    Boolean?
   photoKind      String
   entitlement    String   @default("intro")
   commercial     Boolean  @default(false)
@@ -153,6 +155,7 @@ model Render {
 
   @@index([deviceId, createdAt])
   @@index([userId])
+  @@index([sharePublic, createdAt])
 }
 
 /// Identical photo, vehicle, and mods. The bytes survive a restart so the next request skips the model.
@@ -253,6 +256,7 @@ model Lead {
   render    Render?  @relation(fields: [renderId], references: [id])
   /** requested, sent, or saved. Set from whether a shop was matched and emailed. */
   status    String   @default("requested")
+  quote     ShopQuote?
   createdAt DateTime @default(now())
 
   @@index([shopSlug, createdAt])
@@ -291,6 +295,8 @@ model Shop {
   active      Boolean              @default(true)
   /** Seeded sample shops stay out of customer nearby results. */
   demo        Boolean              @default(false)
+  /// Null on shops that existed before approval. pending, approved, or rejected for sign-ups.
+  approvalStatus String?
   ownerUserId String?              @unique
   owner       User?                @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   inventory   ShopInventoryItem[]
@@ -320,6 +326,21 @@ model ShopInventoryItem {
   updatedAt     DateTime @updatedAt
 
   @@index([shopSlug, category])
+}
+
+/// A price, note, and ETA from an approved shop. No email is sent from this row.
+model ShopQuote {
+  id         String   @id @default(cuid())
+  leadId     String   @unique
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  shopSlug   String
+  priceCents Int
+  notes      String   @default("")
+  eta        String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([shopSlug, createdAt])
 }
 
 model Referral {

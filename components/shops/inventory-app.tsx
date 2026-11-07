@@ -1,11 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { PartThumb } from "@/components/studio/part-illustration"
 import { catalog } from "@/lib/catalog"
 import { toShopProduct, type InventoryItemDto } from "@/lib/shop-inventory"
 
-type ShopCard = { slug: string; name: string; city: string; zip: string; notifyEmail: string }
+type ShopCard = { slug: string; name: string; city: string; zip: string; notifyEmail: string; approvalStatus?: string | null; active?: boolean }
 
 const emptyForm = {
   category: "wheels",
@@ -159,7 +160,7 @@ export function InventoryApp({ email }: { email: string }) {
     return (
       <form onSubmit={(event) => void openShop(event)} className="mt-6 grid max-w-xl gap-3 rounded-3xl border border-[var(--line)] bg-card p-4">
         <h2 className="text-2xl">Open your shop</h2>
-        <p className="text-sm text-[var(--muted-ink)]">This account will own the inventory. Quote requests for your ZIP come here.</p>
+        <p className="text-sm text-[var(--muted-ink)]">This account will own the inventory. An admin approves the shop before customers can find it.</p>
         <label className="grid gap-1 text-sm">
           Shop name
           <input className="h-11 rounded-lg border border-[var(--line)] bg-background px-3" required value={openForm.name} onChange={(event) => setOpenForm({ ...openForm, name: event.target.value })} />
@@ -187,6 +188,13 @@ export function InventoryApp({ email }: { email: string }) {
   return (
     <div className="mt-6 grid gap-4">
       <p className="text-sm text-[var(--muted-ink)]">{shop.name} · {shop.city} · {shop.zip}</p>
+      {shop.approvalStatus === "pending" ? (
+        <p className="rounded-2xl border border-[var(--line)] bg-card p-3 text-sm">Waiting for an admin to approve this shop. It stays off the public list until then.</p>
+      ) : shop.approvalStatus === "rejected" ? (
+        <p className="rounded-2xl border border-[var(--line)] bg-card p-3 text-sm">This shop was not approved.</p>
+      ) : (
+        <p className="text-sm"><Link href="/shops/quotes" className="underline">Quote requests</Link></p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <a href="/api/shops/inventory/template" className="inline-flex min-h-11 items-center rounded-full border border-[var(--line)] px-4 text-sm">
           Download CSV template

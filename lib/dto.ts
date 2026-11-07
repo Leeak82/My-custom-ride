@@ -58,4 +58,5 @@ export type RenderDTO = {
   phase: number
   priceNote: string | null
   about: string
+  outputTier?: "phone" | "hd" | null
 }

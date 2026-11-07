@@ -26,7 +26,13 @@ function removeFile(file: string | null | undefined) {
 async function ownerShop(userId: string) {
   await ensureReady()
   const shop = await prisma.shop.findUnique({ where: { ownerUserId: userId } })
-  if (!shop || !shop.active) throw new JobError(403, "shop_required", "Open a shop on this account before adding parts.")
+  if (!shop || shop.approvalStatus === "rejected") {
+    throw new JobError(
+      403,
+      "shop_required",
+      shop?.approvalStatus === "rejected" ? "This shop was not approved." : "Open a shop on this account before adding parts.",
+    )
+  }
   return shop
 }
 
@@ -36,7 +42,15 @@ export async function shopForUser(userId: string) {
   if (!shop) return null
   const items = await listItems(shop.slug)
   return {
-    shop: { slug: shop.slug, name: shop.name, city: shop.city, zip: shop.zip, notifyEmail: shop.notifyEmail },
+    shop: {
+      slug: shop.slug,
+      name: shop.name,
+      city: shop.city,
+      zip: shop.zip,
+      notifyEmail: shop.notifyEmail,
+      approvalStatus: shop.approvalStatus,
+      active: shop.active,
+    },
     items,
   }
 }
@@ -75,11 +89,20 @@ export async function openShop(userId: string, input: { name?: string; city?: st
       tagline: "Parts this shop carries.",
       categories: "wheels,tint,wrap",
       notifyEmail,
-      active: true,
+      active: false,
+      approvalStatus: "pending",
       ownerUserId: userId,
     },
   })
-  return { slug: shop.slug, name: shop.name, city: shop.city, zip: shop.zip, notifyEmail: shop.notifyEmail }
+  return {
+    slug: shop.slug,
+    name: shop.name,
+    city: shop.city,
+    zip: shop.zip,
+    notifyEmail: shop.notifyEmail,
+    approvalStatus: shop.approvalStatus,
+    active: shop.active,
+  }
 }
 
 async function uniqueSlug(name: string) {
